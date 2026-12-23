@@ -1,0 +1,360 @@
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { open, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { Store, workerExited } from './store.js';
+import { active, type Settings, type Task } from './types.js';
+import { assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
+import { ModelConfiguration } from './model-config.js';
+import { ModelPolicy } from './model-policy.js';
+import { validateSessionControl } from './session-controls.js';
+import { ResultNavigator, validateResultSelection } from './result-view.js';
+import { taskCapabilityIds, validateTaskCapabilities } from './task-capabilities.js';
+import { workerBinaries } from './settings.js';
+import { TaskChanges } from './task-wait.js';
+
+const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
+const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
+
+export const startSchema = z.object({
+  provider: z.enum(providerIds).describe('Recipient CLI.'),
+  prompt: z.string().trim().min(1).max(100_000).describe('Self-contained task, requested output and scope.'),
+  cwd: z.string().min(1).describe('Absolute work directory. Isolate materials for independent review.'),
+  context: z.string().max(200_000).optional().describe('Selected reference material.'),
+  access: z.enum(['read-only', 'workspace-write']).default('read-only')
+    .describe('Edits need authorization. Web/shell are separate. Claude read-only shell retains temp/runtime writes.'),
+  capabilities: capabilitySchema.default([]).describe('Extra capabilities within scope. Check native limits in guidance.'),
+  shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
+  context_mode: z.enum(['clean', 'native']).default('clean')
+    .describe('clean skips native customizations; native may run hooks/external tools outside sandbox. Neither hides readable files.'),
+  model: z.string({ error: 'An explicit resolved model ID is required. Reuse a clear user choice in this chat or ask before starting.' })
+    .trim().min(1).max(100).describe('Explicitly selected model ID.'),
+  effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional()
+    .describe('Model dependent. Claude supports low/medium/high/xhigh/max.'),
+  verbosity: z.enum(['low', 'medium', 'high']).optional().describe('Codex model verbosity only.'),
+  reasoning_summary: z.enum(['auto', 'concise', 'detailed', 'none']).optional().describe('Codex only.'),
+  auto_compact_tokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+    .describe('History compaction threshold. Claude range 100000..1000000.'),
+  inherit_model_config: z.boolean().default(true)
+    .describe('Inherit other model settings only. False skips local model files.'),
+  session_policy: z.enum(['resumable', 'single-use']).default('resumable')
+    .describe('single-use disables native history and resume. Local records remain.'),
+  require_verified_read_boundary: z.boolean().default(false)
+    .describe('Reject unverified native read boundaries. No file allowlist.'),
+  timeout_seconds: z.number().int().min(5).max(3600).default(600),
+}).strict();
+export const continueSchema = z.object({
+  task_id: z.string(),
+  prompt: z.string().trim().min(1).max(100_000),
+  context: startSchema.shape.context.describe('New reference material only.'),
+  timeout_seconds: z.number().int().min(5).max(3600).optional(),
+  capabilities: capabilitySchema.optional().describe('Omit to inherit or specify to replace.'),
+  shell_network_domains: domainSchema.optional(),
+}).strict();
+export const controlSchema = z.object({
+  task_id: z.string(),
+  operation: z.enum(['compact']).describe('Query guidance by recipient and operation for platform limits.'),
+  options: z.record(z.string(), z.unknown()).default({}),
+  timeout_seconds: z.number().int().min(5).max(3600).optional(),
+}).strict();
+
+function continuationBlock(task: Task): string | null {
+  if (task.sessionPolicy === 'single-use') return 'single_use_session';
+  if (active(task.status)) return 'task_still_running';
+  if (task.continuationError) return task.continuationError;
+  if (task.resumeSessionId && task.sessionId && task.sessionId !== task.resumeSessionId) return 'session_mismatch';
+  if (task.continuedBy) return 'newer_turn_exists';
+  if (!task.sessionId && !task.resumeSessionId) return 'missing_session_id';
+  return null;
+}
+
+export function summary(task: Task) {
+  const blocked = continuationBlock(task);
+  return {
+    task_id: task.id, provider: task.provider, status: task.status, cwd: task.cwd,
+    access: task.access, context_mode: task.contextMode, round: task.round,
+    parent_id: task.parentId, continued_by: task.continuedBy,
+    session_id: task.sessionId, created_at: task.createdAt, started_at: task.startedAt,
+    finished_at: task.finishedAt, progress: task.progress, error: task.error,
+    session_policy: task.sessionPolicy ?? 'resumable', history_mode: !task.resumeSessionId ? 'new'
+      : blocked === 'session_mismatch' ? 'session_mismatch' : task.sessionId ? 'resumed' : 'resume_unconfirmed',
+    ...(task.operation ? { operation: task.operation, control_options: task.controlOptions ?? {}, compaction: task.compaction ?? null } : {}),
+    require_verified_read_boundary: task.requireVerifiedReadBoundary ?? false,
+    capabilities: task.capabilities ?? [], shell_network_domains: task.shellNetworkDomains ?? [],
+    model_parameters: {
+      model: task.model ?? null, effort: task.effort ?? null, verbosity: task.verbosity ?? null,
+      reasoning_summary: task.reasoningSummary ?? null, auto_compact_tokens: task.autoCompactTokens ?? null,
+      requested_model: task.requestedModel ?? null, reported_model: task.reportedModel ?? null,
+      snapshot_captured: task.modelConfigResolved ?? false, sources: task.modelConfigSources ?? {},
+    },
+    can_continue: blocked === null, cannot_continue_reason: blocked,
+    timing: {
+      worker_start_delay_ms: task.startedAt ? Math.max(0, Date.parse(task.startedAt) - Date.parse(task.createdAt)) : null,
+      execution_ms: task.executionMs ?? null, first_event_ms: task.firstEventMs ?? null,
+    },
+  };
+}
+
+export class Manager {
+  readonly store: Store;
+  readonly modelPolicy: ModelPolicy;
+  readonly resultNavigator: ResultNavigator;
+  constructor(readonly settings: Settings, readonly modelConfiguration = new ModelConfiguration()) {
+    this.store = new Store(settings.stateDir, settings.conversationsDir);
+    this.modelPolicy = new ModelPolicy(settings.modelPolicyPath);
+    this.resultNavigator = new ResultNavigator(settings.inlineResultChars);
+  }
+
+  checkChild() {
+    if (process.env.AI_COLLAB_CHILD === '1') throw new Error('Recursive collaboration and access to initiator tools are disabled inside worker sessions.');
+  }
+
+  async targets(recipient?: Provider, discover = false) {
+    this.checkChild();
+    const policy = await this.modelPolicy.describe();
+    if (!policy.valid || !policy.enabled) return { enabled: false, error: policy.error ?? 'Collaboration is disabled.' };
+    const providers = recipient ? [recipient] : providerIds;
+    return { enabled: true, targets: await Promise.all(providers.map(async provider => {
+      const allowed = Object.entries(policy.models[provider] ?? {}).filter(([, enabled]) => enabled).map(([id]) => id);
+      if (!discover) return { provider, allowed };
+      const local = await this.modelConfiguration.describe(provider);
+      const saved = local.defaults.model;
+      const model = saved && Object.hasOwn(local.aliases, saved) ? local.aliases[saved] : saved;
+      const known = new Set(local.known_models.map(entry => entry.id));
+      if (model) known.add(model);
+      return { provider, allowed, saved_default: model ?? null, default_allowed: !!model && allowed.includes(model),
+        local_not_allowed: [...known].filter(id => !allowed.includes(id)) };
+    })) };
+  }
+
+  private async currentSummaries(tasks: Task[]) {
+    const results = tasks.map(summary);
+    if (!results.some(result => result.can_continue)) return results;
+    // One fresh policy read for an entire listing; task history eligibility is separate.
+    let policy: Awaited<ReturnType<ModelPolicy['read']>> | undefined;
+    let readError: string | undefined;
+    try { policy = await this.modelPolicy.read(); }
+    catch (error) { readError = (error as Error).message; }
+    return results.map((result, index) => {
+      if (!result.can_continue) return result;
+      let denial = readError;
+      if (policy) {
+        const task = tasks[index]!;
+        try { this.modelPolicy.check(policy, task.provider, task.model); }
+        catch (error) { denial = (error as Error).message; }
+      }
+      return denial ? { ...result, can_continue: false, cannot_continue_reason: 'model_access_denied', model_access_error: denial } : result;
+    });
+  }
+
+  private async capacity() {
+    const { tasks } = await this.store.inventory();
+    if (tasks.filter(task => active(task.status)).length >= this.settings.maxConcurrent) {
+      throw new Error(`Concurrency limit reached (${this.settings.maxConcurrent}). Wait or cancel an active task.`);
+    }
+    return tasks;
+  }
+
+  private async launch(task: Task, parent?: Task): Promise<Task> {
+    await this.store.write(task);
+    let log: FileHandle | undefined;
+    try {
+      if (parent) {
+        // A detached worker may survive the manager. Save the continuation before spawning it.
+        parent.continuedBy = task.id;
+        await this.store.write(parent, false);
+      }
+      log = await open(join(this.store.path(task.id), 'worker.log'), 'a', 0o600);
+      const child = spawn(process.execPath, [fileURLToPath(new URL('./worker.js', import.meta.url)), task.id], {
+        detached: true,
+        stdio: ['ignore', log.fd, log.fd],
+        env: {
+          ...process.env,
+          AI_COLLAB_STATE_DIR: this.settings.stateDir,
+          AI_COLLAB_CONVERSATIONS_DIR: this.store.records.dir,
+          ...workerBinaries(this.settings),
+          AI_COLLAB_MODEL_POLICY_FILE: this.modelPolicy.path,
+        },
+      });
+      await new Promise<void>((resolve, reject) => {
+        child.once('spawn', resolve);
+        child.once('error', reject);
+      });
+      task.workerPid = child.pid;
+      child.unref();
+      await this.store.write(task);
+      return task;
+    } catch (error) {
+      task.status = 'failed';
+      task.continuationError = 'launch_failed';
+      task.error = `Could not start worker: ${(error as Error).message}`;
+      task.finishedAt = new Date().toISOString();
+      await this.store.write(task);
+      if (parent) {
+        // The worker cannot invoke the CLI until it acquires the lock and sees an active task.
+        parent.continuedBy = undefined;
+        await this.store.write(parent, false);
+      }
+      throw error;
+    } finally { await log?.close(); }
+  }
+
+  async start(input: unknown) {
+    this.checkChild();
+    const data = startSchema.parse(input);
+    assertReadBoundary(data.provider, data.require_verified_read_boundary);
+    assertSessionPolicy(data.provider, data.session_policy);
+    const taskCapabilities = validateTaskCapabilities(data.provider, data.capabilities, data.shell_network_domains);
+    if (!isAbsolute(data.cwd)) throw new Error('cwd must be an absolute path.');
+    const cwd = await realpath(data.cwd);
+    if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be an existing directory.');
+    const modelParameters = await this.modelConfiguration.resolve(data.provider, {
+      model: data.model, effort: data.effort, verbosity: data.verbosity,
+      reasoningSummary: data.reasoning_summary, autoCompactTokens: data.auto_compact_tokens,
+      inheritModelConfig: data.inherit_model_config,
+    });
+    await this.modelPolicy.assertAllowed(data.provider, modelParameters.model);
+    return this.store.locked(async () => {
+      const tasks = await this.capacity();
+      // Concurrent writers must never share a directory or an ancestor directory.
+      this.checkWriter(tasks, cwd, data.access);
+      const id = randomUUID();
+      return summary(await this.launch({
+        id, rootId: id, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
+        access: data.access, contextMode: data.context_mode, model: data.model,
+        ...modelParameters,
+        ...taskCapabilities,
+        sessionPolicy: data.session_policy,
+        requireVerifiedReadBoundary: data.require_verified_read_boundary,
+        timeoutSeconds: data.timeout_seconds, round: 1,
+        status: 'starting', createdAt: new Date().toISOString(),
+      }));
+    });
+  }
+
+  private checkWriter(tasks: Task[], cwd: string, access: Task['access']) {
+    const overlaps = (a: string, b: string) => a === b || a.startsWith(b.endsWith('/') ? b : b + '/') || b.startsWith(a.endsWith('/') ? a : a + '/');
+    if (access === 'workspace-write' && tasks.some(task => active(task.status) && task.access === 'workspace-write' && overlaps(task.cwd, cwd))) {
+      throw new Error('Another writer is active in an overlapping directory. Use a separate worktree or wait.');
+    }
+  }
+
+  async continue(input: unknown) {
+    this.checkChild();
+    const data = continueSchema.parse(input);
+    return this.followup(data);
+  }
+
+  async control(input: unknown) {
+    this.checkChild();
+    const data = controlSchema.parse(input);
+    return this.followup({ task_id: data.task_id, prompt: data.operation, timeout_seconds: data.timeout_seconds }, data);
+  }
+
+  private async followup(data: z.infer<typeof continueSchema>, control?: { operation: 'compact'; options: Record<string, unknown> }) {
+    return this.store.locked(async () => {
+      const tasks = await this.capacity();
+      const parent = await this.store.read(data.task_id);
+      assertReadBoundary(parent.provider, parent.requireVerifiedReadBoundary);
+      assertSessionPolicy(parent.provider, parent.sessionPolicy);
+      await this.modelPolicy.assertAllowed(parent.provider, parent.model);
+      if (parent.sessionPolicy === 'single-use') throw new Error('A single-use session cannot be continued. Start a new task with selected context.');
+      if (active(parent.status)) throw new Error('Wait for the active task to stop before continuing its session.');
+      const sessionId = parent.sessionId ?? parent.resumeSessionId;
+      if (!sessionId) throw new Error('The provider did not return a resumable session ID.');
+      if (parent.continuedBy) throw new Error(`This turn already has a continuation: ${parent.continuedBy}`);
+      const blocked = continuationBlock(parent);
+      if (blocked) throw new Error(`Cannot resume this turn: ${blocked}.`);
+      if (tasks.some(task => active(task.status) && task.rootId === parent.rootId)) throw new Error('Another turn is active in this conversation.');
+      if (parent.parentId && !parent.workerPid && !parent.sessionId && (await this.store.read(parent.parentId)).continuedBy !== parent.id) {
+        throw new Error('Cannot resume an unreserved continuation. Retry from its parent.');
+      }
+      if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
+      const capabilities = data.capabilities ?? parent.capabilities ?? [];
+      const domains = data.shell_network_domains ?? (capabilities.includes('shell') ? parent.shellNetworkDomains ?? [] : []);
+      const taskCapabilities = validateTaskCapabilities(parent.provider, capabilities, domains);
+      if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
+        throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
+      }
+      this.checkWriter(tasks, parent.cwd, parent.access);
+      const id = randomUUID();
+      const task: Task = {
+        id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
+        cwd: parent.cwd, prompt: data.prompt, context: data.context, access: parent.access, contextMode: parent.contextMode,
+        ...(control ? { operation: control.operation, controlOptions: control.options } : {}),
+        ...taskCapabilities,
+        model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
+        effort: parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,
+        autoCompactTokens: parent.autoCompactTokens, requestedModel: parent.requestedModel,
+        modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
+        modelConfigSources: parent.modelConfigSources,
+        sessionPolicy: parent.sessionPolicy ?? 'resumable',
+        requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
+        round: parent.round + 1, resumeSessionId: sessionId,
+        status: 'starting', createdAt: new Date().toISOString(),
+      };
+      return summary(await this.launch(task, parent));
+    });
+  }
+
+  async get(id?: string, offset?: number, limit?: number, waitSeconds = 0, includeResult?: boolean, sections?: string[], indexOffset?: number,
+    waiting: { untilDone?: boolean; signal?: AbortSignal } = {}) {
+    this.checkChild();
+    validateResultSelection(id !== undefined, offset, limit, includeResult, sections, indexOffset);
+    if (waiting.untilDone && waitSeconds !== 0) throw new Error('Choose wait_until_done or wait_seconds, not both.');
+    if (id === undefined && (waitSeconds !== 0 || waiting.untilDone)) throw new Error('Waiting requires task_id.');
+    waiting.signal?.throwIfAborted();
+    if (id === undefined) {
+      const { tasks, ...warnings } = await this.store.locked(() => this.store.inventory(20));
+      return { tasks: await this.currentSummaries(tasks), ...warnings };
+    }
+    const end = performance.now() + waitSeconds * 1000;
+    let task = await this.store.read(id);
+    if (active(task.status) && (waitSeconds > 0 || waiting.untilDone)) {
+      const changes = new TaskChanges(this.store.path(id));
+      const revision = async () => {
+        const info = await stat(join(this.store.path(id), 'task.json'));
+        return `${info.ino}:${info.mtimeMs}:${info.size}`;
+      };
+      try {
+        // Sample the revision first. A rename during the read can only cause a redundant read,
+        // never an old running snapshot paired with the new terminal revision.
+        let seen = await revision();
+        task = await this.store.read(id);
+        while (active(task.status)) {
+          waiting.signal?.throwIfAborted();
+          if (workerExited(task)) {
+            task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id)));
+            continue;
+          }
+          const remaining = waiting.untilDone ? Infinity : end - performance.now();
+          if (remaining <= 0) break;
+          await changes.wait(Math.min(1000, remaining), waiting.signal);
+          const current = await revision();
+          if (current !== seen) { task = await this.store.read(id); seen = current; }
+        }
+      } finally { changes.close(); }
+    } else if (workerExited(task)) {
+      task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id)));
+    }
+    return {
+      ...(await this.currentSummaries([task]))[0]!, ...this.resultNavigator.view(task, offset, limit, includeResult, sections, indexOffset),
+      usage_reports: task.usageReports ?? null,
+      record_path: this.store.records.path(task),
+    };
+  }
+
+  async cancel(id: string) {
+    this.checkChild();
+    return this.store.locked(async () => {
+      const task = await this.store.recoverTask(await this.store.read(id));
+      if (!active(task.status)) return { ...summary(task), cancellation_requested: false };
+      // The durable marker covers cancellation before the worker installs signal handlers.
+      await writeFile(join(this.store.path(id), 'cancel.request'), '', { mode: 0o600 });
+      // Workers poll the marker; avoiding a signal here closes the startup race.
+      return { ...summary(task), cancellation_requested: true };
+    });
+  }
+}

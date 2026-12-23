@@ -1,0 +1,205 @@
+import { appendFile, mkdir, mkdtemp, open, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { active, type Task } from './types.js';
+import { Records } from './records.js';
+
+const taskIdPattern = /^[a-f0-9-]{36}$/;
+const recoveryReadBatchSize = 8;
+const closedRow = /^([a-f0-9-]{36}) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)$/;
+
+function hasCode(error: unknown, ...codes: string[]): boolean {
+  return codes.includes((error as NodeJS.ErrnoException).code ?? '');
+}
+
+export function alive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
+}
+
+export function workerExited(task: Task): boolean {
+  return active(task.status) && (task.workerPid ? !alive(task.workerPid) : Date.now() - Date.parse(task.createdAt) > 15_000);
+}
+
+export class Store {
+  readonly records: Records;
+  private readonly recorded = new Map<string, Task['status']>();
+  constructor(readonly dir: string, conversationsDir = join(dir, 'conversations')) { this.records = new Records(conversationsDir); }
+
+  path(id: string): string {
+    if (!taskIdPattern.test(id)) throw new Error('Invalid task ID.');
+    return join(this.dir, id);
+  }
+
+  async init(): Promise<void> { await mkdir(this.dir, { recursive: true, mode: 0o700 }); }
+
+  private async readIfPresent(id: string): Promise<Task | undefined> {
+    try {
+      const task = JSON.parse(await readFile(join(this.path(id), 'task.json'), 'utf8')) as Task;
+      if (task?.id !== id || typeof task.createdAt !== 'string' ||
+        !(active(task.status) || ['completed', 'failed', 'timed_out', 'cancelled'].includes(task.status))) throw new SyntaxError();
+      return task;
+    }
+    catch (error) {
+      if (hasCode(error, 'ENOENT')) return undefined;
+      if (error instanceof SyntaxError) throw new SyntaxError(`Invalid task record: ${id}. Cannot verify task state.`);
+      throw error;
+    }
+  }
+
+  async read(id: string): Promise<Task> {
+    const task = await this.readIfPresent(id);
+    if (!task) throw new Error(`Task not found: ${id}`);
+    return task;
+  }
+
+  async write(task: Task, updateRecord = true): Promise<void> {
+    const dir = this.path(task.id);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const temp = join(dir, `task.${randomUUID()}.tmp`);
+    await writeFile(temp, JSON.stringify(task, null, 2) + '\n', { mode: 0o600 });
+    if (updateRecord && (task.status === 'starting' || !active(task.status)) && this.recorded.get(task.id) !== task.status) {
+      try {
+        await this.records.write(task);
+        if (this.recorded.size >= 128) this.recorded.delete(this.recorded.keys().next().value!);
+        this.recorded.set(task.id, task.status);
+      } catch (error) {
+        // A display copy must not fail model work or overwrite the canonical task.
+        console.error(`Readable record could not be updated for ${task.id}: ${(error as Error).message}`);
+      }
+    }
+    await rename(temp, join(dir, 'task.json'));
+  }
+
+  private async clearLock(lock: string, owner?: string): Promise<void> {
+    if (owner) {
+      try { await unlink(join(lock, owner)); }
+      catch (error) { if (!hasCode(error, 'ENOENT', 'ENOTDIR')) throw error; }
+    }
+    try { await rmdir(lock); }
+    catch (error) { if (!hasCode(error, 'ENOENT', 'ENOTEMPTY', 'EEXIST', 'ENOTDIR')) throw error; }
+  }
+
+  private async recoverLock(lock: string): Promise<void> {
+    try {
+      const [owner] = await readdir(lock);
+      if (!owner || !alive(Number(owner.split('-')[0]))) await this.clearLock(lock, owner);
+    } catch (error) {
+      if (hasCode(error, 'ENOENT')) return;
+      if (!hasCode(error, 'ENOTDIR')) throw error;
+      // Recover locks left by the previous file-based implementation.
+      try {
+        const handle = await open(lock, 'r');
+        try {
+          const info = await handle.stat();
+          if (!info.isFile() || Date.now() - info.mtimeMs <= 30_000) return;
+          const data = await handle.readFile('utf8');
+          let pid: number | undefined;
+          try { pid = (JSON.parse(data) as { pid?: number } | null)?.pid; } catch { /* incomplete lock */ }
+          if (!pid || !alive(pid)) await unlink(lock);
+        } finally { await handle.close(); }
+      } catch (legacyError) {
+        if (!hasCode(legacyError, 'ENOENT', 'EISDIR', 'EPERM')) throw legacyError;
+      }
+    }
+  }
+
+  // Rename installs a nonempty directory atomically. A stale reclaimer can only
+  // remove its old owner's marker and an empty directory, never a new owner's lock.
+  async locked<T>(action: () => Promise<T>): Promise<T> {
+    await this.init();
+    const lock = join(this.dir, '.lock');
+    const candidate = await mkdtemp(join(this.dir, '.lock-'));
+    const owner = `${process.pid}-${randomUUID()}`;
+    let acquired = false;
+    try {
+      await writeFile(join(candidate, owner), '', { mode: 0o600 });
+      for (let attempt = 0; attempt < 250; attempt++) {
+        try {
+          await rename(candidate, lock);
+          acquired = true;
+          break;
+        } catch (error) {
+          if (!hasCode(error, 'ENOTEMPTY', 'EEXIST', 'ENOTDIR', 'EISDIR', 'EPERM')) throw error;
+          await this.recoverLock(lock);
+          await delay(20);
+        }
+      }
+      if (!acquired) throw new Error('Task store is busy. Retry shortly.');
+      return await action();
+    } finally {
+      if (acquired) await this.clearLock(lock, owner);
+      else await rm(candidate, { force: true, recursive: true });
+    }
+  }
+
+  private async taskIds() {
+    return (await readdir(this.dir, { withFileTypes: true }))
+      .filter(entry => entry.isDirectory() && taskIdPattern.test(entry.name)).map(entry => entry.name);
+  }
+
+  private async visit(ids: string[], accept: (task: Task) => void, unreadable?: Set<string>) {
+    for (let offset = 0; offset < ids.length; offset += recoveryReadBatchSize) {
+      const batch = ids.slice(offset, offset + recoveryReadBatchSize);
+      const reads = await Promise.allSettled(batch.map(id => this.readIfPresent(id)));
+      for (const [index, read] of reads.entries()) {
+        if (read.status === 'rejected') {
+          if (!unreadable) throw read.reason;
+          unreadable.add(batch[index]!);
+        } else if (read.value) accept(await this.recoverTask(read.value));
+      }
+    }
+  }
+
+  async recover(): Promise<Task[]> {
+    const tasks: Task[] = [];
+    await this.visit(await this.taskIds(), task => tasks.push(task));
+    return tasks;
+  }
+
+  // A stopped UUID is never reused. Only remember its creation time, never trust
+  // cached permissions, links or answers. Unknown IDs (including older clients'
+  // tasks) are always inspected under the shared lock before admitting work.
+  async inventory(latest = 0) {
+    const file = join(this.dir, '.closed-v1');
+    const [ids, rows] = await Promise.all([this.taskIds(), readFile(file, 'utf8').catch(() => '')]);
+    const dates = new Map<string, string>();
+    for (const row of rows.split('\n')) {
+      const match = closedRow.exec(row);
+      if (match) dates.set(match[1]!, match[2]!);
+    }
+    const running: Task[] = [];
+    const unreadable = new Set<string>();
+    const newlyClosed: string[] = [];
+    await this.visit(ids.filter(id => !dates.has(id)), task => {
+      if (active(task.status)) running.push(task);
+      else newlyClosed.push(`${task.id} ${task.createdAt}`);
+      dates.set(task.id, task.createdAt);
+    }, latest ? unreadable : undefined);
+    if (newlyClosed.length) {
+      // A partial append is ignored on the next pass. Cache failures cannot lose tasks.
+      await appendFile(file, '\n' + newlyClosed.join('\n') + '\n', { mode: 0o600 }).catch(() => {});
+    }
+    if (!latest) return { tasks: running };
+    const tasks: Task[] = [];
+    const sorted = ids.filter(id => dates.has(id)).sort((a, b) => dates.get(b)!.localeCompare(dates.get(a)!));
+    for (let offset = 0; offset < sorted.length && tasks.length < latest;) {
+      const batch = sorted.slice(offset, offset + latest - tasks.length);
+      await this.visit(batch, task => tasks.push(task), unreadable);
+      offset += batch.length;
+    }
+    return { tasks, ...(unreadable.size ? { unreadable_count: unreadable.size, unreadable_ids: [...unreadable].slice(0, 5) } : {}) };
+  }
+
+  async recoverTask(task: Task): Promise<Task> {
+    if (workerExited(task)) {
+      task.status = 'failed';
+      task.error = 'Worker exited before reporting a result. The task was not retried automatically.';
+      task.finishedAt = new Date().toISOString();
+      await this.write(task);
+    }
+    return task;
+  }
+}

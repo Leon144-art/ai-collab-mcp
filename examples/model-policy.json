@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "enabled": false,
+  "models": {
+    "codex": {
+      "gpt-6.1-sol": true,
+      "gpt-6.2-sol": true
+    },
+    "claude": {
+      "claude-opus-5-5": true,
+      "claude-sonnet-5-5": true
+    }
+  }
+}

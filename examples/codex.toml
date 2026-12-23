@@ -1,0 +1,10 @@
+# Example only: merge this table into your chosen Codex config when ready.
+[mcp_servers.ai-collab]
+command = "/opt/homebrew/bin/node"
+args = ["/absolute/path/to/ai-collab-mcp/dist/server.js"]
+startup_timeout_sec = 10
+tool_timeout_sec = 3660
+
+[mcp_servers.ai-collab.env]
+AI_COLLAB_CODEX_BIN = "/opt/homebrew/bin/codex"
+AI_COLLAB_CLAUDE_BIN = "/absolute/path/to/claude"

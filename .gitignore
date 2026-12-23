@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.test-dist/
+.bundle-*/
+.state/
+conversations/
+coverage/
+*.tgz
+.DS_Store
+
+# Local planning notes
+/guidance/
+/docs/collaboration-observations.md
