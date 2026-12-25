@@ -31,6 +31,31 @@
 
 这是 MCP 服务端对所选模型的调用限制。同一系统账号下的终端、源码和原生 CLI 仍由其各自权限控制；它不提供系统级隔离，也不能控制平台内部路由或 CLI 辅助请求。原生事件报告未获许可的模型时，worker 会停止进程。
 
+### 用户权限上限
+
+可选。由用户在原有版本 1 策略中添加顶层 `limits`。以下示例只展示新增字段。使用已放行的实际型号替换占位符。
+
+```json
+{
+  "limits": {
+    "global": { "workspace_write": false },
+    "providers": { "antigravity": { "shell": false } },
+    "models": { "claude": { "MODEL_ID": { "native_context": false, "web_tools": false } } }
+  }
+}
+```
+
+各层均可省略。任意一层的 `false` 都生效，写 `true` 不会解除其他层的限制，也不会授权新模型。未知字段、平台、非布尔值会使整个策略无效。使用 `get_collaboration_guidance` 查询 `topic:"targets"`，已配置上限时可见各已放行型号合并后的限制。旧程序不认识新字段，先升级所有共用该策略的客户端和 worker，再修改策略。
+
+| 字段 | 设为 false 时 |
+| --- | --- |
+| `workspace_write` | 拒绝申请工作区写入和继续已有的可写会话。需要另开只读会话。 |
+| `shell` | 禁止命令工具。Codex 当前内置命令执行无法由本桥接单独关闭，因此拒绝使用 Codex 发起或续接执行。 |
+| `web_tools` | 禁止本桥接接入的网页工具。agy 仅控制网址读取，无法保证关闭独立搜索。命令运行的网络权限另计。 |
+| `native_context` | 拒绝 `context_mode:"native"`。显示参数 `view:"native"` 独立。 |
+
+显式申请被禁能力会报错。默认和继承的可选工具会自动收窄，收窄后的会话不会因日后放松策略而自行恢复这些工具。权限上限覆盖新建、续接、卡片、本人入口和原生控制。执行时沿用现有的启动检查和运行中复核，撤销正在使用的权限会停止执行。历史查询仍可用。限制作用于桥接传入的权限，原生配置、hooks 及同一系统账号下其他程序的权限仍需独立考虑。
+
 ## 接入客户端
 
 构建后，在安装目录运行 `node scripts/client-config.mjs codex`、`node scripts/client-config.mjs claude` 或 `node scripts/client-config.mjs antigravity`。脚本将本机 Node 与入口绝对路径填入对应模板，只输出配置。把 `ai-collab` 条目合并到目标客户端，保留其他配置。手动填写可参考 [Codex](../examples/codex.toml)、[Claude Code](../examples/claude-mcp.json) 或 [Antigravity](../examples/antigravity-mcp.json) 模板。宿主找不到对应 CLI 时按需补充文末的环境变量。

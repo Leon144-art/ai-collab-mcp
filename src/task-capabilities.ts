@@ -22,10 +22,20 @@ export function resolveCapabilities(provider: Provider, requested?: readonly Tas
 // baseline on overrides avoids a history walk, even after consecutive overrides.
 export function turnPermissions(provider: Provider, input: {
   capabilities?: TaskCapability[]; web?: boolean; shell_network_domains?: string[];
-}, parent?: Task) {
+}, parent?: Task, limits?: { shell?: boolean; web_tools?: boolean }) {
   const prior = parent?.resumePermissions ?? parent;
   const inherited = prior ? prior.capabilities ?? [] : undefined;
-  const base = resolveCapabilities(provider, input.capabilities, undefined, inherited);
+  let base = resolveCapabilities(provider, input.capabilities, undefined, inherited);
+  if (limits) {
+    if (limits.web_tools === false && (input.web || input.capabilities?.some(isWeb))) {
+      throw new Error('Permission denied by user policy: web_tools.');
+    }
+    if (limits.shell === false && (input.capabilities?.includes('shell') || input.shell_network_domains?.length)) {
+      throw new Error('Permission denied by user policy: shell.');
+    }
+    // Narrow implicit defaults and old sessions, but never silently drop an explicit request.
+    base = base.filter(id => id === 'shell' ? limits.shell !== false : limits.web_tools !== false);
+  }
   const domains = input.shell_network_domains ?? (base.includes('shell') ? prior?.shellNetworkDomains : undefined);
   const session = validateTaskCapabilities(provider, base, domains);
   if (input.web === undefined) return session;
@@ -85,6 +95,10 @@ const capabilityLastChecked: Partial<Record<Provider, { version: string; date: s
   claude: { version: '2.1.332', date: '2026-12-02', os: 'darwin' },
   antigravity: { version: '1.6.3', date: '2026-12-23', os: 'darwin' },
 };
+
+export function hasBaselineShell(provider: Provider) {
+  return capabilityInfo[provider]?.shell?.baseline === 'already_present_in_native_exec';
+}
 
 export function describeTaskCapability(provider: Provider, capability: TaskCapability) {
   const info = capabilityInfo[provider]?.[capability];

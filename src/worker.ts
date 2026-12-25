@@ -90,7 +90,7 @@ async function run(taskId: string) {
       const driver = task.operation ? await sessionControlDriver(task, settings) : undefined;
       const cli = driver?.invocation ?? invocation(task, settings);
       const command = task.nativeView ? nativeInvocation(task, cli) : cli;
-      let policy = await modelPolicy.assertAllowed(task.provider, task.model);
+      let policy = await modelPolicy.assertAllowed(task.provider, task.model, task);
       if (requestedStatus || await cancelled()) {
         stop('cancelled');
         await store.locked(async () => {
@@ -155,7 +155,7 @@ async function run(taskId: string) {
         if (event.model && event.model !== task.reportedModel) {
           task.reportedModel = event.model;
           dirty = true;
-          try { modelPolicy.check(policy, task.provider, event.model); }
+          try { modelPolicy.check(policy, task.provider, event.model, task); }
           catch (error) { stop('failed', (error as Error).message); return; }
         }
         if (task.firstEventMs === undefined && (event.sessionId || event.progress || event.result !== undefined || event.usageReports)) {
@@ -210,8 +210,8 @@ async function run(taskId: string) {
           if (await cancelled()) stop('cancelled');
           if (requestedStatus) return;
           if (performance.now() - policyCheckedAt >= 1000) {
-            policy = await modelPolicy.assertAllowed(task.provider, task.model);
-            if (task.reportedModel) modelPolicy.check(policy, task.provider, task.reportedModel);
+            policy = await modelPolicy.assertAllowed(task.provider, task.model, task);
+            if (task.reportedModel) modelPolicy.check(policy, task.provider, task.reportedModel, task);
             policyCheckedAt = performance.now();
           }
           if (!dirty || requestedStatus || performance.now() - lastProgressWrite < (task.inlineView ? 450 : 1000)) return;
