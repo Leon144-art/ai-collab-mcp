@@ -7,16 +7,17 @@
 <style>
 :root{
   color-scheme:light dark;
-  --paper:#fff;--ink:#23252b;--dim:#646975;--muted:#717784;--line:#e7e8ec;--soft:#f6f7f9;
-  --ask:#f0f2f7;--hover:#edeff4;--accent:#514ac1;--tint:#eeedfc;--ok:#13865e;--warn:#b4442c;
-  --shadow:0 12px 35px #20233214,0 2px 7px #2023320b;
+  --paper:#fbfcfe;--surface:#fff;--ink:#182037;--dim:#515e76;--muted:#68748b;--line:#e1e6f0;--soft:#f0f3f8;
+  --ask:#e9eeff;--hover:#e9edf6;--accent:#444bc6;--tint:#e9eaff;--ok:#067959;--warn:#b33828;
+  --primary:#4d52d9;--on-primary:#fff;--private:#8941a4;--shadow:0 8px 26px #23346712,0 2px 5px #25366108;
   --gutter:clamp(14px,4.6vw,40px);--text-size:13px;--code-size:12px;
   --ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,"PingFang SC",monospace
 }
 @media(prefers-color-scheme:dark){
-  :root{--paper:#191a1d;--ink:#e9eaee;--dim:#b0b4bf;--muted:#a0a5b0;--line:#33353b;--soft:#222429;
-    --ask:#2a2d35;--hover:#303239;--accent:#aaa4ff;--tint:#32304b;--ok:#57c99d;--warn:#ff9e86;
+  :root{--paper:#13151d;--surface:#1b1e29;--ink:#f0f2fa;--dim:#bcc4d9;--muted:#99a4bf;--line:#313749;--soft:#222735;
+    --ask:#272f50;--hover:#2a3041;--accent:#aeb4ff;--tint:#303661;--ok:#65d9b5;--warn:#ff9e8c;
+    --primary:#adb1ff;--on-primary:#171940;--private:#deabff;
     --shadow:0 12px 35px #0004,0 2px 7px #0003}
 }
 *{box-sizing:border-box}
@@ -29,24 +30,30 @@ button{border-radius:7px;transition:color .15s,background-color .15s;white-space
 button:hover,button[aria-expanded=true]{background:var(--hover);color:var(--ink)}
 :focus-visible,.title:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 svg{flex:none;display:block;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
-header{position:sticky;top:0;z-index:3;background:var(--paper);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--line)}
 .wrap,main{max-width:830px;margin-inline:auto;padding-inline:var(--gutter)}
 .wrap{position:relative;padding-block:11px 13px}
 nav,.heading,.brand,.title,.sender,.line,.actions,.bar,.setting,.controls,summary{display:flex;align-items:center;gap:8px}
 nav,.heading,.line,.actions,.bar,.inspector,.copy,#jump,#warning,.wait,.wait-done{font-size:12px;line-height:1.5;color:var(--dim)}
-.brand{color:var(--ink);gap:7px;font-size:14px;letter-spacing:-.32px;font-weight:650}
-.brand svg,.sender>svg{color:var(--accent)}
+.brand{color:var(--ink);gap:8px;font-size:15px;letter-spacing:-.45px;font-weight:680}
+.brand svg{width:26px;height:26px;padding:4px;color:white;background:#4d52d9;border-radius:8px}
+.readonly{padding:2px 7px;font-size:11px;font-weight:550;border-radius:6px;background:var(--soft);white-space:nowrap}
 #state{margin-left:auto;display:flex;align-items:center;gap:6px;white-space:nowrap}
 #state:before,.dot{content:"";width:6px;height:6px;background:var(--muted);border-radius:50%;flex:none}
 #state.live:before,.completed .dot{background:var(--ok)}
-#type-button{font:550 14px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.4px;width:32px;height:28px;margin-right:-6px}
-.heading{margin-top:8px;justify-content:space-between}
-.title{position:relative;min-width:0;border-radius:4px;gap:5px}
-h1{margin:0;font-size:16px;line-height:1.45;font-weight:625;letter-spacing:-.22px;color:var(--ink)}
+#state.live:before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 11%,transparent)}
+#state.live{gap:8px}
+#type-button{font:550 14px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.4px;width:34px;height:29px;border:1px solid var(--line);margin-left:4px;flex:none}
+.heading{margin-top:12px;justify-content:space-between}
+.title{position:relative;min-width:0;border-radius:7px;gap:7px}
+.title>svg{width:21px;height:21px;padding:3px;color:var(--accent);background:var(--tint);border-radius:6px}
+.title:hover #sessions:not([hidden])+svg{background:var(--accent);color:var(--surface)}
+h1{margin:0;font-size:17px;line-height:1.45;font-weight:660;letter-spacing:-.22px;color:var(--ink)}
 .ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #sessions{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 #sessions[hidden]+svg{display:none}
-#count{white-space:nowrap;font-variant-numeric:tabular-nums}
+.round-count:has(#count:empty){display:none}
+.round-count{display:flex;align-items:center;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #warning:not(:empty){margin-top:9px}
 #type-panel{position:absolute;top:44px;right:var(--gutter);padding:13px 15px 15px;width:min(266px,100% - 2 * var(--gutter));
   max-height:calc(100dvh - 54px);overflow:auto;z-index:2;background:var(--paper);border:1px solid var(--line);
@@ -65,20 +72,26 @@ input[type=range]{width:100%;min-width:0;flex:1}
 #follow:before{content:"";display:block;background:white;width:13px;height:13px;border-radius:50%;transition:transform .15s}
 #follow:checked:before{transform:translateX(12px)}
 main{padding-bottom:48px}
-article{padding-top:22px}
-article+article{padding-top:26px}
-.line{gap:10px;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;margin-bottom:14px}
+article{padding-top:19px}
+article+article{padding-top:25px}
+.line{gap:10px;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;margin-bottom:12px}
+.line strong{font-weight:600;color:var(--dim)}
+.line .private{color:var(--private);font-weight:550}
 .line:after{content:"";flex:1;height:1px;background:var(--line);order:1}
-time{order:2}
-.question{width:fit-content;max-width:94%;margin-left:auto;background:var(--ask);padding:9px 13px;border-radius:14px 14px 4px 14px}
+time{order:2;white-space:nowrap}
+.question{width:fit-content;max-width:94%;margin-left:auto;background:var(--ask);padding:10px 14px;border-radius:15px 15px 5px 15px}
 .body{white-space:pre-wrap;tab-size:4}
-.sender{margin:15px 0 6px;gap:7px;line-height:1.45}
+.sender{margin:12px 0 8px;gap:8px;line-height:1.45}
+.sender>svg{color:var(--accent);width:26px;height:26px;padding:4px;background:var(--tint);border-radius:9px}
+.sender .client{font-size:12px;font-weight:600;color:var(--accent);flex:none}
+.sender .client+.model:not(:empty){border-left:1px solid var(--line);padding-left:8px}
 .sender b{font-weight:625;letter-spacing:-.12px;font-size:max(13px,1em);flex:none}
 .model{font-size:12px;color:var(--dim)}
 .sender .copy,.bar .copy{margin-left:auto}
 .actions{flex-wrap:wrap;gap:3px;margin:8px -6px 0}
 .request{margin-top:3px;justify-content:flex-end}
-.actions button{padding:4px 6px}
+.actions button{padding:5px 6px;gap:3px}
+.actions .chevron{color:var(--muted);width:12px}
 .actions button[aria-expanded=true]{background:var(--tint);color:var(--accent)}
 .actions .timing{margin-left:auto;margin-right:6px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .chevron{transition:transform .15s}
@@ -91,7 +104,7 @@ time{order:2}
 .wait:before{content:"";width:6px;height:6px;border-radius:50%}
 .error,#warning,.failed .status{color:var(--warn);white-space:pre-wrap}
 .failed .dot{background:var(--warn)}
-.inspector{margin-top:7px;border-left:2px solid var(--line);padding-left:12px;animation:appear .14s ease-out}
+.inspector{margin-top:7px;border-left:2px solid var(--tint);padding-left:12px;animation:appear .14s ease-out}
 .inspector>p{margin:0;padding-block:6px}
 details+details{border-top:1px solid var(--line)}
 summary{list-style:none;justify-content:flex-start;gap:7px;padding-block:8px}
@@ -102,7 +115,7 @@ summary .chevron{margin-left:auto}
 .status{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .status+.chevron{margin-left:0}
 .bar{padding:3px 7px 3px 11px;min-height:30px;border-bottom:1px solid var(--line)}
-.block{border-radius:9px;background:var(--soft);margin:7px 0 12px;overflow:hidden}
+.block{border-radius:11px;background:var(--soft);margin:7px 0 12px;overflow:hidden}
 .block:last-child{margin-bottom:0}
 details .block:last-child{margin-bottom:10px}
 code,pre{font:var(--code-size)/1.6 var(--mono);tab-size:4}
@@ -121,8 +134,11 @@ dl+h2{border-top:1px solid var(--line);padding-top:10px}
   nav{gap:6px;font-size:11px}.brand{gap:5px;font-size:13px}.actions{gap:0}.actions button{padding-inline:5px}
   .title h1{font-size:15px}.question{max-width:98%}.inspector{padding-left:9px}
 }
-@media(max-width:260px){.readonly,#count{display:none}#state{white-space:normal}}
-@media(min-width:640px){.wrap{padding-block:14px 16px}.heading{margin-top:10px}h1{font-size:18px}.question{max-width:86%}article{padding-top:26px}}
+@media(max-width:310px){
+  nav,.line{flex-wrap:wrap}.round-count,.sender .client{display:none}
+  #state{white-space:normal}.sender .client+.model:not(:empty){border:0;padding:0}
+}
+@media(min-width:640px){.wrap{padding-block:14px 16px}.heading{margin-top:10px}h1{font-size:19px}.question{max-width:86%}article{padding-top:26px}.actions{gap:8px}.sender{margin-top:16px}}
 @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="/view-style.css">
@@ -151,7 +167,7 @@ dl+h2{border-top:1px solid var(--line);padding-top:10px}
         <select id="sessions" aria-label="切换会话" hidden></select>
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
       </div>
-      <span id="count"></span>
+      <span class="round-count"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM6 7h8m-8 3h5"/></svg><span id="count"></span></span>
     </div>
     <div id="warning" role="alert"></div>
   </div>
@@ -432,7 +448,10 @@ function createTurn(t,thread) {
   const view = {entry,sections:[],t};
   entry.dataset.round = t.round;
   const when = new Date(t.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
-  const line = node('div','line','第 ' + t.round + ' 轮' + (t.sender ? ' · ' + t.sender : '') + (t.direct ? ' · 私聊' : ''));
+  const line = node('div','line');
+  line.append(node('strong','','第 ' + t.round + ' 轮'));
+  if (t.sender) line.append(node('span','',t.sender));
+  if (t.direct) line.append(node('span','private','私聊'));
   line.append(node('time','',when));
   const question = answerBody(t.question || '');
   question.classList.add('question');
@@ -442,7 +461,9 @@ function createTurn(t,thread) {
   disclosure(view,request,'请求详情',renderRequest);
   request.append(copyButton('提问',() => view.t.question));
   const sender = node('div','sender reply');
-  sender.append(icon('reply'),node('b','','回复'),view.model = node('span','model ellipsis'),
+  sender.append(icon('reply'),node('b','','回复'));
+  if (names[t.provider]) sender.append(node('span','client',names[t.provider]));
+  sender.append(view.model = node('span','model ellipsis'),
     view.copy = copyButton('回复',() => view.t.answer));
   const actions = node('div','actions');
   entry.append(sender,view.answer = node('div'),actions);
