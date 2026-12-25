@@ -17,5 +17,10 @@ export function nativeInvocation(task: Task, command: Invocation): Invocation {
     command: command.command, args: command.args, input: command.input,
   };
   const driver = fileURLToPath(new URL(`./providers/${task.provider}-native.js`, import.meta.url));
-  return { command: process.execPath, args: [driver], env: command.env, input: JSON.stringify(request) };
+  const env = {
+    ...command.env,
+    AI_COLLAB_STATE_DIR: process.env.AI_COLLAB_STATE_DIR,
+    AI_COLLAB_MODEL_POLICY_FILE: process.env.AI_COLLAB_MODEL_POLICY_FILE,
+  };
+  return { command: process.execPath, args: [driver], env, input: JSON.stringify(request) };
 }

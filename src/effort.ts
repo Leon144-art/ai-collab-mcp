@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
+import { cliEnvironment } from './cli-environment.js';
 import { cliBinary } from './settings.js';
 
 export const effortPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -11,7 +12,7 @@ export type ReadHelp = (command: string, env: NodeJS.ProcessEnv) => Promise<stri
 const run = promisify(execFile);
 const readHelp: ReadHelp = async (command, env) => {
   const { stdout, stderr } = await run(command, ['--help'], {
-    env: { ...process.env, ...env, NO_COLOR: '1', COLUMNS: '220' },
+    env: { ...env, NO_COLOR: '1', COLUMNS: '220' },
     timeout: 3000, maxBuffer: 256 * 1024, killSignal: 'SIGKILL',
   });
   return stdout + '\n' + stderr;
@@ -49,7 +50,7 @@ export class CliEfforts {
     }
     const previous = this.cache.get(provider);
     if (previous?.revision === revision && previous.expires > performance.now()) return previous.value;
-    const value = this.read(command, this.env).then(parseEffortHelp).catch(() => undefined);
+    const value = this.read(command, cliEnvironment(provider, this.env)).then(parseEffortHelp).catch(() => undefined);
     const entry = { revision, expires: Infinity, value };
     this.cache.set(provider, entry);
     void value.then(levels => { entry.expires = performance.now() + (levels ? 300_000 : 5_000); });

@@ -2,6 +2,7 @@ import type { Invocation, Provider, ProviderEvent, Settings, Task } from '../typ
 import { assertReadBoundary, assertSessionPolicy } from '../platforms.js';
 import { modelEnvironmentKeys } from '../types.js';
 import { validateTaskCapabilities } from '../task-capabilities.js';
+import { cliEnvironment } from '../cli-environment.js';
 import { sourceOf } from '../routing.js';
 import { messageText } from '../harness.js';
 import { object, type Adapter } from './protocol.js';
@@ -33,8 +34,8 @@ export function invocation(task: Task, settings: Settings): Invocation {
       : task.context ? 'Reference material:\n' : undefined,
   };
   const input = messageText(task, envelope);
-  const env: NodeJS.ProcessEnv = { ...process.env, AI_COLLAB_CHILD: '1' };
-  if (task.modelConfigResolved) for (const key of modelEnvironmentKeys) {
+  const env = cliEnvironment(task.provider);
+  if (task.provider === 'claude' && task.modelConfigResolved) for (const key of modelEnvironmentKeys) {
     const saved = task.modelSnapshot?.environment?.[key];
     if (saved === undefined) delete env[key];
     else env[key] = saved;

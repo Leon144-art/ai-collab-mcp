@@ -560,6 +560,17 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 | `AI_COLLAB_CODEX_BIN` | `codex` | Codex 可执行文件路径 |
 | `AI_COLLAB_CLAUDE_BIN` | `claude` | Claude 可执行文件路径 |
 | `AI_COLLAB_AGY_BIN` | `agy` | Antigravity CLI 可执行文件路径 |
+| `AI_COLLAB_CODEX_ENV_PASS` | 空 | 额外传给 Codex 的变量名 |
+| `AI_COLLAB_CLAUDE_ENV_PASS` | 空 | 额外传给 Claude 的变量名 |
+| `AI_COLLAB_AGY_ENV_PASS` | 空 | 额外传给 Antigravity 的变量名 |
+
+### CLI 环境与诊断
+
+启动、续接、原生控制以及 CLI 模型和档位查询按平台筛选子进程环境。服务保留系统路径、用户目录、区域设置、常用代理和 CA 证书变量。Codex 沿用 `CODEX_HOME`，Claude 沿用 `CLAUDE_CONFIG_DIR`，Antigravity 沿用 `AGY_CONFIG_DIR`。各自常用的认证变量随对应平台传入。Claude 启用 Bedrock、Vertex 或 Foundry 时，按对应开关传入云端认证设置。完整清单见 [cli-environment.ts](../src/cli-environment.ts)。
+
+自定义网关、登录工具或代理需要额外变量时，在 MCP 服务环境中指定对应的 `*_ENV_PASS`。例如 `AI_COLLAB_CODEX_ENV_PASS=MY_GATEWAY_KEY,MY_GATEWAY_URL` 允许 Codex 读取宿主已提供的这两个变量。只列变量名，不填密钥。名单不支持通配符、任务参数或桥接内部的 `AI_COLLAB_*` 变量。修改后重新加载服务。已放行的变量也可能被该 CLI 启动的子进程继承。环境筛选不限制原生 CLI 自行读取的配置、凭据文件或 hooks。
+
+错误诊断与工具记录会遮盖常见的凭据字段、Bearer 令牌、含认证信息的网址和部分密钥格式。CLI 标准错误最多截取开头 12000 个 UTF-16 代码单元，脱敏后保留末尾最多 6000 个。普通提问、补充材料和成功回答保留原文。未标记的敏感文字仍可能留存，分享前请核对。旧记录不会自动改写。
 
 ## 参考
 

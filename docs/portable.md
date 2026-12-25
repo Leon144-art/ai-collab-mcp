@@ -16,6 +16,10 @@ node scripts/client-config.mjs antigravity
 
 在客户端重新加载服务，核对七个对话工具和两个卡片专用工具（宿主可能隐藏卡片专用工具）。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
 
+## 登录与自定义网关
+
+服务沿用原生登录目录、系统代理和证书设置，按平台筛选传给 CLI 的环境变量。自定义网关需要额外变量时，在 MCP 宿主的服务环境中设置 `AI_COLLAB_CODEX_ENV_PASS`、`AI_COLLAB_CLAUDE_ENV_PASS` 或 `AI_COLLAB_AGY_ENV_PASS`。填写逗号分隔的变量名，例如 `MY_GATEWAY_KEY,MY_GATEWAY_URL`。变量值由宿主原有环境提供。请勿把密钥填入名单或任务文本。重新加载服务后生效。
+
 ## 记录和权限
 
 - 各版本运行包默认共用当前用户的 `~/.local/state/ai-collab-mcp`。原始记录以任务目录为单位，可读副本在其 `conversations` 子目录。目录可能含提问、文件路径和工具输出。备份时复制完整状态目录，请勿随程序分发。

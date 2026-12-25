@@ -14,6 +14,7 @@ import { ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
 import { taskCapabilityIds, turnPermissions } from './task-capabilities.js';
+import { cliEnvironment } from './cli-environment.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
 import { viewDefaults } from './view-defaults.js';
@@ -198,10 +199,10 @@ export class Manager {
         detached: true,
         stdio: ['ignore', log.fd, log.fd],
         env: {
-          ...process.env,
+          ...cliEnvironment(task.provider, process.env, true),
           AI_COLLAB_STATE_DIR: this.settings.stateDir,
           AI_COLLAB_CONVERSATIONS_DIR: this.store.records.dir,
-          ...workerBinaries(this.settings),
+          ...workerBinaries(this.settings, task.provider),
           AI_COLLAB_MODEL_POLICY_FILE: this.modelPolicy.path,
         },
       });

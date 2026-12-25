@@ -21,6 +21,8 @@ const status = async (state, conversation_id = id, extra = {}) => {
 };
 assert.ok(process.stdin.isTTY && process.stdout.isTTY);
 assert.equal(process.env.AI_COLLAB_CHILD, '1');
+assert.equal(process.env.AI_COLLAB_STATE_DIR, undefined);
+assert.equal(process.env.AI_COLLAB_MODEL_POLICY_FILE, undefined);
 assert.ok(args.includes('--no-server') && !args.includes('--input-format'));
 process.stdin.setRawMode(true);
 if (existsSync('needs-trust')) {

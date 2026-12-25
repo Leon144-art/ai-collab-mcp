@@ -19,9 +19,9 @@ export function cliBinary(provider: Provider, env: NodeJS.ProcessEnv): string {
   return env[variable(provider)] ?? cliNames[provider];
 }
 
-export function workerBinaries(settings: Settings): NodeJS.ProcessEnv {
+export function workerBinaries(settings: Settings, only?: Provider): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const provider of providerIds) {
+  for (const provider of only ? [only] : providerIds) {
     const binary = settings[`${provider}Bin`];
     if (binary !== undefined) env[variable(provider)] = binary;
   }
