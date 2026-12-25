@@ -13,6 +13,7 @@
 | 安装、工具参数、行为排查 | [快速开始](README.md) 或 [工具参考](docs/reference.md) 对应小节 |
 | 改代码、选测试、接平台 | [改动定位](docs/development.md#改动定位) 中对应的一行 |
 | 协作目的、角色、材料分发 | [信息边界](docs/collaboration-workflow.md) 对应阶段。仅校准平台观察时按需查本地 `guidance/` |
+| 交互客户端 | [交互计划](docs/interactive-collaboration-plan.md) 的当前阶段和验收条件，先核对已实现能力 |
 
 ## 主动规划交付
 

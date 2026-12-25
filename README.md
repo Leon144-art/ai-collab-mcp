@@ -38,3 +38,4 @@
 
 - [工具调用与示例](docs/reference.md#发起方准备与任务管理) · [会话与用量](docs/reference.md#会话历史与用量) · [显示与记录](docs/reference.md#查看问答记录) · [状态与恢复](docs/reference.md#状态并发与恢复)
 - [项目协作规则](AGENTS.md) · [开发规范与测试定位](docs/development.md) · [Git 工作流](docs/development.md#git-工作流)
+- [交互客户端开发计划](docs/interactive-collaboration-plan.md) 包含定向插话、私聊与接管的设计和验收条件。这些操作尚未上线。
