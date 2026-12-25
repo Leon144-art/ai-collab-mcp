@@ -39,12 +39,12 @@ export class Store {
 
   async init(): Promise<void> { await mkdir(this.dir, { recursive: true, mode: 0o700 }); }
 
-  private async readIfPresent(id: string): Promise<Task | undefined> {
+  private async readIfPresent(id: string, material = true): Promise<Task | undefined> {
     try {
       const task = JSON.parse(await readFile(join(this.path(id), 'task.json'), 'utf8')) as Task;
       if (task?.id !== id || typeof task.createdAt !== 'string' ||
         !(active(task.status) || ['completed', 'failed', 'timed_out', 'cancelled'].includes(task.status))) throw new SyntaxError();
-      return task.storedMaterial ? await restoreMaterial(this.path(id), task) : task;
+      return material && task.storedMaterial ? await restoreMaterial(this.path(id), task) : task;
     }
     catch (error) {
       if (hasCode(error, 'ENOENT')) return undefined;
@@ -58,6 +58,46 @@ export class Store {
     if (!task) throw new Error(`Task not found: ${id}`);
     assertConversation(task, conversationId);
     return task;
+  }
+
+  // A sparse, disposable hint. Publication follows a successful launch. It is
+  // never consulted for authorization, continuation, or the contents of a turn.
+  async checkpoint(task: Task) {
+    const path = join(this.path(task.rootId), '.tail-v1');
+    const temp = path + '.' + randomUUID();
+    try {
+      await writeFile(temp, task.id, { flag: 'wx', mode: 0o600 });
+      await rename(temp, path);
+    } catch { await rm(temp, { force: true }).catch(() => {}); }
+  }
+
+  async displayTail(anchor: Task) {
+    if (!anchor.continuedBy) return anchor;
+    const root = anchor.rootId;
+    const read = async (id: string) => {
+      const row = await this.readIfPresent(id, false);
+      if (!row || row.rootId !== root || !Number.isSafeInteger(row.round)) throw new Error('Invalid conversation link.');
+      return row;
+    };
+    let cursor = anchor;
+    try {
+      const hint = await readFile(join(this.path(root), '.tail-v1'), 'utf8');
+      if (!taskIdPattern.test(hint)) throw new Error('Invalid checkpoint.');
+      const candidate = await read(hint);
+      if (candidate.round > anchor.round && candidate.parentId) {
+        const parent = await read(candidate.parentId);
+        if (parent.continuedBy === hint && parent.round + 1 === candidate.round) cursor = candidate;
+      }
+    } catch { /* Missing, stale or foreign hints fall back to the selected chain. */ }
+    const start = cursor.round;
+    while (cursor.continuedBy) {
+      const next = await read(cursor.continuedBy);
+      if (next.parentId !== cursor.id || next.round !== cursor.round + 1) throw new Error('Invalid conversation link.');
+      cursor = next;
+    }
+    // Older installations have no hint. Pay for the walk only on first open.
+    if (cursor.round - start >= 8) await this.checkpoint(cursor);
+    return cursor;
   }
 
   async write(task: Task, mode: 'create' | 'update' | 'links' = 'update'): Promise<void> {

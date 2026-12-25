@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdtemp, mkdir, rm, writeFile, rename } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
 import { fileActivity } from '../.test-dist/view-data.js';
 
 test('file activity uses structured parameters, retaining failure and uncertainty', () => {
@@ -100,4 +100,41 @@ test('bounded viewer replay, authenticated history, unchanged reconnect and offl
   assert.notEqual(changed.cursor,again.cursor);
   const fresh=await snapshot(url);
   assert.deepEqual(changed.rows,fresh.rows);
+});
+
+test('opening an early ID checks bounded tail links, repairs old chains and ignores foreign hints', async t => {
+  const { Store }=await import('../.test-dist/store.js');
+  const dir=await mkdtemp(join(tmpdir(),'aic-tail-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const store=new Store(dir);
+  const ids=Array.from({length:135},()=>randomUUID());
+  const rows=ids.map((id,i)=>({id,rootId:ids[0],parentId:ids[i-1],continuedBy:ids[i+1],
+    round:i+1,status:'completed',provider:'codex',createdAt:new Date().toISOString(),prompt:'example'}));
+  for (let i=0;i<rows.length;i+=12) {
+    await Promise.all(rows.slice(i,i+12).map(row=>store.write(row,'links')));
+  }
+  const hint=join(store.path(ids[0]),'.tail-v1');
+  const reads=t.mock.method(store,'readIfPresent');
+  const find=async (expected,max)=>{
+    reads.mock.resetCalls();
+    assert.equal((await store.displayTail(rows[0])).id,ids.at(-1));
+    const count=reads.mock.callCount();
+    assert.ok(count<=max,expected+' used '+count+' reads');
+    t.diagnostic(expected+': '+count+' link reads');
+  };
+  await find('legacy first open',134);
+  assert.equal(await readFile(hint,'utf8'),ids.at(-1));
+  await find('reopen',2);
+  await store.checkpoint(rows[127]);
+  await find('7 turns beyond checkpoint',9);
+  const foreign=randomUUID();
+  await store.write({...rows.at(-1),id:foreign,rootId:foreign},'links');
+  await writeFile(hint,foreign);
+  assert.equal((await store.displayTail(rows[0])).id,ids.at(-1));
+  assert.equal(await readFile(hint,'utf8'),ids.at(-1));
+  await writeFile(hint,'not an ID');
+  await find('recovery after corrupt hint',134);
+  reads.mock.resetCalls();
+  await store.displayTail(rows.at(-1));
+  assert.equal(reads.mock.callCount(),0);
 });

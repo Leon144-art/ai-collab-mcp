@@ -119,7 +119,11 @@ class Feed {
   constructor(readonly root: string, anchor: Task, readonly preview?: string) {
     this.tail = anchor.id;
     this.previous = anchor.parentId;
-    this.ready = this.refresh();
+    this.ready = anchor.continuedBy ? store.displayTail(anchor).then(last => {
+      this.tail = last.id;
+      this.previous = last.parentId;
+      return this.refresh();
+    }) : this.refresh();
   }
 
   private schedule = () => {
@@ -228,11 +232,12 @@ async function choose(id: string) {
   }
   const anchor = await store.read(id);
   const { rootId } = anchor;
-  const existing = feeds.get(rootId);
+  let existing = feeds.get(rootId);
   let preview: string | undefined;
   if (!existing && !anchor.sessionName) {
     const root = id === rootId ? anchor : await store.read(rootId, rootId);
     if (!root.sessionName && !root.privateTurn) preview = root.prompt.slice(0, 80);
+    existing = feeds.get(rootId);
   }
   const feed = existing ?? new Feed(rootId, anchor, preview);
   if (!existing) {

@@ -207,6 +207,7 @@ export class Manager {
       task.workerPid = child.pid;
       child.unref();
       await this.store.write(task);
+      if (parent && task.round % 8 === 0) await this.store.checkpoint(task);
       return task;
     } catch (error) {
       task.status = 'failed';
