@@ -7,6 +7,8 @@ import { settingsFromEnv } from './settings.js';
 import { PlanningGuidance } from './guidance.js';
 import { providerIds } from './platforms.js';
 import { taskResponse } from './responses.js';
+import { showTask } from './view-client.js';
+import { viewDefaults, viewMode } from './view-defaults.js';
 import { describeSessionControl } from './session-controls.js';
 import { describeTaskCapability, taskCapabilityIds } from './task-capabilities.js';
 
@@ -34,16 +36,22 @@ const responseWait = z.number().int().min(0).max(45).optional()
   .describe('Short wait in seconds. Zero returns immediately.');
 const waitUntilDone = z.boolean().describe('Wait once until stopped. Client timeout must cover runtime.');
 const waitFields = { wait_seconds: responseWait, wait_until_done: waitUntilDone.default(false) };
+const view = z.boolean().optional().describe('On request, show the conversation. Open only a returned view_url once. Follow-ups sync automatically.');
+const launchView = viewMode.optional()
+  .describe('Omit to use recipient defaults on start or inherit on resume. Override with false (background), true (web) or native (provider UI). Open a returned view_url once.');
 const validWait = (input: { wait_seconds?: number; wait_until_done?: boolean }) => !input.wait_until_done || input.wait_seconds === undefined;
 const waitConflict = { message: 'Choose wait_until_done or wait_seconds, not both.' };
 
-async function startedResponse(report: ReturnType<typeof summary>, seconds: number | undefined, untilDone: boolean, signal: AbortSignal) {
+async function startedResponse(report: ReturnType<typeof summary>, seconds: number | undefined, untilDone: boolean, signal: AbortSignal, display?: boolean) {
   signal.throwIfAborted();
-  if (!seconds && !untilDone) return taskResponse(report);
+  const waiting = !!seconds || untilDone;
+  // An open page can follow immediately. Otherwise issue a fresh URL only when we can return it.
+  const shown = display ? await showTask(manager.store, report.task_id, waiting) : undefined;
+  if (!waiting) return shown ? { ...taskResponse(report), ...shown } : taskResponse(report);
   // Wait after releasing the launch lock; the worker and other clients must remain free to run.
   const result = await manager.get(report.task_id, undefined, undefined, seconds, undefined, undefined, undefined, { untilDone, signal });
   if ('tasks' in result) throw new Error('Expected a single task.');
-  return taskResponse(result);
+  return display ? { ...taskResponse(result), ...(shown ?? await showTask(manager.store, report.task_id)) } : taskResponse(result);
 }
 
 server.registerTool('get_collaboration_guidance', {
@@ -54,16 +62,21 @@ server.registerTool('get_collaboration_guidance', {
     recipient: z.enum(providerIds).optional().describe('Target platform.'),
     include_observations: z.boolean().optional().describe('Included by default in full guidance with both IDs.'),
     include_model_config: z.boolean().default(false).describe('Read local model settings/cache for targets, models or full guidance.'),
-    topic: z.enum(['targets', 'observations', 'models', 'permissions', 'delivery']).optional().describe('targets: allowed IDs, optionally compare local models. Observations need both participants.'),
+    topic: z.enum(['targets', 'observations', 'models', 'efforts', 'permissions', 'delivery']).optional().describe('targets: allowed IDs. efforts: native levels for recipient and model. delivery: waiting and display defaults. Observations need both participants.'),
+    model: z.string().trim().min(1).max(100).optional().describe('Model ID for efforts only.'),
     operation: z.enum(['compact']).optional().describe('Operation and options.'),
     capability: z.enum(taskCapabilityIds).optional().describe('Enforcement and verification.'),
   }).strict().refine(input => [input.operation, input.capability, input.topic].filter(Boolean).length < 2, { message: 'Query one topic, operation or task capability at a time.' })
     .refine(input => !(input.topic === 'targets' && input.include_observations), { message: 'Request observations separately.' })
+    .refine(input => input.topic === 'efforts'
+      ? !!input.recipient && !!input.model && !input.include_model_config && !input.include_observations
+      : input.model === undefined, { message: 'Use model only with topic=efforts and recipient. Request configuration or observations separately.' })
     .refine(input => !((input.operation || input.capability || input.topic === 'delivery') && (input.include_model_config || input.include_observations === true)), { message: 'Request model configuration or observations separately or omit the capability/operation/delivery selector.' }),
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-}, input => call(async () => input.topic === 'targets' ? manager.targets(input.recipient, input.include_model_config) : input.topic === 'delivery' ? {
+}, input => call(async () => input.topic === 'efforts' ? manager.modelConfiguration.efforts(input.recipient!, input.model!)
+  : input.topic === 'targets' ? manager.targets(input.recipient, input.include_model_config) : input.topic === 'delivery' ? {
   audience: 'initiator', delivery: { mode: 'pending_tool_response', option: 'wait_until_done:true',
-    answer_lookup_default: 'wait_until_stopped',
+    answer_lookup_default: 'wait_until_stopped', default_views: await viewDefaults(manager.settings.viewDefaultsPath),
     unsolicited_model_wakeup: false, recommended_client_tool_timeout_seconds: 3660,
     note: 'The bridge waits locally and returns the answer once the task stops. No model polling is needed. Aborting/disconnecting stops waiting, not the task; use cancel_task to stop work. The host timeout must cover task runtime (up to 3600 seconds).' },
 } : input.capability ? {
@@ -78,11 +91,12 @@ server.registerTool('get_collaboration_guidance', {
 server.registerTool('start_task', {
   description: 'Start with the user’s chosen provider and model in this chat. Ask if unclear. Send only relevant evidence, preferably paths and symbols. '
     + 'No parent history or observations attached. Clean and read-only do not hide files. No recursive delegation. Wait once for answers or return immediately for parallel work.',
-  inputSchema: startSchema.extend(waitFields).refine(validWait, waitConflict),
+  inputSchema: startSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, ({ wait_seconds, wait_until_done, ...input }, extra) => call(async () => {
+}, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
   extra.signal.throwIfAborted();
-  return startedResponse(await manager.start(input), wait_seconds, wait_until_done, extra.signal);
+  const report = await manager.start(input, view);
+  return startedResponse(report, wait_seconds, wait_until_done, extra.signal, report.view === true);
 }));
 
 server.registerTool('get_task', {
@@ -90,6 +104,7 @@ server.registerTool('get_task', {
     + 'Short replies return whole, large replies as an index. Use include_result:false for status only. For full saved errors add details:true.',
   inputSchema: z.object({
     task_id: z.string().optional(),
+    view,
     ...waitFields,
     wait_until_done: waitUntilDone.optional(),
     output_offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
@@ -98,26 +113,29 @@ server.registerTool('get_task', {
     sections: z.array(z.string().min(1).max(20)).min(1).max(128).optional().describe('Section IDs. Ranges merge in source order.'),
     index_offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional().describe('Zero or result_index.next_offset.'),
     details: z.boolean().default(false).describe('Add diagnostic metadata.'),
-  }).strict().refine(validWait, waitConflict),
+  }).strict().refine(validWait, waitConflict).refine(input => !input.view || !!input.task_id, { message: 'Viewing requires a task ID.' }),
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 }, (input, extra) => call(async () => {
+  const selector = input.sections !== undefined || input.output_offset !== undefined || input.output_limit !== undefined;
   const untilDone = input.wait_until_done ?? (input.task_id !== undefined && input.wait_seconds === undefined && input.include_result === undefined
-    && input.sections === undefined && input.output_offset === undefined && input.output_limit === undefined && input.index_offset === undefined && !input.details);
-  const report = await manager.get(input.task_id, input.output_offset, input.output_limit, input.wait_seconds, input.include_result, input.sections, input.index_offset,
+    && !selector && input.index_offset === undefined && !input.details && !input.view);
+  const viewOnly = input.view && !untilDone && !input.wait_seconds && !selector && input.index_offset === undefined;
+  const include = input.include_result ?? (viewOnly ? false : undefined);
+  const report = await manager.get(input.task_id, input.output_offset, input.output_limit, input.wait_seconds, include, input.sections, input.index_offset,
     { untilDone, signal: extra.signal });
-  if (input.details) return report;
-  if ('tasks' in report) return { ...report, tasks: report.tasks.map(task => taskResponse(task, true)) };
-  return taskResponse(report, false, input.include_result === true || input.sections !== undefined || input.output_limit !== undefined || input.output_offset !== undefined);
+  if ('tasks' in report) return input.details ? report : { ...report, tasks: report.tasks.map(task => taskResponse(task, true)) };
+  const response = input.details ? report : taskResponse(report, false, input.include_result === true || selector);
+  return input.view ? { ...response, ...await showTask(manager.store, report.task_id) } : response;
 }));
 
 server.registerTool('continue_task', {
   description: 'Resume the latest stopped turn, including failures with a session ID. Send only new instructions and evidence. '
     + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Wait once for the answer.',
-  inputSchema: continueSchema.extend(waitFields).refine(validWait, waitConflict),
+  inputSchema: continueSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, ({ wait_seconds, wait_until_done, ...input }, extra) => call(async () => {
+}, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
   extra.signal.throwIfAborted();
-  return startedResponse(await manager.continue(input), wait_seconds, wait_until_done, extra.signal);
+  return startedResponse(await manager.continue(input, view), wait_seconds, wait_until_done, extra.signal, view === true);
 }));
 
 server.registerTool('cancel_task', {

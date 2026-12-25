@@ -426,6 +426,43 @@ test('child sessions cannot start or continue collaboration recursively', async 
   } finally { delete process.env.AI_COLLAB_CHILD; }
 });
 
+test('a session label is validated once, persists locally and is only sent at creation', async () => {
+  const m = await manager();
+  for (const session_name of ['  ', 'two\nlines', 'x'.repeat(81), '--resume', 'ab\u001b[2J', 'x\u202ey']) {
+    await assert.rejects(start(m, 'never launched', { session_name }), /session_name/);
+  }
+  const name = '同步 [讨论](link) × Gemini';
+  const task = await start(m, 'ECHO_INPUT_FIXTURE', { session_name: `  ${name}  `, context: 'sample' });
+  const first = await finish(m, task.task_id);
+  assert.equal(first.session_name, name);
+  assert.ok(first.result.startsWith(`【${name}】\nECHO_INPUT_FIXTURE\n\nDo the requested task only;`));
+  assert.ok(first.result.endsWith('Read-only access.\n\nReference material:\nsample'));
+  const file = await readFile(first.record_path, 'utf8');
+  const heading = '# 同步 \\[讨论\\](link) × Gemini';
+  assert.ok(file.startsWith(heading + '\n\n第 1 轮\n'));
+  const thread = await readFile(join(m.store.records.dir, task.task_id, 'README.md'), 'utf8');
+  assert.ok(thread.startsWith(heading + '\n\n平台：codex\n'));
+  const catalog = await readFile(join(m.store.records.dir, 'README.md'), 'utf8');
+  assert.ok(catalog.includes(`[同步 \\[讨论\\](link) × Gemini](${task.task_id}/README.md)`));
+  assert.ok(!catalog.includes('ECHO_INPUT_FIXTURE'));
+  await assert.rejects(m.continue({ task_id: task.task_id, prompt: 'more', session_name: 'override' }), /session_name/);
+  const next = await m.continue({ task_id: task.task_id, prompt: 'ECHO_INPUT_FIXTURE' });
+  const second = await finish(m, next.task_id);
+  assert.equal(second.session_name, name);
+  assert.ok(!second.result.includes(name));
+  const data = { provider: 'claude', sessionName: name, cwd: root, prompt: 'actual question', access: 'read-only' };
+  const settings = { claudeBin: 'claude', antigravityBin: 'agy' };
+  const claude = invocation(data, settings);
+  assert.equal(claude.args[claude.args.indexOf('--name') + 1], name);
+  assert.ok(!claude.input.includes(name));
+  assert.ok(!invocation({ ...data, resumeSessionId: randomUUID() }, settings).args.includes('--name'));
+  assert.ok(!invocation({ ...data, sessionPolicy: 'single-use' }, settings).args.includes('--name'));
+  const agy = invocation({ ...data, provider: 'antigravity' }, settings);
+  assert.ok(JSON.parse(agy.input).message.content.startsWith(`【${name}】\nactual question`));
+  assert.ok(agy.args.includes('--disable-slash-commands'));
+  assert.ok(!agy.args.includes(name));
+});
+
 test('prompts go over stdin and native permissions are explicit', () => {
   const task = {
     provider: 'codex', prompt: 'literal $(touch should-not-exist) `whoami`', cwd: root,

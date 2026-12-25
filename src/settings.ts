@@ -1,16 +1,20 @@
 import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Settings } from './types.js';
 import { providerIds, type Provider } from './platforms.js';
 import { defaultModelPolicyPath } from './model-policy.js';
 
-const cliNames = { codex: 'codex', claude: 'claude' } satisfies Record<Provider, string>;
+const cliNames = { codex: 'codex', claude: 'claude', antigravity: 'agy' } satisfies Record<Provider, string>;
 type Binaries = Record<`${Provider}Bin`, string>;
 const variable = (provider: Provider) => 'AI_COLLAB_' + cliNames[provider].toUpperCase() + '_BIN';
 
 export function workerBinaries(settings: Settings): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const provider of providerIds) env[variable(provider)] = settings[`${provider}Bin`];
+  for (const provider of providerIds) {
+    const binary = settings[`${provider}Bin`];
+    if (binary !== undefined) env[variable(provider)] = binary;
+  }
   return env;
 }
 
@@ -30,6 +34,7 @@ export function settingsFromEnv(): Settings {
     inlineResultChars,
     conversationsDir: resolve(process.env.AI_COLLAB_CONVERSATIONS_DIR ?? (process.env.AI_COLLAB_STATE_DIR ? join(stateDir, 'conversations') : fileURLToPath(new URL('../conversations/', import.meta.url)))),
     modelPolicyPath: process.env.AI_COLLAB_MODEL_POLICY_FILE ?? defaultModelPolicyPath(),
+    viewDefaultsPath: process.env.AI_COLLAB_VIEW_DEFAULTS_FILE ?? join(homedir(), '.config', 'ai-collab-mcp', 'view-defaults.json'),
     maxConcurrent,
   };
 }

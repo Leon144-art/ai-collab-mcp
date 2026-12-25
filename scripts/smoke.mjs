@@ -39,7 +39,7 @@ try {
   console.log(JSON.stringify({ tools: tools.tools.map(tool => tool.name), state: root }));
   for (const provider of providers) {
     const start = await call('start_task', {
-      provider, cwd: root, timeout_seconds: 180,
+      provider, cwd: root, timeout_seconds: 180, view: false,
       model: process.env[`AI_COLLAB_SMOKE_${provider.toUpperCase()}_MODEL`],
       session_policy: singleUse ? 'single-use' : 'resumable',
       prompt: 'This is a transport test. Do not use tools, read files, edit files or delegate. '

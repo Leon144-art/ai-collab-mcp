@@ -1,4 +1,5 @@
 import { object, string, usage, type Adapter } from './protocol.js';
+import type { ToolUpdate } from '../types.js';
 
 export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
   const args = ['--no-daemon', '--ask-for-approval', 'never', '--sandbox', task.access,
@@ -20,10 +21,32 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   return { command, args, input, env };
 };
 
+function toolCall(item: Record<string, unknown>, done: boolean): ToolUpdate | undefined {
+  const id = string(item.id);
+  const status = item.status === 'failed' || (typeof item.exit_code === 'number' && item.exit_code !== 0)
+    ? 'failed' as const : done ? 'completed' as const : 'running' as const;
+  switch (item.type) {
+    case 'command_execution':
+      return { id, name: item.type, status, input: item.command, output: item.aggregated_output };
+    case 'file_change':
+      return { id, name: item.type, status, input: item.changes };
+    case 'web_search':
+      return { id, name: item.type, status, input: item.query ?? item.action };
+    case 'mcp_tool_call':
+    case 'dynamic_tool_call':
+      return { id, name: [string(item.server), string(item.tool)].filter(Boolean).join('.') || item.type,
+        status, input: item.arguments, output: item.error ?? item.result };
+  }
+}
+
 export const parse: Adapter['parse'] = event => {
   const item = object(event.item);
   if (event.type === 'thread.started') return { sessionId: string(event.thread_id), progress: 'Session started' };
   if (event.type === 'item.completed' && item?.type === 'agent_message') return { result: string(item.text) };
+  if (item && (event.type === 'item.started' || event.type === 'item.completed' || event.type === 'item.updated')) {
+    const tool = toolCall(item, event.type === 'item.completed');
+    if (tool) return { tools: [tool], ...(event.type === 'item.started' ? { progress: `Running: ${tool.name}` } : {}) };
+  }
   if (event.type === 'turn.completed') {
     const report = usage(event.usage, { source: 'codex.turn.completed.usage', scope: 'session', report_status: 'final', input_basis: 'includes_cache' });
     return { completed: true, ...(report ? { usageReports: [report] } : {}) };

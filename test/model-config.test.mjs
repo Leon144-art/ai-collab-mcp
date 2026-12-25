@@ -17,7 +17,8 @@ const files = {
 };
 function configuration(env = {}) {
   const reads = [];
-  const value = new ModelConfiguration(async path => { reads.push(path); return files[basename(path)]; }, env, '/fake-home');
+  const value = new ModelConfiguration(async path => { reads.push(path); return files[basename(path)]; }, env, '/fake-home',
+    undefined, async () => '  --effort <level>  Effort for the current session\n                    (low, medium, high)');
   return { value, reads };
 }
 
@@ -47,7 +48,9 @@ test('format discovery performs no config reads unless explicitly requested', as
   let observations = 0;
   const guidance = new PlanningGuidance(async () => { observations++; return 'observation'; }, value);
   const catalog = await guidance.get(undefined, 'claude');
-  assert.ok(catalog.participants[0].model_parameters.effort_levels.includes('medium'));
+  assert.equal(catalog.participants[0].model_parameters.effort_levels, undefined);
+  assert.match(catalog.participants[0].model_parameters.model_support, /topic=efforts/);
+  assert.deepEqual((await value.efforts('claude', 'opus')).effort_levels, ['low', 'medium', 'high']);
   assert.equal(reads.length, 0);
   const configured = await guidance.get(undefined, 'claude', undefined, true);
   assert.ok(configured.participants[0].local_model_configuration.per_model['claude-opus-5-5']);

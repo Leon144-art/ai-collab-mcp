@@ -11,6 +11,7 @@ const quote = (value: string) => {
   return `${fence}text\n${value}\n${fence}`;
 };
 const title = (value: string) => value.replace(/[\r\n\[\]<>`\\]/g, ' ').trim().slice(0, 80);
+const escapeLabel = (value: string) => value.replace(/[\r\n]/g, ' ').replace(/[\\`*_\[\]<>&~|]/g, '\\$&');
 
 // Human-readable display copies only; never used as a source of recipient context.
 export class Records {
@@ -38,8 +39,11 @@ export class Records {
   async write(task: Task) {
     const path = this.path(task);
     const filename = `${String(task.round).padStart(4, '0')}-${task.id}.md`;
+    const name = task.sessionName && escapeLabel(task.sessionName);
+    const round = `第 ${task.round} 轮`;
     const sections = [
-      `# 第 ${task.round} 轮`,
+      `# ${name || round}`,
+      ...(name ? [round] : []),
       `${task.provider}${task.model ? ` / ${task.model}` : ''} · ${task.createdAt}\n\n状态：${task.status}`,
       `任务 ID：${task.id}${task.sessionId ? `\n\n原生 session：${task.sessionId}` : ''}`,
       task.operation ? '## 原生会话操作\n\n' + quote(JSON.stringify({ operation: task.operation, options: task.controlOptions ?? {}, session_id: task.resumeSessionId }, null, 2))
@@ -49,9 +53,9 @@ export class Records {
       ...(task.error ? ['## 错误\n\n' + quote(task.error)] : []),
     ];
     await this.save(path, sections.join('\n\n') + '\n');
-    await this.link(join(this.dir, task.rootId, 'README.md'), `# ${task.provider} 会话\n\n会话 ID：${task.rootId}\n\n`,
+    await this.link(join(this.dir, task.rootId, 'README.md'), `# ${name || '协作对话'}\n\n平台：${task.provider}\n\n会话 ID：${task.rootId}\n\n`,
       `- [第 ${task.round} 轮：${title(task.prompt)}](${filename})`, `](${filename})`);
     await this.link(join(this.dir, 'README.md'), '# 协作会话记录\n\n本页供人回看任务、材料和回答。打开记录不调用模型，也不会自动发送给 AI。每轮工具调用的参数与结果仍保留在原聊天中。\n\n',
-      `- [${task.provider} · ${task.createdAt.slice(0, 10)} · ${task.rootId.slice(0, 8)}](${task.rootId}/README.md)`, `](${task.rootId}/README.md)`);
+      `- [${name || '协作对话'}](${task.rootId}/README.md)（${task.provider}，${task.createdAt.slice(0, 10)}，${task.rootId.slice(0, 8)}）`, `](${task.rootId}/README.md)`);
   }
 }

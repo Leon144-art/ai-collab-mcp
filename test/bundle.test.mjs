@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { Script } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { fixturePolicy } from './fixtures/model-policy.mjs';
 
@@ -58,9 +60,11 @@ test('bundled runtime works outside the project without installed dependencies',
   const project = fileURLToPath(new URL('../', import.meta.url));
   const policyPath = await fixturePolicy(root);
   await cp(join(project, 'dist'), join(root, 'dist'), { recursive: true });
+  await access(join(root, 'dist/providers/antigravity-native.js'));
   await writeFile(join(root, 'package.json'), '{"type":"module"}');
   const env = { ...process.env, AI_COLLAB_STATE_DIR: join(root, 'state'), AI_COLLAB_MODEL_POLICY_FILE: policyPath,
-    AI_COLLAB_CODEX_BIN: join(project, 'test/fixtures/fake-provider.mjs'), AI_COLLAB_CLAUDE_BIN: join(project, 'test/fixtures/fake-provider.mjs') };
+    AI_COLLAB_VIEW_DEFAULTS_FILE: join(root, 'view-defaults.json'),
+    AI_COLLAB_CODEX_BIN: join(project, 'test/fixtures/fake-provider.mjs'), AI_COLLAB_CLAUDE_BIN: join(project, 'test/fixtures/fake-provider.mjs'), AI_COLLAB_AGY_BIN: join(project, 'test/fixtures/fake-provider.mjs') };
   delete env.NODE_PATH;
   const client = await connect(join(root, 'dist/server.js'), env);
   const tool = (name, args) => client.request('tools/call', { name, arguments: args });
@@ -73,13 +77,15 @@ test('bundled runtime works outside the project without installed dependencies',
     assert.equal((await client.request('tools/list')).tools.length, 6);
     const guidance = await call('get_collaboration_guidance', { initiator: 'codex', recipient: 'claude' });
     assert.ok(guidance.participants.every(participant => participant.observations === undefined));
-    for (const provider of ['codex', 'claude']) {
+    for (const provider of ['codex', 'claude', 'antigravity']) {
       const first = await call('start_task', { provider, model: 'fixture-model', inherit_model_config: false, cwd: root, prompt: 'bundled first', context_mode: provider === 'codex' ? 'native' : 'clean' });
       const completed = await call('get_task', { task_id: first.task_id, wait_seconds: 10 });
       assert.equal(completed.status, 'completed');
       assert.deepEqual(Object.keys(first).sort(), ['status', 'task_id']);
       assert.deepEqual(Object.keys(completed).sort(), ['result', 'status', 'task_id']);
       const firstDetails = await call('get_task', { task_id: first.task_id, details: true, include_result: false });
+      assert.equal(firstDetails.session_name, undefined);
+      assert.equal(firstDetails.view, undefined);
       const readable = await readFile(firstDetails.record_path, 'utf8');
       assert.ok(readable.includes('bundled first'));
       assert.ok(readable.includes('fixture:bundled first'));
@@ -88,12 +94,20 @@ test('bundled runtime works outside the project without installed dependencies',
       assert.equal(second.status, 'completed');
       assert.equal(second.result, 'fixture:bundled second');
       const secondDetails = await call('get_task', { task_id: next.task_id, details: true, include_result: false });
+      assert.equal(secondDetails.session_name, undefined);
+      assert.equal(secondDetails.view, undefined);
       assert.ok(firstDetails.session_id);
       assert.equal(secondDetails.session_id, firstDetails.session_id);
-      const control = await call('control_session', { task_id: next.task_id, operation: 'compact' });
-      const compacted = await call('get_task', { task_id: control.task_id, wait_seconds: 10 });
-      assert.equal(compacted.status, 'completed', compacted.error);
-      assert.equal(compacted.result, 'Native session compaction completed.');
+      if (provider === 'antigravity') {
+        const unsupported = await tool('control_session', { task_id: next.task_id, operation: 'compact' });
+        assert.equal(unsupported.isError, true);
+        assert.match(unsupported.content[0].text, /not integrated/);
+      } else {
+        const control = await call('control_session', { task_id: next.task_id, operation: 'compact' });
+        const compacted = await call('get_task', { task_id: control.task_id, wait_seconds: 10 });
+        assert.equal(compacted.status, 'completed', compacted.error);
+        assert.equal(compacted.result, 'Native session compaction completed.');
+      }
     }
     const largeTask = await call('start_task', { provider: 'claude', model: 'fixture-model', inherit_model_config: false, cwd: root, prompt: 'BIG_BODY_FIXTURE' });
     const indexed = await call('get_task', { task_id: largeTask.task_id, wait_seconds: 10 });
@@ -110,4 +124,135 @@ test('bundled runtime works outside the project without installed dependencies',
     assert.match(blocked.content[0].text, /collaboration is disabled/);
     assert.ok((await readFile(join(root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')).includes('@modelcontextprotocol/sdk'));
   } finally { await client.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('one read-only view follows selected CLI conversations across MCP clients', { timeout: 15000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'collab-view-'));
+  const project = fileURLToPath(new URL('../', import.meta.url));
+  const entry = join(project, 'dist/server.js');
+  const fixture = join(project, 'test/fixtures/fake-provider.mjs');
+  const defaults = join(root, 'view-defaults.json');
+  const env = { ...process.env, CODEX_HOME: root, AI_COLLAB_STATE_DIR: join(root, 'state'), AI_COLLAB_MODEL_POLICY_FILE: await fixturePolicy(root),
+    AI_COLLAB_VIEW_DEFAULTS_FILE: defaults,
+    AI_COLLAB_AGY_BIN: fixture, AI_COLLAB_CODEX_BIN: fixture };
+  const client = await connect(entry, env), other = await connect(entry, env);
+  const call = async (name, args, server = client) => {
+    const reply = await server.request('tools/call', { name, arguments: args });
+    assert.ok(!reply.isError, reply.content[0].text);
+    return JSON.parse(reply.content[0].text);
+  };
+  const options = { provider: 'antigravity', model: 'fixture-model', cwd: root, inherit_model_config: false };
+  const abort = new AbortController();
+  try {
+    const settings = JSON.stringify({ default: false, providers: { antigravity: true } });
+    await writeFile(defaults, settings);
+    const hidden = await call('start_task', { ...options, prompt: 'unselected', context: 'do-not-display', view: false, wait_until_done: true });
+    assert.deepEqual(Object.keys(hidden).sort(), ['result', 'status', 'task_id']);
+    assert.equal(await readFile(defaults, 'utf8'), settings);
+    await writeFile(join(root, 'config.toml'), '[desktop]\nsansFontSize=13\ncodeFontSize=11\n[desktop.appearanceLightChromeTheme.fonts]\nui="PingFang SC"\n[ignored]\ntoken="do-not-display"');
+    const title = '复核 <img src=x> · 问答';
+    const prompt = 'CONTROLLED_EXIT_FIXTURE 中文\n\n实际问题 </script>';
+    const first = await call('start_task', { ...options, session_name: title, prompt, context: 'selected evidence' });
+    assert.equal(first.view_error, undefined);
+    assert.ok(first.view_url);
+    const opening = await call('get_task', { task_id: first.task_id, view: true }, other);
+    assert.equal(opening.view_pending, true);
+    assert.equal(opening.view_url, undefined);
+    const { origin, hash } = new URL(first.view_url);
+    assert.equal(new URL(origin).hostname, '127.0.0.1');
+    const endpoint = origin + '/events/' + hash.slice(1);
+    const page = await (await fetch(origin)).text();
+    assert.ok(!page.includes(hash.slice(1)) && !page.includes(prompt));
+    new Script(page.match(/<script>([\s\S]+)<\/script>/)[1]);
+    const markdown = await (await fetch(origin + '/view-markdown.js')).text();
+    assert.ok(markdown.includes('renderMessage'));
+    for (const part of markdown.matchAll(/\.\/(view-[\w-]+\.js)/g)) {
+      assert.equal((await fetch(origin + '/' + part[1])).status, 200);
+    }
+    assert.equal((await fetch(origin + '/view-style.css')).status, 200);
+    assert.equal((await fetch(origin + '/viewer.js')).status, 404);
+    assert.equal((await fetch(origin + '/events/missing')).status, 404);
+    assert.equal((await fetch(endpoint, { headers: { Origin: 'https://unrelated.invalid' } })).status, 404);
+    assert.equal((await fetch(endpoint, { method: 'POST' })).status, 404);
+    const subscribe = async () => {
+      const response = await fetch(endpoint, { signal: abort.signal });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /^text\/event-stream/);
+      const lines = createInterface({ input: Readable.fromWeb(response.body) })[Symbol.asyncIterator]();
+      return async predicate => {
+        for (;;) {
+          const { value: line, done } = await lines.next();
+          assert.ok(!done);
+          if (!line.startsWith('data: ')) continue;
+          assert.ok(!line.includes('do-not-display') && !line.includes(hidden.task_id));
+          const value = JSON.parse(line.slice(6));
+          if (predicate(value)) return value;
+        }
+      };
+    };
+    const next = await subscribe();
+    const font = await next(event => !!event.fontSize);
+    assert.equal(font.fontSize, 13);
+    assert.equal(font.light.ui, 'PingFang SC');
+    const pending = await next(event => event.id === first.task_id);
+    assert.equal(pending.question, prompt);
+    assert.equal(pending.name, title);
+    assert.equal(pending.status, 'running');
+    assert.equal(pending.answer, undefined);
+    assert.equal(pending.cwd, undefined);
+    assert.equal(pending.meta.cwd, await realpath(root));
+    assert.equal(pending.meta.modelSnapshot, undefined);
+    assert.equal(pending.trace.context, 'selected evidence');
+    await writeFile(join(root, 'config.toml'), '[desktop]\nsansFontSize=15\ncodeFontSize=12\n');
+    assert.equal((await next(event => event.fontSize === 15)).codeSize, 12);
+    await writeFile(join(root, 'exit-provider'), '');
+    const result = await next(event => event.id === first.task_id && event.status === 'completed');
+    assert.equal(result.answer, 'fixture:' + prompt);
+    assert.ok(result.trace.input.startsWith(`【${title}】\n${prompt}\n\nDo the requested task only;`));
+    assert.ok(result.trace.input.endsWith('Reference material:\nselected evidence'));
+    assert.ok(result.trace.args.includes('--no-server'));
+    assert.equal(result.trace.tools.length, 1);
+    assert.equal(result.trace.tools[0].name, 'read_file');
+    assert.match(result.trace.tools[0].input, /sample\.txt/);
+    assert.equal(result.trace.tools[0].output, '5 lines, 40 bytes');
+    assert.equal(result.trace.source, 'captured');
+    assert.equal(result.meta.usageReports[0].input_tokens, 120);
+    assert.equal(result.meta.exitCode, 0);
+    assert.equal(result.trace.env, undefined);
+    const reused = await call('get_task', { task_id: first.task_id, view: true }, other);
+    assert.equal(reused.view_reused, true);
+    assert.equal(reused.view_url, undefined);
+    assert.equal(reused.result, undefined);
+    await writeFile(defaults, JSON.stringify({ default: true, providers: { antigravity: false, codex: false } }));
+    const guidance = await call('get_collaboration_guidance', { topic: 'delivery' }, other);
+    assert.deepEqual(guidance.delivery.default_views, { codex: false, claude: true, antigravity: false });
+    const background = await call('start_task', { ...options, prompt: 'changed default', wait_until_done: true });
+    assert.deepEqual(Object.keys(background).sort(), ['result', 'status', 'task_id']);
+    const continued = await call('continue_task', { task_id: first.task_id, prompt: 'DELAY_FIXTURE BIG_BODY_FIXTURE' });
+    const follow = await next(event => event.id === continued.task_id);
+    assert.equal(follow.root, first.task_id);
+    assert.equal(follow.name, title);
+    assert.equal(follow.status, 'running');
+    const followDone = await next(event => event.id === continued.task_id && event.status === 'completed');
+    assert.equal(followDone.answer.length, 100000);
+    assert.equal(followDone.trace.tools[0].output, '5 lines, 40 bytes');
+    assert.ok(!followDone.trace.input.includes('selected evidence'));
+    assert.ok(!followDone.trace.input.includes(title));
+    const running = call('start_task', { ...options, provider: 'codex', prompt: '又一场协作 DELAY_FIXTURE', view: true, wait_until_done: true }, other);
+    const question = await next(event => event.question === '又一场协作 DELAY_FIXTURE');
+    assert.equal(question.status, 'running');
+    const parallel = await running;
+    assert.equal(parallel.view_reused, true);
+    assert.equal(parallel.view_url, undefined);
+    assert.equal((await next(event => event.id === parallel.task_id && event.status === 'completed')).answer, parallel.result);
+    await client.close();
+    const replay = await subscribe();
+    assert.equal((await replay(event => event.id === first.task_id)).answer, result.answer);
+    assert.equal((await replay(event => event.id === continued.task_id)).answer.length, 100000);
+    assert.equal((await replay(event => event.id === parallel.task_id)).question, '又一场协作 DELAY_FIXTURE');
+  } finally {
+    abort.abort();
+    await Promise.all([client.close(), other.close()]);
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -10,6 +10,9 @@ export function validateTaskCapabilities(provider: Provider, capabilities: reado
     if (!supported.includes(capability)) throw new Error(`${provider} task capability is not integrated: ${capability}`);
   }
   if (domains.length && (provider !== 'claude' || !capabilities.includes('shell'))) throw new Error('shell_network_domains requires the Claude shell capability.');
+  if (provider === 'antigravity' && capabilities.includes('shell') && capabilities.includes('web_fetch')) {
+    throw new Error('antigravity cannot combine shell and web_fetch without widening sandboxed shell network access (read_url(*) applies to both).');
+  }
   for (const domain of domains) {
     const [host, rawPort, extra] = domain.split(':');
     const labels = host!.replace(/^\*\./, '').split('.');
@@ -39,6 +42,17 @@ const capabilityInfo: Record<Provider, Partial<Record<TaskCapability, Record<str
       options: { shell_network_domains: 'optional domains, wildcard subdomains and ports. Empty denies command network' },
       note: 'Native sandbox required. No unsandboxed retry. Read-only denies workspace writes, with native temporary/runtime writes retained. Shell reads have wider native scope than file tools. Command network uses shell_network_domains, independently of web tools.' },
   },
+  antigravity: {
+    web_fetch: { tool: 'read_url_content', verification: 'configured_not_tested',
+      note: 'Uses permissions.allow read_url(*) for web fetching. Cannot be combined with shell because read_url(*) also opens sandboxed shell outbound networking.' },
+    shell: { baseline: 'off_by_default', enforcement: 'native_sandbox', verification: 'tested',
+      note: 'Uses --sandbox with enableTerminalSandbox and toolPermission=proceed-in-sandbox. Read-only write denial in cwd verified on macOS Seatbelt with write_file(*) deny. Outbound command network is denied by default (read_url(*) denied); shell_network_domains is not integrated.' },
+  },
+};
+
+const capabilityLastChecked: Partial<Record<Provider, { version: string; date: string; os: string }>> = {
+  claude: { version: '2.1.332', date: '2026-12-02', os: 'darwin' },
+  antigravity: { version: '1.6.3', date: '2026-12-23', os: 'darwin' },
 };
 
 export function describeTaskCapability(provider: Provider, capability: TaskCapability) {
@@ -46,8 +60,9 @@ export function describeTaskCapability(provider: Provider, capability: TaskCapab
   if (!info || !platformDescription(provider).optional_task_capabilities.includes(capability)) {
     return { provider, capability, implementation: 'not_integrated', verification: 'not_integrated' };
   }
+  const checked = capabilityLastChecked[provider];
   return { provider, capability, implementation: 'integrated', ...info,
-    ...(provider === 'claude' ? { last_checked: { version: '2.1.332', date: '2026-12-02', os: 'darwin' } } : {}) };
+    ...(checked ? { last_checked: checked } : {}) };
 }
 
 export function claudeTaskTools(task: Pick<Task, 'access' | 'capabilities'>) {

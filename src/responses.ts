@@ -15,6 +15,7 @@ type Report = ReturnType<typeof summary> & Partial<ResultView & {
 export function taskResponse(report: Report, listItem = false, explicitBody = false) {
   const response: Record<string, unknown> = { task_id: report.task_id, status: report.status };
   if (listItem) response.provider = report.provider;
+  if (listItem && report.session_name) response.session_name = report.session_name;
   if (report.progress) response.progress = report.progress;
   const duplicate = report.error && report.error === report.result;
   if (report.error && !(explicitBody && duplicate)) {

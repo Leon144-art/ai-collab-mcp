@@ -8,6 +8,8 @@ import { active, type Status } from './types.js';
 import { invocation, parseEvent } from './providers/index.js';
 import { ModelPolicy } from './model-policy.js';
 import { sessionControlDriver } from './session-controls.js';
+import { Harness } from './harness.js';
+import { nativeInvocation } from './native-view.js';
 
 const MAX_EVENT_BYTES = 8 * 1024 * 1024;
 const MAX_STREAM_BYTES = 64 * 1024 * 1024;
@@ -85,7 +87,8 @@ async function run(taskId: string) {
   try {
     if (!requestedStatus) {
       const driver = task.operation ? await sessionControlDriver(task, settings) : undefined;
-      const command = driver?.invocation ?? invocation(task, settings);
+      const cli = driver?.invocation ?? invocation(task, settings);
+      const command = task.nativeView ? nativeInvocation(task, cli) : cli;
       let policy = await modelPolicy.assertAllowed(task.provider, task.model);
       if (requestedStatus || await cancelled()) {
         stop('cancelled');
@@ -110,6 +113,8 @@ async function run(taskId: string) {
       provider.stdin.on('error', () => {}); // An early provider exit may close stdin first.
       if (driver?.keepInputOpen) provider.stdin.write(command.input);
       else provider.stdin.end(command.input);
+      const harness = new Harness(task, cli);
+      if (task.captureDetails) dirty = true;
 
       const consumeBytes = (chunk: Buffer) => {
         if (requestedStatus) return;
@@ -157,6 +162,10 @@ async function run(taskId: string) {
           task.usageReports = event.usageReports;
           dirty = true;
         }
+        if (event.tools?.length) {
+          harness.record(event.tools, Math.round(performance.now() - executionStart!));
+          if (task.captureDetails) dirty = true;
+        }
         if (event.sessionId && event.sessionId !== task.sessionId) {
           task.sessionId = event.sessionId;
           dirty = true;
@@ -176,7 +185,10 @@ async function run(taskId: string) {
           dirty = true;
         }
         // Model policy validation above must happen before sending the compact request.
-        if (update?.send && !requestedStatus) provider.stdin.write(update.send);
+        if (update?.send && !requestedStatus) {
+          provider.stdin.write(update.send);
+          if (task.operation) harness.trace.input += update.send;
+        }
         if (update?.finish) provider.stdin.end();
       });
 

@@ -19,12 +19,14 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
   }
   const fixture = fileURLToPath(new URL('./fixtures/fake-provider.mjs', import.meta.url));
   const modelPolicyPath = await fixturePolicy(root);
+  const viewDefaults = join(root, 'view-defaults.json');
   const connect = async (worker = false) => {
     const client = new Client({ name: 'test-client', version: '0.1.0' });
     await client.connect(new StdioClientTransport({
       command: process.execPath,
       args: [join(root, 'dist', 'server.js')],
-      env: { ...process.env, AI_COLLAB_CHILD: worker ? '1' : '0', AI_COLLAB_STATE_DIR: join(root, 'state'), AI_COLLAB_MODEL_POLICY_FILE: modelPolicyPath, AI_COLLAB_CODEX_BIN: fixture, AI_COLLAB_CLAUDE_BIN: fixture },
+      env: { ...process.env, AI_COLLAB_CHILD: worker ? '1' : '0', AI_COLLAB_STATE_DIR: join(root, 'state'), AI_COLLAB_MODEL_POLICY_FILE: modelPolicyPath,
+        AI_COLLAB_VIEW_DEFAULTS_FILE: viewDefaults, AI_COLLAB_CODEX_BIN: fixture, AI_COLLAB_CLAUDE_BIN: fixture, AI_COLLAB_AGY_BIN: fixture },
       stderr: 'pipe',
     }));
     return client;
@@ -33,6 +35,26 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
   try {
     const tools = (await client.listTools()).tools;
     assert.ok(tools.find(tool => tool.name === 'start_task').inputSchema.required.includes('model'));
+    assert.equal(tools.find(tool => tool.name === 'start_task').inputSchema.properties.effort.enum, undefined);
+    for (const name of ['start_task', 'continue_task']) {
+      assert.match(JSON.stringify(tools.find(tool => tool.name === name).inputSchema.properties.view), /"native"/);
+    }
+    const unsupported = await client.callTool({ name: 'start_task', arguments: {
+      provider: 'codex', cwd: root, prompt: 'no fallback', model: 'fixture-model', view: 'native',
+    } });
+    assert.ok(unsupported.isError);
+    assert.match(unsupported.content[0].text, /Native view is not integrated/);
+    const efforts = { topic: 'efforts', recipient: 'claude', model: 'fixture-model' };
+    const query = args => client.callTool({ name: 'get_collaboration_guidance', arguments: args });
+    const native = JSON.parse((await query({ topic: 'permissions', recipient: 'antigravity' })).content[0].text);
+    assert.deepEqual(native.participants[0].capabilities.native_view, { surface: 'Terminal.app', platforms: ['darwin'] });
+    assert.deepEqual(JSON.parse((await query(efforts)).content[0].text), {
+      provider: 'claude', model: 'fixture-model', scope: 'cli', source: 'claude --help', effort_levels: ['low', 'medium', 'high', 'new-level'],
+    });
+    for (const invalid of [{ ...efforts, topic: 'models' }, { topic: 'efforts', model: 'x' },
+      { topic: 'efforts', recipient: 'codex' }, { ...efforts, include_model_config: true }]) {
+      assert.equal((await query(invalid)).isError, true);
+    }
     const targets = await client.callTool({ name: 'get_collaboration_guidance', arguments: { topic: 'targets', recipient: 'codex' } });
     assert.deepEqual(JSON.parse(targets.content[0].text), { enabled: true, targets: [{ provider: 'codex', allowed: ['fixture-model'] }] });
     assert.deepEqual(tools.map(tool => tool.name).sort(), ['cancel_task', 'continue_task', 'control_session', 'get_collaboration_guidance', 'get_task', 'start_task']);
@@ -41,7 +63,7 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     const catalogResponse = await client.callTool({ name: 'get_collaboration_guidance', arguments: {} });
     assert.ok(!catalogResponse.isError);
     const catalog = JSON.parse(catalogResponse.content[0].text);
-    assert.deepEqual(catalog.participants.map(participant => participant.provider), ['codex', 'claude']);
+    assert.deepEqual(catalog.participants.map(participant => participant.provider), ['codex', 'claude', 'antigravity']);
     assert.ok(catalog.participants.every(participant => participant.observations === undefined));
     assert.equal(catalog.model_access_policy.editable_via_mcp, false);
     const operationResponse = await client.callTool({ name: 'get_collaboration_guidance', arguments: { recipient: 'claude', operation: 'compact' } });
@@ -62,13 +84,28 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     const delivery = JSON.parse((await client.callTool({ name: 'get_collaboration_guidance', arguments: { topic: 'delivery' } })).content[0].text);
     assert.equal(delivery.delivery.mode, 'pending_tool_response');
     assert.equal(delivery.delivery.unsolicited_model_wakeup, false);
+    assert.deepEqual(delivery.delivery.default_views, { codex: false, claude: false, antigravity: false });
+    for (const invalid of ['{', '{"providers":{"antigravity":"true"}}', '{"providers":{"unknown":true}}']) {
+      await writeFile(viewDefaults, invalid);
+      const bad = await client.callTool({ name: 'start_task', arguments: {
+        provider: 'claude', cwd: root, prompt: 'invalid default must not dispatch', model: 'fixture-model',
+      } });
+      assert.equal(bad.isError, true);
+      assert.match(bad.content[0].text, /Cannot read view defaults/);
+    }
+    // Explicit false bypasses a broken file as well as a configured true.
+    const override = await client.callTool({ name: 'start_task', arguments: {
+      provider: 'claude', cwd: root, model: 'fixture-model', prompt: 'override', view: false, wait_until_done: true,
+    } });
+    assert.equal(JSON.parse(override.content[0].text).result, 'fixture:override');
+    await writeFile(viewDefaults, '{}');
     assert.equal((await client.callTool({ name: 'get_collaboration_guidance', arguments: { topic: 'models', capability: 'shell' } })).isError, true);
     for (const arguments_ of [{ sections: ['s1'] }, { include_result: true }, { wait_seconds: 1 }, { wait_until_done: true }]) {
       assert.equal((await client.callTool({ name: 'get_task', arguments: arguments_ })).isError, true);
     }
     const conflict = await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'never start conflicting waits', model: 'fixture-model', inherit_model_config: false, wait_seconds: 1, wait_until_done: true } });
     assert.equal(conflict.isError, true);
-    const waitedRaw = await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'waited answer', model: 'fixture-model', inherit_model_config: false, wait_until_done: true } });
+    const waitedRaw = await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'waited answer', model: 'fixture-model', effort: 'new-level', inherit_model_config: false, wait_until_done: true } });
     const waited = JSON.parse(waitedRaw.content[0].text);
     assert.equal(waited.status, 'completed');
     assert.equal(waited.result, 'fixture:waited answer');
@@ -78,6 +115,8 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     assert.equal(statusOnly.result, undefined);
     const nextWaited = JSON.parse((await client.callTool({ name: 'continue_task', arguments: { task_id: waited.task_id, prompt: 'waited follow-up', wait_until_done: true } })).content[0].text);
     assert.equal(nextWaited.result, 'fixture:waited follow-up');
+    const continuedDetails = await client.callTool({ name: 'get_task', arguments: { task_id: nextWaited.task_id, details: true } });
+    assert.equal(JSON.parse(continuedDetails.content[0].text).model_parameters.effort, 'new-level');
     const compactWaited = JSON.parse((await client.callTool({ name: 'control_session', arguments: { task_id: nextWaited.task_id, operation: 'compact', wait_until_done: true } })).content[0].text);
     assert.equal(compactWaited.status, 'completed');
     const pending = JSON.parse((await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'HANG_FIXTURE', model: 'fixture-model', inherit_model_config: false, wait_seconds: 1 } })).content[0].text);
@@ -90,6 +129,7 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     try {
       for (const [name, args] of [['get_task', {}], ['get_task', { task_id: waited.task_id }],
         ['get_collaboration_guidance', { topic: 'targets' }], ['get_collaboration_guidance', { capability: 'shell' }],
+        ['get_collaboration_guidance', efforts],
         ['get_collaboration_guidance', { topic: 'delivery' }], ['get_collaboration_guidance', { operation: 'compact' }]]) {
         const denied = await child.callTool({ name, arguments: args });
         assert.equal(denied.isError, true);

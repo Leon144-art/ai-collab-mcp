@@ -13,6 +13,7 @@ interface ReadBoundary {
 
 export interface PlatformDescription {
   adapter: string;
+  native_view?: { surface: string; platforms: readonly NodeJS.Platform[] };
   last_checked: { version: string; date: string; os: string };
   sessions: { resumable: Verification; single_use: Verification; control_operations: readonly string[] };
   file_read_boundary: ReadBoundary;
@@ -51,6 +52,20 @@ const platforms = {
     optional_task_capabilities: ['web_search', 'web_fetch', 'shell'],
     execution_hint: '默认只提供文件工具；按任务可增加联网或原生 sandbox 下的 Bash。外部 MCP 和递归委派仍关闭。shell 的原生读取范围宽于文件工具，不能当作目录读取白名单。',
   },
+  antigravity: {
+    adapter: 'official Antigravity CLI (agy)',
+    native_view: { surface: 'Terminal.app', platforms: ['darwin'] },
+    last_checked: { version: '1.6.3', date: '2026-12-23', os: 'darwin' },
+    sessions: { resumable: 'tested', single_use: 'not_integrated', control_operations: [] },
+    file_read_boundary: {
+      enforcement: 'none', verification: 'not_integrated', scope: 'not_limited_to_cwd',
+      note: 'agy headless 未提供仅限 cwd 的原生文件读取白名单；read-only 通过 permissions.deny 拒绝文件写入与沙箱内写操作，不构成读取白名单。',
+    },
+    per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
+    prompt_file_requests: 'instruction_only',
+    optional_task_capabilities: ['web_fetch', 'shell'],
+    execution_hint: '默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
+  },
 } satisfies Record<string, PlatformDescription>;
 
 export type Provider = keyof typeof platforms;
@@ -68,6 +83,13 @@ export const enforcementLegend = {
 export function platformDescription(provider: Provider): PlatformDescription {
   if (!Object.hasOwn(platforms, provider)) throw new Error(`No registered platform adapter: ${provider}`);
   return platforms[provider];
+}
+
+export function assertNativeView(provider: Provider, platform = process.platform) {
+  const view = platformDescription(provider).native_view;
+  if (!view?.platforms.includes(platform)) {
+    throw new Error(`Native view is not integrated for ${provider} on ${platform}. Use view:true for the read-only page or false for background execution.`);
+  }
 }
 
 export function assertSessionPolicy(provider: Provider, policy: SessionPolicy = 'resumable') {

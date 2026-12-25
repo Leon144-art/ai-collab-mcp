@@ -5,6 +5,7 @@ import type { TaskCapability } from './task-capabilities.js';
 export const modelEnvironmentKeys = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_EFFORT_LEVEL'] as const;
 export type Access = 'read-only' | 'workspace-write';
 export type SessionPolicy = 'resumable' | 'single-use';
+export type TaskView = boolean | 'native';
 export type Status = 'starting' | 'running' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
 export const active = (status: Status) => status === 'starting' || status === 'running';
 
@@ -32,6 +33,10 @@ export interface Task {
   access: Access;
   contextMode: 'clean' | 'native';
   sessionPolicy?: SessionPolicy;
+  sessionName?: string;
+  nativeView?: true;
+  captureDetails?: boolean;
+  trace?: RequestTrace;
   requireVerifiedReadBoundary?: boolean;
   timeoutSeconds: number;
   round: number;
@@ -74,10 +79,12 @@ export type Settings = Record<`${Provider}Bin`, string> & {
   inlineResultChars?: number;
   conversationsDir?: string;
   modelPolicyPath?: string;
+  viewDefaultsPath?: string;
   maxConcurrent: number;
 };
 
 export interface ProviderEvent {
+  tools?: ToolUpdate[];
   completed?: true;
   compaction?: Task['compaction'];
   model?: string;
@@ -93,4 +100,42 @@ export interface Invocation {
   args: string[];
   input: string;
   env: NodeJS.ProcessEnv;
+  envelope?: PromptEnvelope;
+  toolsRecorded?: boolean;
+}
+
+// Keep the exact bridge framing alongside the existing prompt and context, without duplicating them.
+export interface PromptEnvelope {
+  injection?: string;
+  heading?: string;
+  referenceLabel?: string;
+  before?: boolean;
+}
+
+export interface ToolUpdate {
+  id?: string;
+  name?: string;
+  status: 'running' | 'completed' | 'failed' | 'reported';
+  input?: unknown;
+  output?: unknown;
+}
+
+export interface ToolRecord extends ToolUpdate {
+  id: string;
+  name: string;
+  input?: string;
+  output?: string;
+  atMs: number;
+  finishedMs?: number;
+  truncated?: boolean;
+}
+
+export interface RequestTrace extends PromptEnvelope {
+  source: 'captured' | 'verified';
+  input?: string;
+  command?: string;
+  args?: string[];
+  toolsRecorded?: boolean;
+  tools?: ToolRecord[];
+  omitted?: number;
 }

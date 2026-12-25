@@ -1,6 +1,6 @@
 # AI Collab MCP
 
-轻量的本地 MCP 服务，通过官方 CLI 发起 AI 协作任务。当前接入 Codex、Claude Code，双方都可以作为发起方或接收方。提供一个可选的发起方参考入口、四个任务管理工具和一个按需会话控制入口。
+轻量的本地 MCP 服务，通过官方 CLI 发起 AI 协作任务。当前接入 Codex、Claude Code 和 Antigravity。提供一个可选的发起方参考入口、四个任务管理工具和一个按需会话控制入口。
 
 协作前先按任务确定目的、责任和信息范围，见 [合作方式与信息边界](docs/collaboration-workflow.md)。该文区分设计规则与当前已实现的加载方式，按相关部分查阅即可。
 
@@ -23,7 +23,7 @@ npm test
 npm run compact
 ```
 
-`npm test` 编译测试用模块到 `.test-dist/`，生成独立服务端、worker 和记录导出模块，再运行回归测试。只构建时使用 `npm run build`。打包工具 esbuild 仅用于开发，版本锁定在依赖文件中；第三方许可证随包保存在 `dist/THIRD_PARTY_NOTICES.txt` 和法律注释文件中。
+`npm test` 编译测试用模块到 `.test-dist/`，生成服务端、worker、记录导出模块、本地查看页和各平台的可选显示驱动，再运行回归测试。只构建时使用 `npm run build`。esbuild 将页面资源与 MCP 分开打包，公式和代码高亮按需加载。第三方许可证随包保存在 `dist/THIRD_PARTY_NOTICES.txt` 和法律注释文件中。
 
 `npm run compact` 暂时移走 `node_modules`，通过无依赖运行检查后才删除它和 `.test-dist/`；检查失败会恢复依赖。源码、测试、锁文件、使用观察和本地任务历史保留。日常仅需 Node.js、`dist/`、`guidance/` 和项目的 ESM 配置；打包不会更改 Codex 注册路径或外部模型开关。
 
@@ -113,7 +113,7 @@ claude --mcp-config /absolute/path/to/ai-collab-mcp/examples/claude-mcp.json
 
 返回组织协作的简短规则、平台能力，以及自己和目标的使用观察、来源和确定性标签。只选择与当前任务相关的内容；简单任务或已有足够信息时可直接启动。设置 `include_observations: false` 可跳过观察读取。要求返回观察时需同时提供双方平台。返回内容仅供发起方准备，不会自动保存进任务或传给接收方。
 
-已清楚合作安排、只需某类信息时，设置 `topic`：`targets` 查询获准型号，`observations` 查询双方观察，`models` 查询参数格式和许可策略，`permissions` 只返回平台能力及约束说明，`delivery` 说明结果等待和客户端超时要求。例如：
+已清楚合作安排、只需某类信息时，设置 `topic`：`targets` 查询获准型号，`observations` 查询双方观察，`models` 查询参数格式和许可策略，`efforts` 查询指定模型的思考强度，`permissions` 只返回平台能力及约束说明，`delivery` 说明结果等待和客户端超时要求。例如：
 
 ```json
 {"initiator":"codex","recipient":"claude","topic":"observations"}
@@ -127,7 +127,7 @@ claude --mcp-config /absolute/path/to/ai-collab-mcp/examples/claude-mcp.json
 {"recipient":"claude","include_model_config":true}
 ```
 
-该查询只读取白名单模型字段；不读取项目代码，不调用模型，也不把本地记录当作当前账号的可用模型列表。
+该查询只读取白名单模型字段。Antigravity 还会调用 `agy models` 获取型号。查询不读取项目代码，也不发起模型对话。本地记录不能证明当前账号有权使用某个模型。
 
 发起方据此交代自洽的任务、必要材料、范围和具体要求。完整观察和选人理由默认留在准备环节；任务本身需要讨论或校准观察时，可有针对性地提供相关条目。
 
@@ -146,7 +146,9 @@ claude --mcp-config /absolute/path/to/ai-collab-mcp/examples/claude-mcp.json
 
 必填项是 `provider`、`model`、`cwd`、`prompt`。`cwd` 必须是已存在的绝对目录。默认只读、干净上下文、可恢复会话、10 分钟超时，每轮需显式发起。
 
-默认项无需逐一填写，只有需要覆盖时才提供。接收方获得一段简短执行与权限说明、原始任务，以及存在时单独标出的参考材料；不再附加 `TASK / SUPPLIED CONTEXT` 标题，也不要求固定回传栏目。
+通常省略 `session_name`，由原生客户端处理会话名称。只读页用首条提问的开头作为预览。用户指定了标题就沿用。需要自拟标题时，简短、自然地说明任务即可，是否写出参与者按需决定。
+
+自定义标题限单行，最多 80 个 UTF-16 码元，会出现在会话列表、本地记录和只读页中，对方也可能看到。可恢复会话首次启动时，Claude Code 使用 `--name`，`codex exec` 和 `agy` 在首条消息前加上 `【主题】`，原生客户端决定最终标题。续聊不重发标题，也不覆盖手动改名。命名不额外调用模型。
 
 启动和续接默认只回传 `task_id` 与 `status`，详细参数保存在任务中。
 
@@ -154,14 +156,33 @@ claude --mcp-config /absolute/path/to/ai-collab-mcp/examples/claude-mcp.json
 
 ### 模型参数
 
-| 参数 | Codex | Claude Code |
-| --- | --- | --- |
-| `model` | 原生模型 ID | 优先使用完整 ID。简称只按本机显式映射或唯一匹配的本机型号解析，缺失或有歧义时必须给完整 ID |
-| `effort` | 按模型支持的推理等级；优先校验本地 CLI 模型缓存 | `low / medium / high / xhigh / max` |
-| `verbosity` | `low / medium / high` | 此适配器不支持，明确报错；CLI `--verbose` 是日志开关，不能替代它 |
-| `reasoning_summary` | `auto / concise / detailed / none` | 此适配器不支持，明确报错 |
-| `auto_compact_tokens` | 原生历史压缩阈值 | 原生 `--autocompact` 阈值，100,000–1,000,000 |
-| `inherit_model_config` | 默认 `true`，读取用户配置中的白名单模型字段 | 默认 `true`，读取用户保存的模型、按模型设置和相关模型环境变量 |
+| 参数 | Codex | Claude Code | Antigravity |
+| --- | --- | --- | --- |
+| `model` | 原生模型 ID | 优先给完整 ID。简称按本机显式映射或唯一匹配解析 | 原生模型 ID，保留已有的档位后缀 |
+| `effort` | 从本机模型目录按 ID 查档位 | 从 `claude --help` 读 CLI 选项 | 从 `agy --help` 读 CLI 选项，按需结合 `agy models` 查看变体 |
+| `verbosity` | `low / medium / high` | 不支持。`--verbose` 控制日志 | 不支持 |
+| `reasoning_summary` | `auto / concise / detailed / none` | 不支持 | 不支持 |
+| `auto_compact_tokens` | 原生历史压缩阈值 | 原生 `--autocompact` 阈值，100,000–1,000,000 | 不支持 |
+| `inherit_model_config` | 默认读取白名单设置 | 默认读取按模型保存的设置和相关模型环境变量 | 默认读取本地模型设置 |
+
+**按需查询思考强度**
+
+知道档位时直接发起任务。需要核实时，用 `get_collaboration_guidance` 查询一个模型。
+
+```json
+{"topic":"efforts","recipient":"codex","model":"gpt-6.3-astra"}
+```
+
+返回的 `effort_levels` 是来源 `source` 列出的选项。`scope` 标明适用范围。
+
+- `model` 表示 Codex 本机目录对该 ID 的声明。目录可能包含长任务模式，无法据此确认 CLI 实际启动了相应模式。
+- `model_id` 表示 agy 列出带有固定档位的完整 ID。`listed_variants` 汇总同一基础型号下列出的变体。MCP 不拼接后缀或替换模型。
+- `cli` 表示本机 CLI 帮助中的通用选项，具体型号可能只支持其中部分，或不接受该参数。
+- `unknown` 表示缺少可识别的档位信息，`effort_levels` 为 `null`。显式给出的合法标识原样由 CLI 处理。省略参数时沿用已有继承规则。
+
+新任务会校验已知的 Codex 模型档位、CLI 选项以及 agy 固定后缀。冲突时直接报错，不自动降档。查询和启动都不会改动模型许可。
+
+Codex 按文件变化刷新 `models_cache.json`。CLI 帮助按进程缓存 5 分钟，使用绝对路径时也检查可执行文件变化，查询失败后 5 秒内不重试。`agy models` 的缓存为 60 秒，只在主动查询档位或发现型号时使用，可能需要联网。启动任务不拉取远端型号列表，续聊复用首轮快照。
 
 显式指定 Opus 5.5 中等思考强度：
 
@@ -179,7 +200,7 @@ Sonnet 5.5 使用 `claude-sonnet-5-5`。等级含义和支持情况依模型而�
 
 本次显式值优先于匹配的已保存模型设置和默认值。Claude 的环境 effort 可能高于启动旗标，因此适配器会同时固定旗标和该变量。旧版／默认 effort 的解释交给原生 CLI，通过仅含白名单字段的设置快照保留，不自行把旧默认强套到新模型。
 
-首轮解析后将参数、来源和模型设置快照保存在任务中；追问复用快照，不重新读取已变化的本机默认值。设置 `inherit_model_config:false` 可跳过用户模型配置读取，仅使用显式参数与 CLI 默认。`clean` 模式仍可继承这些模型字段，权限、hooks、接口地址、密钥和记忆不随之继承。
+首轮解析后将参数、来源和模型设置快照保存在任务中；追问复用快照，不重新读取已变化的本机默认值。设置 `inherit_model_config:false` 可跳过个人偏好设置。显式参数仍按本地能力元数据校验。`clean` 模式仍可继承这些模型字段，权限、hooks、接口地址、密钥和记忆不随之继承。
 
 `get_task` 设置 `details:true` 时，`model_parameters` 返回传给 CLI 的模型参数、来源和是否捕获快照；`reported_model` 仅在 CLI 实际报告时填写。CLI 自行决定而未报告的值保持未知；已保存设置不等于账号可用性，也不等于平台政策不会限制 effort。精确比较应显式指定完整模型 ID 和 effort。
 
@@ -379,6 +400,61 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 每轮工具调用的参数包含委派任务，完成结果包含对方回答。主 AI 使用这份结果，你在宿主界面查看同一份结果；不要为了展示再调用一次 `get_task` 取相同正文。宿主是否完整显示工具参数与结果取决于它的界面。
 
+### 选择显示方式
+
+新任务优先使用本次指定的 `view`，省略时依次采用接收平台的设置、全局默认值、后台运行。续聊省略 `view` 时沿用上一轮的方式。临时指定只影响这条会话，不改配置或其他会话。
+
+用户级配置保存在 `~/.config/ai-collab-mcp/view-defaults.json`。例如，下面的设置让发给 Antigravity 的新任务使用只读网页，其他平台默认后台运行。
+
+```json
+{
+  "default": false,
+  "providers": {
+    "antigravity": true
+  }
+}
+```
+
+`providers` 使用接收平台 ID（`codex`、`claude`、`antigravity`）。两个字段都可省略。布尔值 `true`、`false` 不加引号，原生模式写成 `"native"`。新版服务在新任务需要默认值时读取配置，编辑后无需重启。查询 `get_collaboration_guidance({"topic":"delivery"})` 的 `delivery.default_views` 可核对各平台的生效值，不会启动模型。
+
+| 选择 | 新任务 | 续聊 |
+| --- | --- | --- |
+| 省略 | 按接收平台和全局配置选择 | 沿用上一轮，已关闭的网页不会自动重开 |
+| `false` | 后台运行 | 切回后台。已经打开的只读页仍能看到同一会话的记录 |
+| `true` | 本地只读页 | 复用只读页 |
+| `"native"` | 使用接收方的原生界面 | 在同一原生会话中继续，窗口复用取决于适配器 |
+
+`get_collaboration_guidance` 的 `topic: "permissions"` 可按 `recipient` 查询 `capabilities.native_view`。该字段只列出已接入的界面和系统。平台未接入或系统不支持时，显式选择原生显示会在创建任务前被拒绝。运行中显示或收取结果失败不会自动重发。事后查看沿用 `get_task` 的 `view: true`。
+
+### Antigravity 的原生终端
+
+本机 macOS 与 agy 1.6.3 已验证首轮和续聊。用已选定、已获许可的模型发起任务，增加 `"view": "native"`。MCP 打开系统「终端」旁看同一个交互式 agy 进程。续聊复用该会话的窗口，关掉后，下次原生续聊会重开。窗口只接收画面，关闭窗口不取消任务，停止执行用 `cancel_task`。每轮结束会退出 CLI，保留画面和用于续聊显示的本地连接。窗口为 94 列、32 行，长内容以原生界面可见区域为限，完整问答见本地记录或只读页。
+
+原生模式使用 macOS 自带的 Terminal、osascript、expect 和 nc。首次运行时系统可能要求允许控制「终端」。空目录经核对后可自动确认 agy 的目录信任提示。有内容且尚未受信任的项目需要先在 agy 确认。旁看模式不批准工具授权或登录提示。以 `/`、`!` 开头的交互命令及含终端控制字符的输入会被拒绝。
+
+此适配器通过 [agy 会话级设置](https://antigravity.google/docs/cli/reference/) 指定[状态栏命令](https://antigravity.google/docs/cli/statusline/)，不写入项目 Hooks 或全局配置。它用会话 ID、空闲状态和本轮原生记录核对问题与最终回复。续聊从发送前的记录末尾读取。工具动态直接显示在原生界面，当前不向网页补录工具明细或用量。若需要留存这些明细，启动时选只读页。
+
+### 单页查看
+
+使用只读页时，首次查看建议让 `start_task` 立即返回，宿主打开一次 `view_url`，再用 `get_task({"task_id":"…"})` 等一次回答。已在等待中的调用会在返回时提供链接。若页面已连接，新任务会立即显示。
+
+- 同一会话的 `continue_task` 自动跟随。想在同一页看另一场协作时，新任务也设 `view:true`。页面顶部可切换已指定的会话。只有收到 `view_url` 才需要打开，`view_pending` 表示正在打开，`view_reused` 表示页面已连接。
+- 查看已有会话调用 `get_task({"task_id":"…","view":true})`，默认立即返回状态和展示信息，不重复返回正文。要同时取答案仍可显式等待或要求正文。显示失败只返回附加字段 `view_error`，保留任务 ID，勿重新发起任务。
+- 页面显示指定会话的各轮问题、最终回答和错误。大回复完整显示，主 AI 仍按原有长文规则接收。工具详情和参考材料可能包含本地路径或敏感内容，请保管好链接。该页面没有发送消息、启动 CLI 或任意读取文件的入口。
+- 同一状态目录共用一个按需启动的进程，只监听 `127.0.0.1`。本地文件变更触发更新，页面用 SSE 接收。连接全部断开约 90 秒后进程退出，记录与原生会话保留。再次查看时使用 `view:true`。宿主自行决定在哪个面板打开链接。
+
+本机 agy 1.6.3 的 `--server` 与 `--hub`、后台 `stream-json` 均不能组合。实测原生 Hub 在后台任务完成前打开时可能只保留问题。只读页独立于 Hub，无需启动第二个 agy 实例或读取浏览器。
+
+### Harness 展开内容
+
+- **请求详情**列出原始提问、桥接注入、显式上下文、实际发给 CLI 的请求文本和已记录的启动参数。普通任务以本轮保存的拼接顺序和字段还原，不需要再次向模型发送。这里能核对本桥接器的输入。原生客户端在内部追加的消息、服务端指令和私有推理不可见。未采集的历史内容不会用新版规则补写。
+- **工具**汇总 CLI 公开事件。相同调用 ID 的开始和结束合并为一条。工具名、状态及时间随新任务保存。启动时 `view:true` 还保存启动参数和可用的工具输入输出，续聊继承该选择。仅事后打开页面无法追溯此前未保存的详情。工具输出只反映 CLI 实际报告的内容。敏感字段会做有限遮盖，仍应按私有资料保管。每轮最多保留 128 条调用，每项输入或输出最多 16,384 个 UTF-16 码元，累计最多 262,144 个。超出部分在界面标记。这个限制不裁剪问答。
+- **用量**按 CLI 的原始口径展示 Token、缓存和统计范围。**详情**含本轮工作目录、权限、请求模型、运行参数、原生会话和时间。**原文**和复制保留 Markdown 源文本。
+- 问答支持中英文 Markdown、嵌套列表、任务列表、引用、表格、脚注、链接、代码高亮和 TeX 公式。`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及常用独立数学环境使用本地 MathML 渲染。未识别的公式保留源码。原始 HTML 作为文本处理，外部图片只显示链接。
+- 右上角 **Aa** 提供正文和代码字号滑条。跟随模式读取本机 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）中 `desktop` 下的 `sansFontSize`、`codeFontSize` 和两套主题字体。未设置字号时沿用本机 Codex 版本的默认 14/12 px。字体不可用时由系统回退。配置变化时本地页面更新，不更改 Codex 设置。独立调整保存在当前页面来源的本地存储中。
+
+### 本地 Markdown
+
 本地另有供人回看的入口：
 
 - `conversations/README.md`：会话索引。
@@ -414,6 +490,7 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 | `AI_COLLAB_STATE_DIR` | 项目 `.state/` | 所有客户端共用的本地状态目录 |
 | `AI_COLLAB_CONVERSATIONS_DIR` | 项目 `conversations/`；自定义状态目录时默认位于该目录内部 | 供人查看的 Markdown 记录目录，与模型上下文分开 |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | 由使用者在宿主配置中指定的绝对路径；任务参数不可覆盖，共享任务的客户端应使用同一策略 |
+| `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | 可选的显示配置绝对路径，独立于模型开关 |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | 自动回传全文的体积阈值；正安全整数，不是生成长度限制 |
 | `AI_COLLAB_MAX_CONCURRENT` | `2` | 活跃任务上限，允许 1–8；共享状态的客户端应使用相同值 |
 | `AI_COLLAB_CODEX_BIN` | `codex` | Codex 可执行文件路径 |
@@ -481,6 +558,9 @@ AI_COLLAB_SMOKE_CODEX_MODEL=gpt-6.2-sol AI_COLLAB_SMOKE_CLAUDE_MODEL=claude-opus
 | 查询入口与回传字段 | `src/server.ts`、`src/responses.ts`；参考信息见 `src/guidance.ts` | `test/mcp.test.mjs` |
 | 平台能力与验证状态 | `src/platforms.ts` | `test/platforms.test.mjs` |
 | 可读记录与导出 | `src/records.ts`、`scripts/export-records.mjs`；`Store.write` 的阶段边界 | `test/records.test.mjs`、无依赖运行检查 |
+| 会话只读页 | `src/view-client.ts` 复用本地进程，`src/viewer.ts` 推送记录，`src/viewer.html` 显示问答，`src/view-appearance.ts` 读取字号 | `test/bundle.test.mjs` |
+| 原生显示 | `src/platforms.ts` 声明支持范围，`src/native-view.ts` 按平台加载独立的 `src/providers/<平台>-native.ts`。驱动沿用该提供方的事件协议。仅需终端时才使用 `src/native-terminal.ts`。agy 的状态与原生记录只在它的驱动和 `agy-turn.ts` 里处理 | `test/native-view.test.mjs`、`test/mcp.test.mjs` |
+| 执行记录与正文排版 | `src/harness.ts`、`src/providers/`、`src/view-markdown.mjs`、`src/view-highlight.mjs`、`src/view-style.css` | `test/viewer.test.mjs` |
 | 任务状态、并发或取消 | 再查 `store.ts / worker.ts` 的相关函数 | 任务生命周期回归 |
 
 修改与锁、进程生命周期无关时，沿用已有验证，不重新做整套并发审计。文档改动检查相关链接；参数增改检查声明、映射、快照和测试是否对应。

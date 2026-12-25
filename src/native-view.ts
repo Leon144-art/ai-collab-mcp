@@ -1,0 +1,21 @@
+import { fileURLToPath } from 'node:url';
+import { assertNativeView } from './platforms.js';
+import type { Invocation, Task } from './types.js';
+
+// Only native turns start a separate driver. It owns the UI and speaks the
+// provider's existing event protocol back to the normal worker.
+export type NativeRequest = Pick<Invocation, 'command' | 'args' | 'input'> & {
+  rootId: string;
+  resumeSessionId?: string;
+  model?: string;
+};
+
+export function nativeInvocation(task: Task, command: Invocation): Invocation {
+  assertNativeView(task.provider);
+  const request: NativeRequest = {
+    rootId: task.rootId, model: task.model, resumeSessionId: task.resumeSessionId,
+    command: command.command, args: command.args, input: command.input,
+  };
+  const driver = fileURLToPath(new URL(`./providers/${task.provider}-native.js`, import.meta.url));
+  return { command: process.execPath, args: [driver], env: command.env, input: JSON.stringify(request) };
+}

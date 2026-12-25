@@ -1,6 +1,6 @@
 import { count, object, string, usage, type Adapter } from './protocol.js';
 import { claudeShellSettings, claudeTaskTools } from '../task-capabilities.js';
-import type { UsageReport } from '../types.js';
+import type { ToolUpdate, UsageReport } from '../types.js';
 
 export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
   // Nested print-mode Claude is intentional here; the MCP child marker blocks recursive delegation.
@@ -14,6 +14,7 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   const additionalTools = tools.filter(tool => ['WebSearch', 'WebFetch', 'Bash'].includes(tool));
   if (additionalTools.length) args.push('--allowedTools', additionalTools.join(','));
   if (task.model) args.push('--model', task.model);
+  if (task.sessionName && !task.resumeSessionId && task.sessionPolicy !== 'single-use') args.push('--name', task.sessionName);
   if (task.effort) {
     args.push('--effort', task.effort);
     // This variable outranks CLI/settings effort in Claude; explicitly requested effort must win.
@@ -27,6 +28,22 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   if (task.resumeSessionId) args.push('--resume', task.resumeSessionId);
   return { command, args, input, env };
 };
+
+function toolParts(content: unknown, results: boolean) {
+  const tools: ToolUpdate[] = [];
+  if (!Array.isArray(content)) return tools;
+  for (const part of content) {
+    const block = object(part);
+    const type = string(block?.type);
+    if (!block || !type) continue;
+    if (!results && (type === 'tool_use' || type === 'server_tool_use')) {
+      tools.push({ name: string(block.name), id: string(block.id), input: block.input, status: 'running' });
+    } else if ((type === 'tool_result' || type.endsWith('_tool_result')) && string(block.tool_use_id)) {
+      tools.push({ id: string(block.tool_use_id), output: block.content, status: block.is_error ? 'failed' : 'completed' });
+    }
+  }
+  return tools;
+}
 
 export const parse: Adapter['parse'] = event => {
   if (event.type === 'system' && event.subtype === 'compact_boundary') {
@@ -53,14 +70,17 @@ export const parse: Adapter['parse'] = event => {
       ...(reports.length ? { usageReports: reports } : {}),
     };
   }
+  if (event.type === 'user') {
+    const tools = toolParts(object(event.message)?.content, true);
+    return tools.length ? { tools } : {};
+  }
   if (event.type === 'assistant') {
     const message = object(event.message);
     const report = usage(message?.usage, { source: 'claude.assistant.message.usage', scope: 'last_reported_step', report_status: 'interim', input_basis: 'excludes_cache' }, string(message?.model));
-    const content: unknown = message?.content;
-    const usingTools = Array.isArray(content) && content.some(part => object(part)?.type === 'tool_use');
+    const tools = toolParts(message?.content, false);
     return {
       ...(string(message?.model) ? { model: string(message?.model) } : {}),
-      ...(usingTools ? { progress: 'Using tools' } : {}),
+      ...(tools.length ? { progress: 'Using tools', tools } : {}),
       ...(report ? { usageReports: [report] } : {}),
     };
   }

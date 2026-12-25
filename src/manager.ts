@@ -5,21 +5,26 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { Store, workerExited } from './store.js';
-import { active, type Settings, type Task } from './types.js';
-import { assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
+import { active, type Settings, type Task, type TaskView } from './types.js';
+import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
 import { ModelConfiguration } from './model-config.js';
+import { effortPattern } from './effort.js';
 import { ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
 import { taskCapabilityIds, validateTaskCapabilities } from './task-capabilities.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
+import { viewDefaults } from './view-defaults.js';
 
 const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
 const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
 export const startSchema = z.object({
   provider: z.enum(providerIds).describe('Recipient CLI.'),
+  session_name: z.string().trim().min(1).max(80)
+    .refine(value => !value.startsWith('-') && !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value), 'Use a single-line topic.')
+    .optional().describe('Usually omit for automatic naming. Keep a user-supplied title. If a custom title helps, describe the task briefly and naturally. The recipient may see it.'),
   prompt: z.string().trim().min(1).max(100_000).describe('Self-contained task, requested output and scope.'),
   cwd: z.string().min(1).describe('Absolute work directory. Isolate materials for independent review.'),
   context: z.string().max(200_000).optional().describe('Selected reference material.'),
@@ -31,14 +36,14 @@ export const startSchema = z.object({
     .describe('clean skips native customizations; native may run hooks/external tools outside sandbox. Neither hides readable files.'),
   model: z.string({ error: 'An explicit resolved model ID is required. Reuse a clear user choice in this chat or ask before starting.' })
     .trim().min(1).max(100).describe('Explicitly selected model ID.'),
-  effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional()
-    .describe('Model dependent. Claude supports low/medium/high/xhigh/max.'),
+  effort: z.string().regex(effortPattern).optional()
+    .describe('Native level. If unsure, use guidance topic=efforts with recipient and model.'),
   verbosity: z.enum(['low', 'medium', 'high']).optional().describe('Codex model verbosity only.'),
   reasoning_summary: z.enum(['auto', 'concise', 'detailed', 'none']).optional().describe('Codex only.'),
   auto_compact_tokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
     .describe('History compaction threshold. Claude range 100000..1000000.'),
   inherit_model_config: z.boolean().default(true)
-    .describe('Inherit other model settings only. False skips local model files.'),
+    .describe('False skips saved preferences. Native capabilities still apply.'),
   session_policy: z.enum(['resumable', 'single-use']).default('resumable')
     .describe('single-use disables native history and resume. Local records remain.'),
   require_verified_read_boundary: z.boolean().default(false)
@@ -60,6 +65,14 @@ export const controlSchema = z.object({
   timeout_seconds: z.number().int().min(5).max(3600).optional(),
 }).strict();
 
+function viewOptions(provider: Provider, view?: TaskView, parent?: Task) {
+  if (view === 'native' || (view === undefined && parent?.nativeView)) {
+    assertNativeView(provider);
+    return { nativeView: true as const };
+  }
+  return { captureDetails: view ?? parent?.captureDetails };
+}
+
 function continuationBlock(task: Task): string | null {
   if (task.sessionPolicy === 'single-use') return 'single_use_session';
   if (active(task.status)) return 'task_still_running';
@@ -74,8 +87,10 @@ export function summary(task: Task) {
   const blocked = continuationBlock(task);
   return {
     task_id: task.id, provider: task.provider, status: task.status, cwd: task.cwd,
+    view: task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
     access: task.access, context_mode: task.contextMode, round: task.round,
     parent_id: task.parentId, continued_by: task.continuedBy,
+    ...(task.sessionName ? { session_name: task.sessionName } : {}),
     session_id: task.sessionId, created_at: task.createdAt, started_at: task.startedAt,
     finished_at: task.finishedAt, progress: task.progress, error: task.error,
     session_policy: task.sessionPolicy ?? 'resumable', history_mode: !task.resumeSessionId ? 'new'
@@ -101,7 +116,7 @@ export class Manager {
   readonly store: Store;
   readonly modelPolicy: ModelPolicy;
   readonly resultNavigator: ResultNavigator;
-  constructor(readonly settings: Settings, readonly modelConfiguration = new ModelConfiguration()) {
+  constructor(readonly settings: Settings, readonly modelConfiguration = new ModelConfiguration(undefined, { ...process.env, ...workerBinaries(settings) })) {
     this.store = new Store(settings.stateDir, settings.conversationsDir);
     this.modelPolicy = new ModelPolicy(settings.modelPolicyPath);
     this.resultNavigator = new ResultNavigator(settings.inlineResultChars);
@@ -201,9 +216,11 @@ export class Manager {
     } finally { await log?.close(); }
   }
 
-  async start(input: unknown) {
+  async start(input: unknown, view?: TaskView) {
     this.checkChild();
     const data = startSchema.parse(input);
+    const mode = view ?? (await viewDefaults(this.settings.viewDefaultsPath))[data.provider];
+    const display = viewOptions(data.provider, mode);
     assertReadBoundary(data.provider, data.require_verified_read_boundary);
     assertSessionPolicy(data.provider, data.session_policy);
     const taskCapabilities = validateTaskCapabilities(data.provider, data.capabilities, data.shell_network_domains);
@@ -214,8 +231,7 @@ export class Manager {
       model: data.model, effort: data.effort, verbosity: data.verbosity,
       reasoningSummary: data.reasoning_summary, autoCompactTokens: data.auto_compact_tokens,
       inheritModelConfig: data.inherit_model_config,
-    });
-    await this.modelPolicy.assertAllowed(data.provider, modelParameters.model);
+    }, model => this.modelPolicy.assertAllowed(data.provider, model));
     return this.store.locked(async () => {
       const tasks = await this.capacity();
       // Concurrent writers must never share a directory or an ancestor directory.
@@ -226,7 +242,8 @@ export class Manager {
         access: data.access, contextMode: data.context_mode, model: data.model,
         ...modelParameters,
         ...taskCapabilities,
-        sessionPolicy: data.session_policy,
+        sessionPolicy: data.session_policy, sessionName: data.session_name,
+        ...display,
         requireVerifiedReadBoundary: data.require_verified_read_boundary,
         timeoutSeconds: data.timeout_seconds, round: 1,
         status: 'starting', createdAt: new Date().toISOString(),
@@ -241,10 +258,10 @@ export class Manager {
     }
   }
 
-  async continue(input: unknown) {
+  async continue(input: unknown, view?: TaskView) {
     this.checkChild();
     const data = continueSchema.parse(input);
-    return this.followup(data);
+    return this.followup(data, undefined, view);
   }
 
   async control(input: unknown) {
@@ -253,7 +270,7 @@ export class Manager {
     return this.followup({ task_id: data.task_id, prompt: data.operation, timeout_seconds: data.timeout_seconds }, data);
   }
 
-  private async followup(data: z.infer<typeof continueSchema>, control?: { operation: 'compact'; options: Record<string, unknown> }) {
+  private async followup(data: z.infer<typeof continueSchema>, control?: { operation: 'compact'; options: Record<string, unknown> }, view?: TaskView) {
     return this.store.locked(async () => {
       const tasks = await this.capacity();
       const parent = await this.store.read(data.task_id);
@@ -290,7 +307,8 @@ export class Manager {
         autoCompactTokens: parent.autoCompactTokens, requestedModel: parent.requestedModel,
         modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
         modelConfigSources: parent.modelConfigSources,
-        sessionPolicy: parent.sessionPolicy ?? 'resumable',
+        sessionPolicy: parent.sessionPolicy ?? 'resumable', sessionName: parent.sessionName,
+        ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, view, parent)),
         requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),

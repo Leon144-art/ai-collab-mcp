@@ -44,7 +44,7 @@ test('capabilities distinguish instructions, configured tool boundaries and unim
     assert.equal(description.prompt_file_requests, 'instruction_only');
     assert.equal(description.per_file_allowlist.verification, 'not_integrated');
     assert.ok(description.last_checked.version);
-    const command = invocation({ provider, cwd: root, prompt: 'check dispatch', access: 'read-only', contextMode: 'clean' }, { codexBin: 'codex', claudeBin: 'claude' });
+    const command = invocation({ provider, cwd: root, prompt: 'check dispatch', access: 'read-only', contextMode: 'clean' }, { codexBin: 'codex', claudeBin: 'claude', antigravityBin: 'agy' });
     assert.ok(command.command);
     assert.doesNotThrow(() => parseEvent(provider, '{}'));
   }
@@ -53,7 +53,7 @@ test('capabilities distinguish instructions, configured tool boundaries and unim
 for (const provider of providerIds) {
   test(`${provider}: required verified read boundary fails before filesystem work or process creation`, async () => {
     const stateDir = join(root, provider);
-    const manager = new Manager({ stateDir, maxConcurrent: 1, codexBin: '/not-a-cli', claudeBin: '/not-a-cli' });
+    const manager = new Manager({ stateDir, maxConcurrent: 1, codexBin: '/not-a-cli', claudeBin: '/not-a-cli', antigravityBin: '/not-a-cli' });
     await assert.rejects(manager.start({
       provider, model: 'fixture-model', cwd: join(root, 'nonexistent-workspace'), prompt: 'do not read outside the boundary',
       require_verified_read_boundary: true,
@@ -62,12 +62,12 @@ for (const provider of providerIds) {
     assert.throws(() => invocation({
       provider, cwd: root, prompt: 'a stored task must not bypass the check', access: 'read-only',
       contextMode: 'clean', requireVerifiedReadBoundary: true,
-    }, { codexBin: 'codex', claudeBin: 'claude' }), /verified native file-read boundary/);
+    }, { codexBin: 'codex', claudeBin: 'claude', antigravityBin: 'agy' }), /verified native file-read boundary/);
   });
 }
 
 test('unsupported permission fields cannot be silently discarded at start or continuation', async () => {
-  const manager = new Manager({ stateDir: join(root, 'strict'), maxConcurrent: 1, codexBin: '/not-a-cli', claudeBin: '/not-a-cli' });
+  const manager = new Manager({ stateDir: join(root, 'strict'), maxConcurrent: 1, codexBin: '/not-a-cli', claudeBin: '/not-a-cli', antigravityBin: '/not-a-cli' });
   await assert.rejects(manager.start({ provider: 'codex', model: 'fixture-model', cwd: root, prompt: 'read selected files', allowed_read_paths: ['one.txt'] }), /Unrecognized key/);
   await assert.rejects(manager.continue({ task_id: 'not-needed', prompt: 'change read access', allowed_read_paths: ['one.txt'] }), /Unrecognized key/);
   await assert.rejects(access(manager.settings.stateDir), { code: 'ENOENT' });
