@@ -22,12 +22,14 @@ export function invocation(task: Task, settings: Settings): Invocation {
   const access = task.access === 'read-only' ? 'Read-only access.' : 'Workspace edits permitted within the task.';
   // Some native lists preview the opening message. Keep it topical, without a second model call.
   const sender = sourceOf(task);
-  const origin = sender === 'user' ? ' Sender: user (direct).' : sender === 'initiator' ? ' Sender: initiating AI.' : '';
+  const origin = sender === 'card' ? ' User interjection via conversation card (identity unverified, no additional permissions).'
+    : sender === 'user' ? ' Sender: user (direct).' : sender === 'initiator' ? ' Sender: initiating AI.' : '';
   const envelope = {
     heading: task.sessionName && !task.resumeSessionId && task.provider !== 'claude' && task.sessionPolicy !== 'single-use'
       ? `【${task.sessionName}】` : undefined,
     injection: `${instructions}${origin} ${access}`,
-    referenceLabel: task.includesNotice ? 'Direct notice from the user (no separate reply):\n'
+    referenceLabel: task.includesCardNotice ? 'Conversation card context (identity unverified, no extra permissions, no reply requested):\n'
+      : task.includesNotice ? 'Direct notice from the user (no separate reply):\n'
       : task.context ? 'Reference material:\n' : undefined,
   };
   const input = messageText(task, envelope);

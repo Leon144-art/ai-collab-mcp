@@ -14,7 +14,7 @@ node scripts/client-config.mjs antigravity
 
 只合并输出中的 `ai-collab` 条目，保留其他服务。兼容 stdio 的其他客户端可直接用 Node 启动包内的 `dist/server.js`，以单个参数传递完整路径。插件宿主需要支持 `mcp.json` 中的 `${PLUGIN_ROOT}`。桌面客户端找不到接收方命令时，在该条目的环境中按需指定 `AI_COLLAB_CODEX_BIN`、`AI_COLLAB_CLAUDE_BIN` 或 `AI_COLLAB_AGY_BIN` 的绝对路径。
 
-在客户端重新加载服务，核对六个工具。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
+在客户端重新加载服务，核对七个对话工具和两个卡片专用工具（宿主可能隐藏卡片专用工具）。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
 
 ## 记录和权限
 

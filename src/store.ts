@@ -53,8 +53,8 @@ export class Store {
     }
   }
 
-  async read(id: string, conversationId?: string): Promise<Task> {
-    const task = await this.readIfPresent(id);
+  async read(id: string, conversationId?: string, material = true): Promise<Task> {
+    const task = await this.readIfPresent(id, material);
     if (!task) throw new Error(`Task not found: ${id}`);
     assertConversation(task, conversationId);
     return task;

@@ -58,7 +58,7 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     }
     const targets = await client.callTool({ name: 'get_collaboration_guidance', arguments: { topic: 'targets', recipient: 'codex' } });
     assert.deepEqual(JSON.parse(targets.content[0].text), { enabled: true, targets: [{ provider: 'codex', allowed: ['fixture-model'] }] });
-    assert.deepEqual(tools.map(tool => tool.name).sort(), ['cancel_task', 'continue_task', 'control_session', 'get_collaboration_guidance', 'get_task', 'start_task']);
+    assert.deepEqual(tools.map(tool => tool.name).sort(), ['cancel_task', 'continue_task', 'control_session', 'get_collaboration_guidance', 'get_task', 'inline_event', 'inline_message', 'show_collaboration', 'start_task']);
     const invalid = await client.callTool({ name: 'start_task', arguments: { provider: 'not-supported' } });
     assert.equal(invalid.isError, true);
     const catalogResponse = await client.callTool({ name: 'get_collaboration_guidance', arguments: {} });

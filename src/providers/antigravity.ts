@@ -157,6 +157,7 @@ export const parse: Adapter['parse'] = event => {
     if (!step) return {};
     const sessionId = nonEmpty(step.conversation_id);
     const stepType = string(step.step_type);
+    const answerDelta = stepType === 'agent_response' ? string(step.text_delta) : undefined;
     const toolInfo = object(step.tool_info);
     const toolName = nonEmpty(step.tool_name) ?? nonEmpty(toolInfo?.name);
     const progress = stepType === 'tool' ? (toolName ? `Running: ${toolName}` : 'Using tools') : undefined;
@@ -172,6 +173,7 @@ export const parse: Adapter['parse'] = event => {
     });
     return {
       ...(sessionId ? { sessionId } : {}),
+      ...(answerDelta ? { answerDelta } : {}),
       ...(progress ? { progress } : {}),
       ...(progress ? { tools: [{
         id: count(step.step_index) !== undefined ? String(step.step_index) : nonEmpty(toolInfo?.id),

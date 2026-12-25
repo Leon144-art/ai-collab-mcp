@@ -36,7 +36,7 @@ test('portable runtime installs cleanly, changes clients and directories without
     const client=new Client({name:'clean-stdio',version:'1'});
     try {
       await client.connect(new StdioClientTransport({command,args,cwd:home,env,stderr:'pipe'}));
-      assert.equal((await client.listTools()).tools.length,6);
+      assert.equal((await client.listTools()).tools.length,9);
       const call=async (name,args,denied=false)=>{
         const res=await client.callTool({name,arguments:args});
         assert.equal(!!res.isError,denied,res.content[0].text);

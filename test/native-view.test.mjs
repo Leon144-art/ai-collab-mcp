@@ -124,6 +124,7 @@ test('real PTY with local fakes: one display, resume, close, cancellation, polic
   assert.equal(ordinary.result, 'fixture:background');
   assert.equal(ordinary.view, undefined);
   assert.equal(frames.length, 2);
+  await writeFile(viewDefaultsPath, JSON.stringify({ providers: { antigravity: 'inline' } }));
   closeDisplay = true;
   const detached = await wait(await start('close display'));
   assert.equal(detached.result, '答复 close display', detached.error);

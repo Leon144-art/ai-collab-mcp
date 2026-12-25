@@ -17,7 +17,7 @@
 
 2. **接入客户端。** 运行 `node scripts/client-config.mjs codex`，也可将最后一个参数换成 `claude` 或 `antigravity`。命令按当前安装目录打印配置，只合并 `ai-collab` 条目。其他宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
 3. **由用户设置模型许可。** 参考[策略示例](examples/model-policy.json)手动配置 `~/.config/ai-collab-mcp/model-policy.json`。总开关和模型条目都须开启。缺失、格式错误或未列出的型号均拒绝调用。AI 无权替用户放行。
-4. **检查接入。** 确认客户端能发现下表六个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
+4. **检查接入。** 确认客户端能发现下表七个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
 
 分发时运行 `npm run portable -- ../ai-collab-runtime`，目标必须是尚不存在的目录。该命令生成独立运行包，不会替换源码目录的 `dist/`。源码版和独立包的默认记录位置不同，切换前请参阅[升级说明](docs/portable.md#升级回退和停用)。
 
@@ -33,6 +33,7 @@
 | 发起 | `start_task` | 传 `provider`、`model`、`cwd`、`prompt`。可用 `wait_until_done: true` 一次等到回答 |
 | 取回 | `get_task` | 已拿到 ID 时只传 `task_id` 即可等待完成。短回答直接返回，长回答先返回索引 |
 | 续聊 | `continue_task` | 显式发起下一轮，沿用原会话和模型 |
+| 对话内嵌 | `show_collaboration` | 在支持 MCP Apps 的客户端中，传已有任务 ID 挂载卡片。需要插话时加 `allow_input:true` |
 | 停止 | `cancel_task` | 关闭页面或断开连接不会取消任务 |
 | 原生操作 | `control_session` | 先核对目标平台支持的操作，例如手动压缩 |
 

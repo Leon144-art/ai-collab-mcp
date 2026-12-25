@@ -24,7 +24,7 @@ export function assertTurn(task: Task, target: TurnTarget) {
 
 export function sourceOf(task: Task) {
   if (task.operation) return 'system';
-  if (task.source === 'initiator' || task.source === 'user') return task.source;
+  if (task.source === 'card' || task.source === 'initiator' || task.source === 'user') return task.source;
   return 'unknown'; // Never infer an identity from old prompts, titles or tool output.
 }
 
@@ -42,7 +42,7 @@ export function messageRoute(task: Task) {
     recipient: 'agent' as const,
     visibility: task.privateTurn ? 'direct' as const : 'conversation' as const,
     reply_required: !task.operation,
-    ...(task.includesNotice ? { notice: { sender: 'user', recipient: 'agent', reply_required: false } } : {}),
+    ...(task.includesNotice ? { notice: { sender: task.includesCardNotice ? 'card' : 'user', recipient: 'agent', reply_required: false } } : {}),
     ...(answered ? { reply: {
       message_id: task.id + '/reply', in_reply_to: task.id, sender: 'agent' as const,
       recipient: sender, reply_required: false as const,
@@ -65,5 +65,5 @@ export function publicTurn(task: Task): Task {
 }
 
 export function sourceLabel(task: Task) {
-  return { initiator: '发起方', user: '用户本人', system: '系统操作', unknown: '来源未记录' }[sourceOf(task)];
+  return { initiator: '发起方', user: '用户本人', card: '卡片插话', system: '系统操作', unknown: '来源未记录' }[sourceOf(task)];
 }

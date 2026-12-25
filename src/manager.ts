@@ -76,6 +76,7 @@ function viewOptions(provider: Provider, view?: TaskView, parent?: Task) {
     assertNativeView(provider);
     return { nativeView: true as const };
   }
+  if (view === 'inline' || (view === undefined && parent?.inlineView)) return { inlineView: true as const, captureDetails: true };
   return { captureDetails: view ?? parent?.captureDetails };
 }
 
@@ -94,7 +95,7 @@ export function summary(original: Task) {
   const blocked = continuationBlock(task) ?? (task.privateTurn && !task.sharedAgain ? 'private_context' : null);
   return {
     task_id: task.id, route: messageRoute(task), provider: task.provider, status: task.status, cwd: task.cwd,
-    view: task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
+    view: task.inlineView ? 'inline' as const : task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
     access: task.access, context_mode: task.contextMode, round: task.round,
     parent_id: task.parentId, continued_by: task.continuedBy,
     ...(task.sessionName ? { session_name: task.sessionName } : {}),
@@ -310,6 +311,31 @@ export class Manager {
     return this.followup(data, { view });
   }
 
+  // Stage context without running a model. Never mutate a live worker's snapshot.
+  async noteFromCard(target: TurnTarget, text: string) {
+    this.checkChild();
+    const prompt = z.string().trim().min(1).max(4000).parse(text);
+    await this.store.locked(async () => {
+      const parent = await this.store.read(target.taskId, target.conversationId);
+      assertTurn(parent, target);
+      await this.store.checkControl(parent.rootId);
+      if (parent.privateTurn || parent.status !== 'completed' || continuationBlock(parent)) {
+        throw new Error('请核对最新可续接的公开轮次。');
+      }
+      if (parent.notice) throw new Error('已有待同步消息，请先处理。');
+      parent.notice = prompt;
+      parent.noticeFromCard = true;
+      await this.store.write(parent, 'links');
+    });
+  }
+
+  // Card input is not an authenticated operator. Use ordinary continuation checks.
+  async continueFromCard(target: TurnTarget, prompt: string) {
+    this.checkChild();
+    const data = continueSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId, prompt });
+    return this.followup(data, { card: { ...target }, view: 'inline' });
+  }
+
   // Internal only. A future authenticated UI must bind the target separately
   // from message text. Never register this method as an MCP tool.
   async continueFromUser(target: TurnTarget, prompt: string, direct = false) {
@@ -334,13 +360,18 @@ export class Manager {
       prompt: data.operation, timeout_seconds: data.timeout_seconds }, { control: data });
   }
 
-  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct }: {
+  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card }: {
+    card?: TurnTarget;
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
     return this.store.locked(async () => {
       const tasks = await this.capacity();
       const parent = await this.store.read(data.task_id, data.conversation_id);
       if (userTarget) assertTurn(parent, userTarget);
+      if (card) {
+        assertTurn(parent, card);
+        if (parent.privateTurn || parent.status !== 'completed') throw new Error('只可接续已成功完成的公开轮次。');
+      }
       await this.store.checkControl(parent.rootId, !!userTarget);
       if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error('私聊上下文尚未交还。');
       if (parent.notice && (direct || control)) throw new Error('请先处理待同步的公开消息。');
@@ -370,10 +401,10 @@ export class Manager {
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
         cwd: parent.cwd, prompt: data.prompt, access: parent.access, contextMode: parent.contextMode,
-        ...(parent.notice ? { includesNotice: true,
+        ...(parent.notice ? { includesNotice: true, includesCardNotice: parent.noticeFromCard,
           context: parent.notice + (data.context ? '\n\nReference material:\n' + data.context : '') } : { context: data.context }),
         ...(direct ? { privateTurn: true } : {}),
-        ...(control ? { operation: control.operation, controlOptions: control.options } : { source: userTarget ? 'user' : 'initiator' }),
+        ...(control ? { operation: control.operation, controlOptions: control.options } : { source: card ? 'card' : userTarget ? 'user' : 'initiator' }),
         ...taskCapabilities,
         model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
         effort: parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,

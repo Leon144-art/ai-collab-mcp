@@ -7,6 +7,7 @@ import { settingsFromEnv } from './settings.js';
 import { PlanningGuidance } from './guidance.js';
 import { providerIds } from './platforms.js';
 import { taskResponse } from './responses.js';
+import { registerInline } from './inline-server.js';
 import { showTask } from './view-client.js';
 import { viewDefaults, viewMode } from './view-defaults.js';
 import { describeSessionControl } from './session-controls.js';
@@ -19,7 +20,7 @@ const server = new McpServer({ name: 'ai-collab', version: '0.1.0' }, {
     + 'Reuse the user’s clear recipient and model choice in this chat. Ask if unclear. Never infer it from defaults, examples, permission lists or other chats. '
     + 'Only the user may edit the external model policy. Never create, edit or redirect it or switch models to bypass a refusal. '
     + 'Send only necessary evidence. Keep observations private unless discussing them. Verify provider reports. '
-    + 'Use wait_until_done:true once for answers. Do not poll. Tasks survive disconnects. Save IDs and cancel unwanted work explicitly.',
+    + 'For answers, wait once with wait_until_done:true after display setup. Do not poll. Tasks survive disconnects. Save IDs and cancel unwanted work explicitly.',
 });
 
 async function call(action: () => Promise<unknown>) {
@@ -39,20 +40,25 @@ const waitFields = { wait_seconds: responseWait, wait_until_done: waitUntilDone.
 const view = z.union([z.boolean(), z.literal('conversation')]).optional()
   .describe('true: shared dashboard. conversation: read-only link scoped to this thread. Open a returned view_url only once.');
 const launchView = viewMode.optional()
-  .describe('Omit to use recipient defaults on start or inherit on resume. Override with false (background), true (web) or native (provider UI). Open a returned view_url once.');
+  .describe('Omit unless the user overrides the display. Start uses recipient defaults, resume inherits. false: background, true: web, native: provider UI, inline: card. Open a returned view_url once.');
 const validWait = (input: { wait_seconds?: number; wait_until_done?: boolean }) => !input.wait_until_done || input.wait_seconds === undefined;
 const waitConflict = { message: 'Choose wait_until_done or wait_seconds, not both.' };
 
 async function startedResponse(report: ReturnType<typeof summary>, seconds: number | undefined, untilDone: boolean, signal: AbortSignal, display?: boolean) {
   signal.throwIfAborted();
   const waiting = !!seconds || untilDone;
+  const inline = report.view === 'inline' ? {
+    view: 'inline', view_hint: report.parent_id
+      ? 'Reuse the card; call show_collaboration only if absent.'
+      : 'Call show_collaboration once with task_id.',
+  } : undefined;
   // An open page can follow immediately. Otherwise issue a fresh URL only when we can return it.
   const shown = display ? await showTask(manager.store, report.task_id, waiting ? 'connected' : 'dashboard') : undefined;
-  if (!waiting) return shown ? { ...taskResponse(report), ...shown } : taskResponse(report);
+  if (!waiting) return { ...taskResponse(report), ...shown, ...inline };
   // Wait after releasing the launch lock; the worker and other clients must remain free to run.
   const result = await manager.get(report.task_id, undefined, undefined, seconds, undefined, undefined, undefined, { untilDone, signal });
   if ('tasks' in result) throw new Error('Expected a single task.');
-  return display ? { ...taskResponse(result), ...(shown ?? await showTask(manager.store, report.task_id)) } : taskResponse(result);
+  return display ? { ...taskResponse(result), ...(shown ?? await showTask(manager.store, report.task_id)) } : { ...taskResponse(result), ...inline };
 }
 
 server.registerTool('get_collaboration_guidance', {
@@ -79,6 +85,7 @@ server.registerTool('get_collaboration_guidance', {
   audience: 'initiator', delivery: { mode: 'pending_tool_response', option: 'wait_until_done:true',
     answer_lookup_default: 'wait_until_stopped', default_views: await viewDefaults(manager.settings.viewDefaultsPath),
     unsolicited_model_wakeup: false, recommended_client_tool_timeout_seconds: 3660,
+    display: 'Omit view unless the user specifies it. For inline, launch without waiting, call show_collaboration once per conversation, then wait once with get_task. Do not open the dashboard for inline tasks.',
     note: 'The bridge waits locally and returns the answer once the task stops. No model polling is needed. Aborting/disconnecting stops waiting, not the task; use cancel_task to stop work. The host timeout must cover task runtime (up to 3600 seconds).' },
 } : input.capability ? {
   audience: 'initiator', task_capabilities: (input.recipient ? [input.recipient] : providerIds).map(provider => describeTaskCapability(provider, input.capability!)),
@@ -91,7 +98,7 @@ server.registerTool('get_collaboration_guidance', {
 
 server.registerTool('start_task', {
   description: 'Start with the user’s chosen provider and model in this chat. Ask if unclear. Send only relevant evidence, preferably paths and symbols. '
-    + 'No parent history or observations attached. Clean and read-only do not hide files. No recursive delegation. Wait once for answers or return immediately for parallel work.',
+    + 'No parent history or observations attached. Clean and read-only do not hide files. No recursive delegation. Launch without waiting to show a live card. On view=inline call show_collaboration once, then get_task for answers.',
   inputSchema: startSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
@@ -131,7 +138,7 @@ server.registerTool('get_task', {
 
 server.registerTool('continue_task', {
   description: 'Resume the latest stopped turn, including failures with a session ID. Send only new instructions and evidence. '
-    + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Wait once for the answer.',
+    + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Reuse an existing inline card. Wait once for the answer.',
   inputSchema: continueSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
@@ -154,4 +161,5 @@ server.registerTool('control_session', {
   return startedResponse(await manager.control(input), wait_seconds, wait_until_done, extra.signal);
 }));
 
+registerInline(server, manager);
 await server.connect(new StdioServerTransport());
