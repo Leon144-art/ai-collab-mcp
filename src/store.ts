@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { active, type Task } from './types.js';
 import { assertConversation } from './routing.js';
+import { restoreMaterial, saveMaterial, ToolPayloads } from './task-details.js';
 import { Records } from './records.js';
 
 const taskIdPattern = /^[a-f0-9-]{36}$/;
@@ -27,6 +28,7 @@ export function workerExited(task: Task): boolean {
 
 export class Store {
   readonly records: Records;
+  private readonly payloads = new WeakMap<Task, ToolPayloads | null>();
   private readonly recorded = new Map<string, Task['status']>();
   constructor(readonly dir: string, conversationsDir = join(dir, 'conversations')) { this.records = new Records(conversationsDir); }
 
@@ -42,7 +44,7 @@ export class Store {
       const task = JSON.parse(await readFile(join(this.path(id), 'task.json'), 'utf8')) as Task;
       if (task?.id !== id || typeof task.createdAt !== 'string' ||
         !(active(task.status) || ['completed', 'failed', 'timed_out', 'cancelled'].includes(task.status))) throw new SyntaxError();
-      return task;
+      return task.storedMaterial ? await restoreMaterial(this.path(id), task) : task;
     }
     catch (error) {
       if (hasCode(error, 'ENOENT')) return undefined;
@@ -67,8 +69,26 @@ export class Store {
       if (mode === 'create' && hasCode(error, 'EEXIST')) throw new Error(duplicateRequest);
       throw error;
     }
+    if (mode === 'create') await saveMaterial(dir, task);
+    // Snapshot before yielding. CLI events can still arrive during a progress write.
+    const snapshot = { ...task };
+    if (task.storedMaterial) {
+      snapshot.prompt = '';
+      delete snapshot.context;
+    }
+    if (task.captureDetails && task.trace?.tools?.length && mode === 'update' && !task.trace.tools.some(t => t.spans)) {
+      if (!this.payloads.has(task)) this.payloads.set(task, new ToolPayloads());
+      const writer = this.payloads.get(task);
+      if (writer) {
+        try { snapshot.trace = await writer.snapshot(dir, task); }
+        catch {
+          // A partial append is never referenced. Keep this and later writes inline.
+          this.payloads.set(task, null);
+        }
+      }
+    }
     const temp = join(dir, `task.${randomUUID()}.tmp`);
-    await writeFile(temp, JSON.stringify(task, null, 2) + '\n', { mode: 0o600 });
+    await writeFile(temp, JSON.stringify(snapshot) + '\n', { mode: 0o600 });
     if (mode !== 'links' && (task.status === 'starting' || !active(task.status)) && this.recorded.get(task.id) !== task.status) {
       try {
         await this.records.write(task);

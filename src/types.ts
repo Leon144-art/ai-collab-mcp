@@ -20,6 +20,7 @@ export interface Task {
   cwd: string;
   prompt: string;
   context?: string;
+  storedMaterial?: true;
   capabilities?: TaskCapability[];
   shellNetworkDomains?: string[];
   operation?: 'compact';
@@ -132,6 +133,7 @@ export interface ToolRecord extends ToolUpdate {
   output?: string;
   atMs: number;
   finishedMs?: number;
+  spans?: Partial<Record<'input' | 'output', [number, number]>>;
   truncated?: boolean;
 }
 

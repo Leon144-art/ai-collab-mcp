@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { publicTurn, sourceLabel } from './routing.js';
+export { restoreMaterial } from './task-details.js';
 import type { Task } from './types.js';
 
 const idPattern = /^[a-f0-9-]{36}$/;

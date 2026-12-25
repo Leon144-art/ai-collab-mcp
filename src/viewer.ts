@@ -9,6 +9,7 @@ import { createServer as createSocket } from 'node:net';
 import { Store } from './store.js';
 import { active, type Task } from './types.js';
 import { publicTurn, sourceLabel } from './routing.js';
+import { restoreTools } from './task-details.js';
 import { inspectTurn, traceSummary } from './view-data.js';
 import { followAppearance } from './view-appearance.js';
 
@@ -198,6 +199,7 @@ class Feed {
     const task = await store.read(id, this.root);
     if (part === 'history') return this.recent(client, task);
     if (task.privateTurn && !operator) throw new Error('Direct turn.');
+    if (part === 'tools' || part === 'files') await restoreTools(store.path(id), task, part === 'files');
     return inspectTurn(task, part);
   }
 

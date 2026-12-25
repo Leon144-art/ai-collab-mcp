@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Records } from '../dist/records.js';
+import { Records, restoreMaterial } from '../dist/records.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const state = resolve(process.env.AI_COLLAB_STATE_DIR ?? join(root, '.state'));
@@ -12,8 +12,11 @@ try { entries = await readdir(state, { withFileTypes: true }); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 for (const entry of entries) {
   if (!entry.isDirectory() || !/^[a-f0-9-]{36}$/.test(entry.name)) continue;
-  try { tasks.push(JSON.parse(await readFile(join(state, entry.name, 'task.json'), 'utf8'))); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const dir = join(state, entry.name);
+  let task;
+  try { task = JSON.parse(await readFile(join(dir, 'task.json'), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+  tasks.push(await restoreMaterial(dir, task));
 }
 tasks.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.round - b.round);
 for (const task of tasks) await records.write(task);

@@ -24,13 +24,15 @@
 | 能力声明、权限和运行参数 | `platforms.ts`、`task-capabilities.ts`、`providers/index.ts`、对应适配器 | `platforms`、`task-capabilities`、`manager` 或平台测试 |
 | 原生会话操作 | `session-controls.ts`、`providers/session-*.ts` | `session-controls`、`bundle` |
 | 发起方准备和按需观察 | `guidance.ts`、根目录 `guidance/` | `guidance`、`mcp` |
-| 本地记录和导出 | `records.ts`、`Store.write`、根目录 `scripts/export-records.mjs` | `records`、`manager` |
+| 本地记录和导出 | `records.ts`、`Store.write`、`task-details.ts`、根目录 `scripts/export-records.mjs` | `task-details`、`records`、`manager` |
 | 本人入口、接管、排队、私聊与通知 | `interact.ts`、`Store.checkControl`、`Manager.continueFromUser`、`routing.ts` 的 `publicTurn`、`composer.html` | `interact`、`manager`、`bundle` |
 | 显示默认值、进程复用、事件推送 | `view-defaults.ts`、`view-client.ts`、`viewer.ts` | `mcp`、`bundle` |
 | 回放、详情权限与文件活动 | `viewer.ts` 的 `Feed`、`view-data.ts`、`viewer.html` | `view-history`、`bundle`、`interact`、`viewer` |
 | 工具轨迹、页面和排版 | `harness.ts`、`viewer.html`、`view-appearance.ts`、`view-*.mjs`、`view-style.css` | `viewer`、`bundle` |
 | 原生界面 | `native-view.ts`、`providers/*-native.ts`，终端使用 `native-terminal.ts` | `native-view`、`antigravity` |
 | 构建、依赖与运行包 | 根目录 `scripts/build.mjs`、`scripts/compact.mjs`、依赖锁文件 | `bundle`、无依赖检查 |
+
+提问和材料合计超过 8192 个 UTF-16 码元时只写一次。详细模式下，工具输入输出达到 512 码元后各自最多追加一次，每轮独立文件上限 2 MiB。修订值、超限或追加失败的内容随状态内联保存。先写数据再原子替换索引，未引用的尾部不参与回放。旧格式和小任务无需迁移。备份、恢复与导出以任务目录为单位。
 
 每条已选会话只监听末轮。首次从旧任务 ID 打开时要沿后继定位末轮，从末轮打开可省去这段查找。回放从末轮往前读取，按 8 轮、问答及错误合计 131,072 个 UTF-16 码元分页，单轮超出时保持完整。分页边界可能多读一轮以判断是否放得下。详情接口复用现有凭据，同时检查会话、轮次和私聊范围。仅展开文件活动时解析已存工具参数，不访问所列路径。
 
