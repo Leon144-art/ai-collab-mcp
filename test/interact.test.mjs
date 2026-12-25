@@ -91,6 +91,11 @@ async function setup(t) {
     const attempted = await fetch(url.origin+'/action',{method:'POST',body:'{}',
       headers:{origin:url.origin,authorization:'Bearer '+url.hash.slice(1),'content-type':'application/json'}});
     assert.equal(attempted.status,404);
+    for (const part of ['request','tools','files']) {
+      const response = await fetch(url.origin+'/inspect/'+task.rootId+'/'+task.id+'/'+part,
+        {headers:{authorization:'Bearer '+url.hash.slice(1)}});
+      assert.equal(response.status,404);
+    }
     const stream = await fetch(url.origin+'/events/'+url.hash.slice(1),{signal:abort.signal});
     const body = (await import('node:stream')).Readable.fromWeb(stream.body);
     const lines = createInterface({input:body});

@@ -405,6 +405,74 @@ function renderTools(panel,t) {
   }));
 }
 
+function renderFiles(panel,t) {
+  const { entries = [], limited, omitted, details } = t.trace;
+  const hints = [entries.length ? '仅列出工具事件中明确报告的路径和状态。'
+    : details ? '没有可确认路径的文件事件。' : '本轮未保留文件路径。'];
+  if (limited || omitted) hints.push('部分事件已省略。');
+  hints.push('缺少记录不能判断文件是否读过。');
+  renderRows(panel,hints.join(''),entries.map((item,i) => ({
+    key:i,label:item.action+'  '+item.path,status:item.status,timing:duration(item.atMs),
+    blocks:[['路径',item.path],['工具',item.tool]]
+  })));
+}
+
+async function inspect(t, part) {
+  const r = await fetch('/inspect/'+t.root+'/'+t.id+'/'+part, { headers:{Authorization:'Bearer '+key} });
+  if (!r.ok) throw new Error('Unavailable');
+  return r.json();
+}
+
+// At most one fetch per open panel. Changes that arrive while it is loading
+// are coalesced. A saved request is immutable once captured.
+function onDemand(part, render) {
+  let last, loading = false, latest;
+  function draw(panel,t) {
+    if (t.redacted) return renderRows(panel,'私聊详情仅在本人入口显示。',[]);
+    if (!t.trace?.lazy) return render(panel,t);
+    latest = t;
+    const revision = part === 'request' ? t.trace.source : t.trace;
+    if (loading || revision === last) return;
+    if (part === 'request' && revision === 'pending') return render(panel,t);
+    if (part !== 'request' && !t.trace.count) return render(panel,t);
+    loading = true;
+    if (!last) renderRows(panel,'正在读取…',[]);
+    inspect(t,part).then(data => {
+      last = revision;
+      render(panel,{...t,trace:{...t.trace,...data}});
+    }).catch(() => {
+      last = undefined;
+      renderRows(panel,'暂时无法读取。请重新展开。',[]);
+    }).finally(() => {
+      loading = false;
+      if (!panel.hidden && latest !== t) draw(panel,latest);
+    });
+  }
+  return draw;
+}
+
+function gap(thread,t,entry) {
+  if (!t.parent || turns.has(t.parent)) return;
+  const button = node('button','older','加载更早的消息');
+  thread.gaps.set(t.parent,button);
+  entry.prepend(button);
+  button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = '读取中…';
+    try {
+      const rows = await inspect(t,'history');
+      if (rows.at(-1)?.id !== t.parent) throw new Error('Invalid history');
+      const y = entry.getBoundingClientRect().top;
+      for (const row of rows) receive(row,true);
+      if (entry.isConnected) scrollBy(0,entry.getBoundingClientRect().top-y);
+    } catch {
+      button.textContent = '重试加载更早的消息';
+      button.disabled = false;
+    }
+  };
+}
+
+let panelId = 0;
 function disclosure(view,actions,label,render) {
   const button = node('button'), panel = node('section','inspector');
   const caption = node('span','',label);
@@ -447,7 +515,7 @@ function createTurn(t,thread) {
   const request = node('div','actions request');
   line.append(request);
   entry.append(line,question);
-  disclosure(view,request,'请求详情',renderRequest);
+  disclosure(view,request,'请求详情',onDemand('request',renderRequest));
   request.append(copyButton('提问',() => view.t.question));
   const sender = node('div','sender reply');
   if (names[t.provider]) sender.append(node('span','client',names[t.provider]));
@@ -455,9 +523,10 @@ function createTurn(t,thread) {
     view.copy = copyButton('回复',() => view.t.answer));
   const actions = node('div','actions');
   entry.append(sender,view.answer = node('div'),actions);
-  view.toolLabel = disclosure(view,actions,'工具',renderTools);
+  view.toolLabel = disclosure(view,actions,'工具',onDemand('tools',renderTools));
+  disclosure(view,actions,'文件活动',onDemand('files',renderFiles));
   disclosure(view,actions,'用量',renderUsage);
-  disclosure(view,actions,'详情',renderMeta);
+  disclosure(view,actions,'运行信息',renderMeta);
   disclosure(view,actions,'原文',(panel,data) => {
     panel.replaceChildren(data.answer ? block('回复原文',data.answer) : node('p','','尚无回复正文'));
   });
@@ -482,8 +551,8 @@ function update(view,t,first = false) {
       (next.error && next.error !== answer ? '\n' + next.error : '')));
     else if (!answer) view.answer.append(node('div','wait-done','没有文本回复'));
   }
-  const count = trace.tools?.length || 0;
-  view.toolLabel.textContent = '工具' + (count || trace.toolsRecorded ? ' ' + count + (trace.omitted ? '+' : '') : '');
+  const count = trace.count ?? trace.tools?.length ?? 0;
+  view.toolLabel.textContent = '工具' + (count ? ' ' + count + (trace.omitted ? '+' : '') : '');
   view.timing.textContent = duration(next.meta.executionMs);
   for (const {panel,render} of view.sections) if (!panel.hidden) render(panel,next);
 }
@@ -511,33 +580,40 @@ function show(id) {
   current = id;
   sessions.value = id;
   el('.title h1').textContent = el('.title h1').title = thread.title;
-  el('#count').textContent = thread.log.childElementCount + ' 轮';
+  el('#count').textContent = thread.round + ' 轮';
   document.title = thread.title;
   main.replaceChildren(thread.log);
   reveal(thread.log.lastElementChild);
 }
-function receive(t) {
+function receive(t, historical = false) {
   const old = turns.get(t.id);
   if (old && old.t.status !== 'running') return;
   let thread = threads.get(t.root);
   if (!thread) {
-    const first = Array.from((t.question || '').slice(0,80).split('\n',1)[0].trim());
+    const first = Array.from((t.preview || t.question || '').slice(0,80).split('\n',1)[0].trim());
     const title = t.name || (first.length ? first.slice(0,36).join('') + (first.length > 36 ? '…' : '') : '协作对话');
     const option = node('option','',title);
     option.value = t.root;
     sessions.append(option);
     sessions.hidden = sessions.length < 2;
-    thread = {title,log:node('section')};
+    thread = {title,log:node('section'),round:0,gaps:new Map()};
     threads.set(t.root,thread);
   }
+  thread.round = Math.max(t.round,thread.round);
   const changed = !old || old.t.status !== t.status;
   const auto = changed && (target || bottom());
   const view = old || createTurn(t,thread);
   update(view,t,!old);
   turns.set(t.id,view);
+  if (!old) {
+    thread.gaps.get(t.id)?.remove();
+    thread.gaps.delete(t.id);
+    gap(thread,t,view.entry);
+  }
+  if (historical) return;
   if ((!current && !wanted) || wanted === t.root) show(t.root);
   if (current === t.root && changed) {
-    el('#count').textContent = thread.log.childElementCount + ' 轮';
+    el('#count').textContent = thread.round + ' 轮';
     if (auto) reveal(old ? view.answer : view.entry);
     else jump.hidden = false;
   }
@@ -558,7 +634,7 @@ if (/^[\w-]{32}$/.test(key)) {
   });
   stream.addEventListener('trace',event => {
     const patch = JSON.parse(event.data), view = turns.get(patch.id);
-    if (view) update(view,patch);
+    if (view?.t.status === 'running') update(view,patch);
   });
   stream.addEventListener('appearance',event => { appearance = JSON.parse(event.data) || {}; applyFonts(); });
   stream.addEventListener('refresh',() => location.reload());

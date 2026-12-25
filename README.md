@@ -32,7 +32,7 @@
 | 停止 | `cancel_task` | 关闭页面或断开连接不会取消任务 |
 | 原生操作 | `control_session` | 先核对目标平台支持的操作，例如手动压缩 |
 
-未配置显示偏好时默认后台执行。`view: true` 复用本地只读总览。只想看一条会话时，用 `get_task` 的 [`view: "conversation"`](docs/reference.md#单页查看)。链接由宿主打开。`view: "native"` 目前支持 macOS 上的 Antigravity 终端旁看。可按平台设置默认值，也可单次覆盖。查看进度无需反复向模型请求状态。本机会保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
+未配置显示偏好时默认后台执行。`view: true` 复用本地只读总览。只想看一条会话时，用 `get_task` 的 [`view: "conversation"`](docs/reference.md#单页查看)。可在宿主内嵌页或本机浏览器打开。页面先显示近期问答，更早的消息、请求详情、工具和[文件活动](docs/reference.md#协作对话与文件活动)按需加载。`view: "native"` 目前支持 macOS 上的 Antigravity 终端旁看。可按平台设置默认值，也可单次覆盖。查看进度无需反复向模型请求状态。本机会保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 
 ## 用户介入
 

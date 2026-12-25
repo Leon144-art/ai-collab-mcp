@@ -9,7 +9,7 @@ import { createServer as createSocket } from 'node:net';
 import { Store } from './store.js';
 import { active, type Task } from './types.js';
 import { publicTurn, sourceLabel } from './routing.js';
-import { messageText } from './harness.js';
+import { inspectTurn, traceSummary } from './view-data.js';
 import { followAppearance } from './view-appearance.js';
 
 const socket = process.argv[2];
@@ -43,12 +43,22 @@ const clients = new Map<ServerResponse, Feed | 'dashboard'>();
 const feeds = new Map<string, Feed>();
 const grants = new Map<string, Feed>();
 let dashboards = 0;
+const generation = randomBytes(9).toString('base64url');
+let dashboardRevision = 0;
+const replaying = new Set<ServerResponse>();
+function cursor(scope: Feed | 'dashboard') {
+  return generation + '-' + (scope === 'dashboard' ? 'd' + dashboardRevision : 's' + scope.revision);
+}
+function checkpoint(client: ServerResponse, scope: Feed | 'dashboard') {
+  if (!client.destroyed) client.write('id: ' + cursor(scope) + '\nevent: checkpoint\ndata: {}\n\n');
+}
 let selected: string | undefined;
 let origin: string;
 let opening = false;
 const appearance = followAppearance(process.env.CODEX_HOME ?? join(homedir(), '.codex'), prefs => send('appearance', prefs, 'all'));
 
 function send(event: string, data: unknown, source: Feed | 'dashboard' | 'all', target?: ServerResponse) {
+  const changed = !target && (event === 'turn' || event === 'trace') && typeof source === 'object';
   let frame: string | undefined;
   function deliver(client: ServerResponse, scope?: Feed | 'dashboard') {
     if (!scope || client.destroyed) return;
@@ -56,7 +66,10 @@ function send(event: string, data: unknown, source: Feed | 'dashboard' | 'all', 
         !(scope === 'dashboard' && source !== 'dashboard' && source.onDashboard)) return;
     frame ??= `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     if (client.writableLength > 16 * 1024 * 1024) client.destroy();
-    else client.write(frame);
+    else {
+      client.write(frame);
+      if (changed && !replaying.has(client)) checkpoint(client, scope);
+    }
   }
   if (target) deliver(target, clients.get(target));
   else for (const [client, scope] of clients) deliver(client, scope);
@@ -71,26 +84,17 @@ function metadata(task: Task) {
     requireVerifiedReadBoundary, startedAt, finishedAt, executionMs, firstEventMs, exitCode, usageReports, operation, compaction };
 }
 
-function details(task: Task, incremental = false) {
-  const captured = task.trace;
-  if (!captured) return { source: active(task.status) ? 'pending' : 'legacy', context: task.context };
-  const { source, toolsRecorded, tools, omitted, heading, injection, input, command, args } = captured;
-  const calls = { source, toolsRecorded, tools, omitted, details: !!task.captureDetails };
-  if (incremental) return calls;
-  return { ...calls, heading, injection, context: task.context, command, args, input: input ?? messageText(task, captured) };
-}
-
-function turn(task: Task, feed: Feed, target?: ServerResponse) {
+function visibleTurn(task: Task, feed: Feed) {
   // Only the selected conversation's public execution data. No raw task, environment or in-progress drafts.
   if (!operator) task = publicTurn(task);
   const running = active(task.status);
-  send('turn', {
-    id: task.id, root: task.rootId, round: task.round, name: task.sessionName, sender: sourceLabel(task),
+  return {
+    id: task.id, root: task.rootId, round: task.round, parent: task.parentId, name: task.sessionName, preview: feed.preview, sender: sourceLabel(task),
     provider: task.provider, model: task.reportedModel ?? task.model, time: task.createdAt,
-    direct: task.privateTurn, question: task.prompt, status: running ? 'running' : task.status,
+    direct: task.privateTurn, redacted: task.privateTurn && !operator ? true : undefined, question: task.prompt, status: running ? 'running' : task.status,
     answer: running ? undefined : task.privateTurn && !operator ? '私聊内容已隐藏' : task.result, error: running ? undefined : task.error,
-    meta: metadata(task), trace: details(task),
-  }, feed, target);
+    meta: metadata(task), trace: traceSummary(task),
+  };
 }
 
 // Watch only the tail of each selected chain. Earlier bodies stay on disk until a page reconnects.
@@ -99,7 +103,7 @@ class Feed {
   private timer?: NodeJS.Timeout;
   private queue = Promise.resolve();
   private last = '';
-  private sentFrame = false;
+  revision = 0;
   private ids = new Set<string>();
   private tail: string;
   private previous?: string;
@@ -107,8 +111,9 @@ class Feed {
   subscribers = 0;
   token?: string;
   readonly ready: Promise<void>;
-  constructor(readonly root: string) {
-    this.tail = root;
+  constructor(readonly root: string, anchor: Task, readonly preview?: string) {
+    this.tail = anchor.id;
+    this.previous = anchor.parentId;
     this.ready = this.refresh();
   }
 
@@ -136,14 +141,20 @@ class Feed {
         if (!task.continuedBy) operator?.observe(task);
         const observed = this.subscribers || (this.onDashboard && dashboards);
         const revision = id + (active(task.status) ? 'running' : task.status);
-        if (this.last !== revision) {
+        const changed = this.last !== revision;
+        const traceChanged = active(task.status) && task.trace && (!task.privateTurn || operator);
+        // Even with every socket disconnected, an update invalidates the
+        // browser's resume cursor. Avoid preparing any payload while idle.
+        if (changed || traceChanged) {
+          this.revision++;
+          if (this.onDashboard) dashboardRevision++;
+        }
+        if (changed) {
           this.ids.add(id);
           this.last = revision;
-          this.sentFrame = !!task.trace;
-          if (observed) turn(task, this);
-        } else if (observed && active(task.status) && task.trace && (!task.privateTurn || operator)) {
-          send('trace', { id, meta: metadata(task), trace: details(task, this.sentFrame) }, this);
-          this.sentFrame = true;
+          if (observed) send('turn', visibleTurn(task, this), this);
+        } else if (observed && traceChanged) {
+          send('trace', { id, meta: metadata(task), trace: traceSummary(task) }, this);
         }
         if (!task.continuedBy) break;
         if (this.ids.has(task.continuedBy)) throw new Error('Invalid chain.');
@@ -157,15 +168,41 @@ class Feed {
     return next;
   }
 
-  async replay(client: ServerResponse) {
-    let previous: string | undefined;
-    for (const id of [...this.ids]) {
-      if (client.destroyed) return;
+  // Work backwards from the selected tail. A long answer always survives
+  // intact, but earlier turns wait until the reader asks for another page.
+  private async recent(client: ServerResponse, before?: Task) {
+    const rows = [];
+    let chars = 0;
+    let id = before ? before.parentId : this.tail;
+    let child = before?.id;
+    let round = before?.round;
+    while (id && rows.length < 8 && !client.destroyed) {
       const task = await store.read(id, this.root);
-      if (task.parentId !== previous) throw new Error('Invalid chain.');
-      turn(task, this, client);
-      previous = id;
+      if ((child && (task.continuedBy !== child || task.round + 1 !== round)) ||
+          (id === this.root) !== !task.parentId) throw new Error('Invalid chain.');
+      const row = visibleTurn(task, this);
+      chars += row.question.length + (row.answer?.length ?? 0) + (row.error?.length ?? 0);
+      if (rows.length && chars > 128 * 1024) break;
+      rows.push(row);
+      this.ids.add(id);
+      child = id;
+      round = task.round;
+      id = task.parentId;
+      if (chars >= 128 * 1024) break;
     }
+    return rows.reverse();
+  }
+
+  async inspect(client: ServerResponse, id: string, part: string) {
+    if (!this.ids.has(id)) throw new Error('Unknown turn.');
+    const task = await store.read(id, this.root);
+    if (part === 'history') return this.recent(client, task);
+    if (task.privateTurn && !operator) throw new Error('Direct turn.');
+    return inspectTurn(task, part);
+  }
+
+  async replay(client: ServerResponse) {
+    for (const row of await this.recent(client)) send('turn', row, this, client);
   }
 
   close() {
@@ -183,12 +220,17 @@ async function choose(id: string) {
     if (!dashboards) return { idle: true };
     id = id.slice(1);
   }
-  const { rootId } = await store.read(id);
+  const anchor = await store.read(id);
+  const { rootId } = anchor;
   const existing = feeds.get(rootId);
-  const feed = existing ?? new Feed(rootId);
+  let preview: string | undefined;
+  if (!existing && !anchor.sessionName) {
+    const root = id === rootId ? anchor : await store.read(rootId, rootId);
+    if (!root.sessionName && !root.privateTurn) preview = root.prompt.slice(0, 80);
+  }
+  const feed = existing ?? new Feed(rootId, anchor, preview);
   if (!existing) {
     feeds.set(rootId, feed);
-    feed.onDashboard = !scoped;
     void feed.ready.catch(() => { feed.close(); feeds.delete(rootId); });
   }
   await feed.ready;
@@ -203,8 +245,10 @@ async function choose(id: string) {
   }
   if (!feed.onDashboard) {
     feed.onDashboard = true;
+    dashboardRevision++;
     for (const [client, scope] of clients) if (scope === 'dashboard') await feed.replay(client);
   }
+  if (selected !== rootId) dashboardRevision++;
   selected = rootId;
   send('focus', selected, 'dashboard');
   if (dashboards) return { view_reused: true };
@@ -234,6 +278,16 @@ const http = createServer((req, res) => {
       data => res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' }).end(data), denied);
     return;
   }
+  const query = req.url?.match(/^\/inspect\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(request|tools|files|history)$/);
+  if (query) {
+    const auth = req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1];
+    const feed = feeds.get(query[1]!);
+    if (!auth || !feed || !(auth === key ? feed.onDashboard : grants.get(auth) === feed)) return denied();
+    void feed.inspect(res, query[2]!, query[3]!).then(data => {
+      if (!res.destroyed) res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+    }, denied);
+    return;
+  }
   const token = req.url?.match(/^\/events\/([\w-]{32})$/)?.[1];
   const scope = token === key ? 'dashboard' : token && grants.get(token);
   if (!scope) return denied();
@@ -243,23 +297,30 @@ const http = createServer((req, res) => {
   if (scope === 'dashboard') { opening = false; dashboards++; }
   else scope.subscribers++;
   clients.set(res, scope);
+  replaying.add(res);
   send('appearance', appearance(), 'all', res);
   res.on('close', () => {
     clients.delete(res);
+    replaying.delete(res);
     if (scope === 'dashboard') dashboards--;
     else scope.subscribers--;
     if (!clients.size) scheduleStop();
   });
   void (async () => {
-    for (const feed of scope === 'dashboard' ? feeds.values() : [scope]) {
+    const revision = cursor(scope);
+    const resume = req.headers['last-event-id'] === revision;
+    let complete = true;
+    if (!resume) for (const feed of scope === 'dashboard' ? feeds.values() : [scope]) {
       if (res.destroyed) return;
       if (scope === 'dashboard' && !feed.onDashboard) continue;
       try { await feed.replay(res); }
-      catch { send('unavailable', feed.root, feed, res); }
+      catch { complete = false; send('unavailable', feed.root, feed, res); }
     }
     if (operator) for (const [root, state] of operator.panels) send('panel', { root, state }, 'dashboard', res);
     const focus = scope === 'dashboard' ? selected : scope.root;
-    if (focus) send('focus', focus, scope, res);
+    if (!resume && focus) send('focus', focus, scope, res);
+    replaying.delete(res);
+    if (complete && revision === cursor(scope)) checkpoint(res, scope);
   })();
 });
 
@@ -289,7 +350,7 @@ function scheduleStop() {
   idle = setTimeout(stop, 90_000).unref();
 }
 if (operator) {
-  for (const root of operator.panels.keys()) await choose(root);
+  for (const id of process.argv.slice(3)) await choose(id);
   selected = operator.panels.keys().next().value;
 }
 scheduleStop();
