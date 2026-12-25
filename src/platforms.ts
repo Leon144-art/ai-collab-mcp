@@ -50,7 +50,7 @@ const platforms = {
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_search', 'web_fetch', 'shell'],
-    execution_hint: '默认只提供文件工具；按任务可增加联网或原生 sandbox 下的 Bash。外部 MCP 和递归委派仍关闭。shell 的原生读取范围宽于文件工具，不能当作目录读取白名单。',
+    execution_hint: '新任务默认开放文件工具、WebSearch 和 WebFetch；Bash 需单独开启。外部 MCP 和递归委派仍关闭。shell 的原生读取范围宽于文件工具，不能当作目录读取白名单。',
   },
   antigravity: {
     adapter: 'official Antigravity CLI (agy)',
@@ -64,7 +64,7 @@ const platforms = {
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_fetch', 'shell'],
-    execution_hint: '默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
+    execution_hint: '默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
   },
 } satisfies Record<string, PlatformDescription>;
 

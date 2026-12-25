@@ -1,10 +1,41 @@
 import { platformDescription } from './platforms.js';
-import type { Provider } from './types.js';
+import type { Provider, Task } from './types.js';
 
 export const taskCapabilityIds = ['web_search', 'web_fetch', 'shell'] as const;
 export type TaskCapability = typeof taskCapabilityIds[number];
 
-export function validateTaskCapabilities(provider: Provider, capabilities: readonly TaskCapability[] = [], domains: readonly string[] = []) {
+const isWeb = (id: TaskCapability) => id === 'web_search' || id === 'web_fetch';
+
+// Resolve once when launching a turn. A stored empty list and a missing list on
+// a legacy continuation both stay restricted unless the caller opts in.
+export function resolveCapabilities(provider: Provider, requested?: readonly TaskCapability[],
+  web?: boolean, inherited?: readonly TaskCapability[]) {
+  const base = requested ?? inherited;
+  if (web === undefined && base !== undefined) return base;
+  if (requested?.some(isWeb)) throw new Error('Choose web or explicit web capabilities, not both.');
+  const other = base?.filter(id => !isWeb(id)) ?? [];
+  if (web === false) return other;
+  return [...other, ...platformDescription(provider).optional_task_capabilities.filter(isWeb)];
+}
+
+// Keep effective permissions on the turn for execution and display. Storing the
+// baseline on overrides avoids a history walk, even after consecutive overrides.
+export function turnPermissions(provider: Provider, input: {
+  capabilities?: TaskCapability[]; web?: boolean; shell_network_domains?: string[];
+}, parent?: Task) {
+  const prior = parent?.resumePermissions ?? parent;
+  const inherited = prior ? prior.capabilities ?? [] : undefined;
+  const base = resolveCapabilities(provider, input.capabilities, undefined, inherited);
+  const domains = input.shell_network_domains ?? (base.includes('shell') ? prior?.shellNetworkDomains : undefined);
+  const session = validateTaskCapabilities(provider, base, domains);
+  if (input.web === undefined) return session;
+  const current = resolveCapabilities(provider, input.capabilities, input.web, base);
+  const activeDomains = input.web ? domains : input.shell_network_domains;
+  return { ...validateTaskCapabilities(provider, current, activeDomains, input.web), resumePermissions: session };
+}
+
+export function validateTaskCapabilities(provider: Provider, capabilities: readonly TaskCapability[] = [], domains: readonly string[] = [], web?: boolean) {
+  if (web === false && domains.length) throw new Error('web:false conflicts with shell_network_domains.');
   const supported = platformDescription(provider).optional_task_capabilities;
   for (const capability of capabilities) {
     if (!supported.includes(capability)) throw new Error(`${provider} task capability is not integrated: ${capability}`);
@@ -26,7 +57,7 @@ export function validateTaskCapabilities(provider: Provider, capabilities: reado
   return { capabilities: [...new Set(capabilities)], shellNetworkDomains: [...new Set(domains.map(domain => domain.toLowerCase()))] };
 }
 
-const webNote = 'Optional per task. Native availability and service access still apply. Independent of workspace writes.';
+const webNote = 'On by default for new tasks. Native availability and service access still apply. Independent of workspace writes.';
 const claudeWeb = { verification: 'native_tool_exposure_tested_service_not_called', note: webNote };
 const codexVerification = 'cli_format_checked_native_tool_run_not_tested';
 const capabilityInfo: Record<Provider, Partial<Record<TaskCapability, Record<string, unknown>>>> = {
@@ -44,7 +75,7 @@ const capabilityInfo: Record<Provider, Partial<Record<TaskCapability, Record<str
   },
   antigravity: {
     web_fetch: { tool: 'read_url_content', verification: 'configured_not_tested',
-      note: 'Uses permissions.allow read_url(*) for web fetching. Cannot be combined with shell because read_url(*) also opens sandboxed shell outbound networking.' },
+      note: 'Default allow read_url(*); web:false denies URL reads. Native search_web is not controlled by this rule. Cannot be combined with shell because read_url(*) also opens sandboxed shell outbound networking.' },
     shell: { baseline: 'off_by_default', enforcement: 'native_sandbox', verification: 'tested',
       note: 'Uses --sandbox with enableTerminalSandbox and toolPermission=proceed-in-sandbox. Read-only write denial in cwd verified on macOS Seatbelt with write_file(*) deny. Outbound command network is denied by default (read_url(*) denied); shell_network_domains is not integrated.' },
   },

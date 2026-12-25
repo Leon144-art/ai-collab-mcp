@@ -13,12 +13,14 @@ import { effortPattern } from './effort.js';
 import { ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
-import { taskCapabilityIds, validateTaskCapabilities } from './task-capabilities.js';
+import { taskCapabilityIds, turnPermissions } from './task-capabilities.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
 import { viewDefaults } from './view-defaults.js';
 
 const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
+const webOverride = z.boolean().optional()
+  .describe('This turn only. false disables web tools, true enables them. Next turn restores session settings. agy controls URL reads only.');
 const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
 // Validate on the server without repeating the full UUID regex in every tool declaration.
@@ -34,7 +36,8 @@ export const startSchema = z.object({
   context: z.string().max(200_000).optional().describe('Selected reference material.'),
   access: z.enum(['read-only', 'workspace-write']).default('read-only')
     .describe('Edits need authorization. Web/shell are separate. Claude read-only shell retains temp/runtime writes.'),
-  capabilities: capabilitySchema.default([]).describe('Extra capabilities within scope. Check native limits in guidance.'),
+  web: webOverride,
+  capabilities: capabilitySchema.optional().describe('Omit for default web tools. An exact list replaces defaults for the session. [] clears extras. agy shell excludes URL reads.'),
   shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
     .describe('clean skips native customizations; native may run hooks/external tools outside sandbox. Neither hides readable files.'),
@@ -60,7 +63,8 @@ export const continueSchema = z.object({
   prompt: z.string().trim().min(1).max(100_000),
   context: startSchema.shape.context.describe('New reference material only.'),
   timeout_seconds: z.number().int().min(5).max(3600).optional(),
-  capabilities: capabilitySchema.optional().describe('Omit to inherit or specify to replace.'),
+  web: webOverride,
+  capabilities: capabilitySchema.optional().describe('Omit to keep session tools. An explicit list replaces them for this and later turns.'),
   shell_network_domains: domainSchema.optional(),
 }).strict();
 export const controlSchema = z.object({
@@ -254,7 +258,7 @@ export class Manager {
     const display = viewOptions(data.provider, mode);
     assertReadBoundary(data.provider, data.require_verified_read_boundary);
     assertSessionPolicy(data.provider, data.session_policy);
-    const taskCapabilities = validateTaskCapabilities(data.provider, data.capabilities, data.shell_network_domains);
+    const taskCapabilities = turnPermissions(data.provider, data);
     if (!isAbsolute(data.cwd)) throw new Error('cwd must be an absolute path.');
     const cwd = await realpath(data.cwd);
     if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be an existing directory.');
@@ -271,7 +275,7 @@ export class Manager {
         await this.store.checkControl(current.rootId, true);
         if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error('目标或工作目录已变化，请重新选择。');
         if ((data.access === 'workspace-write' && current.access !== 'workspace-write') ||
-            data.capabilities.some(c => !current.capabilities?.includes(c)) ||
+            taskCapabilities.capabilities.some(c => !current.capabilities?.includes(c)) ||
             data.shell_network_domains?.some(d => !current.shellNetworkDomains?.includes(d)) ||
             (current.requireVerifiedReadBoundary && !data.require_verified_read_boundary) ||
             (current.sessionPolicy === 'single-use' && data.session_policy !== 'single-use')) {
@@ -390,9 +394,7 @@ export class Manager {
         throw new Error('Cannot resume an unreserved continuation. Retry from its parent.');
       }
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
-      const capabilities = data.capabilities ?? parent.capabilities ?? [];
-      const domains = data.shell_network_domains ?? (capabilities.includes('shell') ? parent.shellNetworkDomains ?? [] : []);
-      const taskCapabilities = validateTaskCapabilities(parent.provider, capabilities, domains);
+      const taskCapabilities = turnPermissions(parent.provider, data, parent);
       if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
       }

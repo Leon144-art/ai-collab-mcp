@@ -20,7 +20,8 @@ node scripts/client-config.mjs antigravity
 
 - 各版本运行包默认共用当前用户的 `~/.local/state/ai-collab-mcp`。原始记录以任务目录为单位，可读副本在其 `conversations` 子目录。目录可能含提问、文件路径和工具输出。备份时复制完整状态目录，请勿随程序分发。
 - 自定义状态和可读副本目录可分别设置 `AI_COLLAB_STATE_DIR`、`AI_COLLAB_CONVERSATIONS_DIR`。从源码版切换且要保留历史时，明确指向原来的 `.state` 和 `conversations`。所有客户端、本人入口和导出命令应使用一致的绝对路径。运行包不附带个人观察，可按需在包内的 `guidance/` 下加入本人维护的平台文件。
-- 默认后台运行。`view:true` 使用本机只读页。本人在运行包根目录运行 `node dist/viewer.js --interact <任务ID>` 可打开单独的操作入口，链接只供本人使用。只读权限限制写入，不能保证只读取指定文件。私聊在原生会话里保留历史。关闭页面不会取消已发送的任务。
+- 新协作默认开放已接入的网页工具，`web:false` 只关闭本轮，续聊自动恢复会话设置。agy 仅控制网页读取，无法保证禁用独立搜索。
+- 未设置显示偏好时默认后台运行。支持 MCP Apps 的客户端可将 `view-defaults.json` 的全局或平台默认值设为 `"inline"`。单次传入 `view` 优先，`view:true` 使用本机只读页。本人在运行包根目录运行 `node dist/viewer.js --interact <任务ID>` 可打开单独的操作入口，链接只供本人使用。只读权限限制写入，不能保证只读取指定文件。私聊在原生会话里保留历史。关闭页面不会取消已发送的任务。
 
 ## 升级、回退和停用
 

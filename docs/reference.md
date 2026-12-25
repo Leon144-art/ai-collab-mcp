@@ -359,25 +359,32 @@ CLI 进程每轮启动，回答完成后退出；逻辑会话历史另行处理�
 | `read-only`（默认） | 官方 read-only sandbox，自动审批关闭 | 基础文件工具 Read、Glob、Grep，使用 restricted / dontAsk | 拒绝 `write_file(*)`，不提供文件读取白名单 |
 | `workspace-write` | 官方 workspace-write sandbox，自动审批关闭 | 基础文件工具增加 Edit、Write，使用 restricted / acceptEdits | 使用 `accept-edits`，保留任务的工具限制 |
 
-`capabilities` 按任务增加常用能力，与文件写权限分别设置：
+新协作默认开放适配器支持的网页工具，由接收模型自行决定是否使用。开关只改变原生工具权限，不向接收方添加联网指令。网页查询或读取可能向外部服务发送查询词或网址。
+
+- `start_task` 省略 `web` 和 `capabilities` 时使用下表中已接入的搜索和网页读取工具。传 `web:false` 只关闭本轮，传 `web:true` 只开启本轮。
+- `continue_task` 两项都省略时按会话设置执行。比如默认开启时，第二轮传 `web:false`，第三轮省略即可恢复开启。连续临时覆盖也不会改变会话设置。Claude 的命令联网域名在临时关闭时暂停，下一轮恢复。
+- 要持续设置会话工具，单独给出 `capabilities` 列表（包括空列表）。例如 `capabilities: []` 持续清空附加能力，某一轮临时传 `web:true` 后，下一轮仍为空。显式网页能力与 `web` 开关不要同时传。仅指定 `["shell"]` 不会额外打开网页工具。
+- 开关只管本桥接已接入的网页工具。agy 的 `read_url` 控制网页读取，未验证其能阻止独立的 `search_web`。需要严格禁止任何外部查询时，不能依靠这个设置保证 agy 断网。
+
+工具与文件写权限分别设置：
 
 | 能力 | Claude Code | Codex | Antigravity |
 | --- | --- | --- | --- |
-| `web_search` | 开放并预授权原生 WebSearch | 启用原生 `--search` 在线搜索 | 未接入 |
+| `web_search` | 开放并预授权原生 WebSearch | 启用原生 `--search`，关闭时用 `web_search="disabled"` 禁用搜索 | 独立搜索开关未接入 |
 | `web_fetch` | 开放并预授权原生 WebFetch | 当前未接入，显式请求会报错 | 放行 `read_url(*)`，禁止与 `shell` 同时开启 |
 | `shell` | 开放 Bash，强制原生 sandbox | 原生 exec 已有命令工具，保留原 sandbox | 开启终端 sandbox，默认拒绝命令联网，不支持 `shell_network_domains` |
 
-例如只让 Claude 联网查资料：
+例如只允许 Claude 搜索，关闭网页直接读取：
 
 ```json
-{ "provider": "claude", "model": "claude-sonnet-5-5", "cwd": "/path/to/project", "prompt": "核实相关官方文档并给出来源", "capabilities": ["web_search", "web_fetch"] }
+{ "provider": "claude", "model": "claude-sonnet-5-5", "cwd": "/path/to/project", "prompt": "核实相关官方文档并给出来源", "capabilities": ["web_search"] }
 ```
 
 需要编译或测试时，按任务开放 `shell`；会写构建产物的任务使用 `access: "workspace-write"`。Claude 的 Bash 禁止脱离 sandbox 重试，sandbox 不可用时拒绝运行。只读 Bash 禁止写入项目目录，保留原生临时／运行状态写入；允许编辑时沿用原生工作目录和临时目录写入规则。**shell 的原生读取范围比 restricted 文件工具更广**，不能把它当作目录读取白名单。
 
 Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定域名，拒绝裸通配符 `*`，可含子域通配符和端口，例如 `["registry.npmjs.org", "*.example.com:443"]`。域名限制由原生 sandbox 的严格白名单实施，不能在命令中临时扩大。WebSearch／WebFetch 单独开放，开启它们不会同时开放命令联网。非空域名列表当前只接入 Claude shell，其他组合会报错。原生管理策略仍可能施加额外限制。
 
-`continue_task` 省略 `capabilities` 时继承上一轮，显式传入时替换；`[]` 清除额外能力。去掉 Claude shell 时，同时清除继承的命令网络域名。Codex 的原生 shell 属于基础能力，不受这个额外能力列表关闭。
+`capabilities: []` 清除额外能力。去掉 Claude shell 时，同时清除继承的命令网络域名。Codex 的原生 shell 属于基础能力，不受这个额外能力列表关闭。
 
 发起方可按需查询 `get_collaboration_guidance({"recipient":"claude","capability":"shell"})`，只返回该能力的接入状态和限制，不启动 CLI 或读取行为观察。普通任务不增加探测进程；只有启用 Claude shell 时才配置命令 sandbox。
 

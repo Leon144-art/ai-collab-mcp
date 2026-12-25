@@ -4,8 +4,10 @@ import type { ToolUpdate } from '../types.js';
 export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
   const args = ['--no-daemon', '--ask-for-approval', 'never', '--sandbox', task.access,
     '--cd', task.cwd];
-  if (capabilities.capabilities.includes('web_search')) args.push('--search');
+  const search = capabilities.capabilities.includes('web_search');
+  if (search) args.push('--search');
   args.push('exec', '--json', '--skip-git-repo-check');
+  if (!search) args.push('-c', 'web_search="disabled"');
   if (task.contextMode === 'clean') args.push('--ignore-user-config', '--ignore-rules',
     '-c', `projects.${JSON.stringify(task.cwd)}.trust_level="untrusted"`,
     '-c', 'project_doc_max_bytes=0', '-c', 'memories.use_memories=false',

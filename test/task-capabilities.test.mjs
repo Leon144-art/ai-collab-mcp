@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { invocation } from '../.test-dist/providers/index.js';
-import { validateTaskCapabilities } from '../.test-dist/task-capabilities.js';
+import { resolveCapabilities, turnPermissions, validateTaskCapabilities } from '../.test-dist/task-capabilities.js';
 import { Manager } from '../.test-dist/manager.js';
 import { fixturePolicy } from './fixtures/model-policy.mjs';
 
@@ -63,9 +63,10 @@ test('unsupported capabilities and invalid domain requests fail rather than wide
   assert.deepEqual(validateTaskCapabilities('claude', ['shell', 'shell'], ['*.Example.com:443', '*.example.com:443']).shellNetworkDomains, ['*.example.com:443']);
 });
 
-test('Codex live web search is opt-in and retains native sandbox and shell baseline', () => {
+test('Codex disables search when omitted from the saved tools and retains sandbox when enabled', () => {
   const initial = invocation({ ...base, provider: 'codex' }, settings);
   assert.ok(!initial.args.includes('--search'));
+  assert.ok(initial.args.includes('web_search="disabled"'));
   const run = invocation({ ...base, provider: 'codex', capabilities: ['web_search', 'shell'], resumeSessionId: 'existing' }, settings);
   assert.ok(run.args.indexOf('--search') < run.args.indexOf('exec'));
   assert.equal(value(run, '--sandbox'), 'read-only');
@@ -106,4 +107,84 @@ test('continuation inherits or replaces capability snapshots and rejects invalid
     for (const task of (await m.get()).tasks) if (['starting', 'running'].includes(task.status)) await m.cancel(task.task_id);
     await rm(root, { recursive: true, force: true });
   }
+});
+
+
+test('web defaults only apply to new tasks and never change the recipient message', () => {
+  const defaults={claude:['web_search','web_fetch'],codex:['web_search'],antigravity:['web_fetch']};
+  for(const [provider,expected] of Object.entries(defaults)){
+    assert.deepEqual(resolveCapabilities(provider),expected);
+    assert.deepEqual(resolveCapabilities(provider,[]),[]);
+    assert.deepEqual(resolveCapabilities(provider,undefined,undefined,[]),[]);
+    assert.deepEqual(resolveCapabilities(provider,undefined,false,expected),[]);
+    assert.deepEqual(resolveCapabilities(provider,undefined,true,[]),expected);
+    const invoke = web=>invocation({...base,provider,capabilities:resolveCapabilities(provider,undefined,web)},
+      {...settings, antigravityBin:'agy'});
+    assert.equal(invoke(true).input,invoke(false).input);
+    assert.deepEqual(invoke(undefined).args,invoke(true).args);
+  }
+  assert.deepEqual(resolveCapabilities('claude',undefined,false,['shell','web_fetch']),['shell']);
+  assert.deepEqual(resolveCapabilities('claude',undefined,true,['shell']),['shell','web_search','web_fetch']);
+  assert.throws(()=>resolveCapabilities('claude',['web_search'],false),/Choose web/);
+  assert.throws(()=>validateTaskCapabilities('claude',['shell'],['example.com'],false),/conflicts/);
+  assert.throws(()=>validateTaskCapabilities('antigravity',resolveCapabilities('antigravity',['shell'],true)),/cannot combine/);
+});
+
+test('CLI restores web defaults after an override and respects lasting restrictions', async () => {
+  const root=await mkdtemp(join(tmpdir(),'collab-web-'));
+  const fixture=fileURLToPath(new URL('./fixtures/fake-provider.mjs',import.meta.url));
+  const m=new Manager({stateDir:join(root,'state'),modelPolicyPath:await fixturePolicy(root),
+    maxConcurrent:3,codexBin:fixture,claudeBin:fixture,antigravityBin:fixture});
+  const prompt='ECHO_ARGS_FIXTURE';
+  const finish=async task=>{
+    const report=await m.get(task.task_id,undefined,undefined,0,true,undefined,undefined,{untilDone:true});
+    assert.equal(report.status,'completed',report.error);
+    return {id:report.task_id,args:JSON.parse(report.result).args,tools:report.capabilities};
+  };
+  try {
+    for(const provider of ['antigravity','claude','codex']){
+      const start={provider,prompt,cwd:root,model:'fixture-model',inherit_model_config:false};
+      const on=await finish(await m.start(start));
+      const off=await finish(await m.continue({task_id:on.id,prompt,web:false}));
+      const restored=await finish(await m.continue({task_id:off.id,prompt}));
+      const restricted=await finish(await m.continue({task_id:restored.id,prompt,capabilities:[]}));
+      const once=await finish(await m.continue({task_id:restricted.id,prompt,web:true}));
+      const restrictedAgain=await finish(await m.continue({task_id:once.id,prompt}));
+      for(const [record,enabled] of [[on,true],[off,false],[restored,true],[restricted,false],[once,true],[restrictedAgain,false]]){
+        assert.deepEqual(record.tools,enabled?resolveCapabilities(provider):[]);
+        const args=record.args;
+        if(provider==='antigravity'){
+          const {permissions}=JSON.parse(args[args.indexOf('--settings')+1]);
+          assert.ok(permissions.deny.includes('command(*)'));
+          assert.ok(permissions.deny.includes('write_file(*)'));
+          assert.equal(permissions.deny.includes('read_url(*)'),!enabled);
+          assert.equal(permissions.allow?.includes('read_url(*)')??false,enabled);
+        }else if(provider==='codex'){
+          assert.equal(args.includes('--search'),enabled);
+          assert.equal(args.includes('web_search="disabled"'),!enabled);
+        }else{
+          assert.equal(args[args.indexOf('--tools')+1],enabled?'Read,Glob,Grep,WebSearch,WebFetch':'Read,Glob,Grep');
+        }
+      }
+    }
+  }finally{await rm(root,{recursive:true,force:true})}
+});
+
+
+test('initial and repeated overrides preserve the exact session tools without re-reading history',()=>{
+  const first=turnPermissions('antigravity',{web:false});
+  assert.deepEqual(first.capabilities,[]);
+  const second=turnPermissions('antigravity',{web:false},first);
+  assert.deepEqual(second.capabilities,[]);
+  assert.deepEqual(turnPermissions('antigravity',{},second).capabilities,['web_fetch']);
+  const base=turnPermissions('claude',{capabilities:['web_search','shell'],shell_network_domains:['docs.example']});
+  const offline=turnPermissions('claude',{web:false},base);
+  assert.deepEqual(offline.capabilities,['shell']);
+  assert.deepEqual(offline.shellNetworkDomains,[]);
+  assert.deepEqual(turnPermissions('claude',{},offline),base);
+  const extended=turnPermissions('claude',{web:true},offline);
+  assert.ok(extended.capabilities.includes('web_fetch'));
+  assert.deepEqual(turnPermissions('claude',{},extended),base);
+  assert.deepEqual(turnPermissions('claude',{capabilities:[]},offline),{capabilities:[],shellNetworkDomains:[]});
+  assert.deepEqual(turnPermissions('claude',{},{}).capabilities,[]);
 });

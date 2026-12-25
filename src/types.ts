@@ -27,6 +27,8 @@ export interface Task {
   storedMaterial?: true;
   capabilities?: TaskCapability[];
   shellNetworkDomains?: string[];
+  // Present only if this turn temporarily replaced the session's web permissions.
+  resumePermissions?: { capabilities: TaskCapability[]; shellNetworkDomains: string[] };
   operation?: 'compact';
   controlOptions?: Record<string, unknown>;
   compaction?: { trigger: 'manual' | 'auto'; pre_tokens?: number };
