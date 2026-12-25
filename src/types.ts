@@ -50,6 +50,7 @@ export interface Task {
   parentId?: string;
   continuedBy?: string;
   resumeSessionId?: string;
+  excludedSessionId?: string;
   sessionId?: string;
   continuationError?: 'session_mismatch' | 'launch_failed';
   status: Status;

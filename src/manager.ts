@@ -79,7 +79,7 @@ function viewOptions(provider: Provider, view?: TaskView, parent?: Task) {
   return { captureDetails: view ?? parent?.captureDetails };
 }
 
-function continuationBlock(task: Task): string | null {
+export function continuationBlock(task: Task): string | null {
   if (task.sessionPolicy === 'single-use') return 'single_use_session';
   if (active(task.status)) return 'task_still_running';
   if (task.continuationError) return task.continuationError;
@@ -224,6 +224,28 @@ export class Manager {
   }
 
   async start(input: unknown, view?: TaskView) {
+    return this.startNew(input, view);
+  }
+
+  // Only the authenticated operator may create a user-authored, independent
+  // root. Bind the workspace and permission ceiling to the selected turn.
+  async startFromUser(target: TurnTarget, choice: {
+    prompt: string; model: string; effort?: string; access: Task['access'];
+    sessionPolicy: NonNullable<Task['sessionPolicy']>; capabilities: NonNullable<Task['capabilities']>;
+  }) {
+    this.checkChild();
+    const parent = await this.store.read(target.taskId, target.conversationId);
+    assertTurn(parent, target);
+    return this.startNew({
+      provider: parent.provider, cwd: parent.cwd, prompt: choice.prompt, model: choice.model, effort: choice.effort,
+      session_policy: choice.sessionPolicy, access: choice.access, capabilities: choice.capabilities,
+      shell_network_domains: choice.capabilities.includes('shell') ? parent.shellNetworkDomains : undefined,
+      context_mode: 'clean', inherit_model_config: false, require_verified_read_boundary: parent.requireVerifiedReadBoundary,
+      timeout_seconds: parent.timeoutSeconds,
+    }, true, target);
+  }
+
+  private async startNew(input: unknown, view?: TaskView, from?: TurnTarget) {
     this.checkChild();
     const data = startSchema.parse(input);
     const mode = view ?? (await viewDefaults(this.settings.viewDefaultsPath))[data.provider];
@@ -240,12 +262,28 @@ export class Manager {
       inheritModelConfig: data.inherit_model_config,
     }, model => this.modelPolicy.assertAllowed(data.provider, model));
     return this.store.locked(async () => {
+      let excludedSessionId: string | undefined;
+      if (from) {
+        const current = await this.store.read(from.taskId, from.conversationId);
+        assertTurn(current, from);
+        await this.store.checkControl(current.rootId, true);
+        if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error('目标或工作目录已变化，请重新选择。');
+        if ((data.access === 'workspace-write' && current.access !== 'workspace-write') ||
+            data.capabilities.some(c => !current.capabilities?.includes(c)) ||
+            data.shell_network_domains?.some(d => !current.shellNetworkDomains?.includes(d)) ||
+            (current.requireVerifiedReadBoundary && !data.require_verified_read_boundary) ||
+            (current.sessionPolicy === 'single-use' && data.session_policy !== 'single-use')) {
+          throw new Error('新会话超出了原会话的权限或历史范围。');
+        }
+        excludedSessionId = current.sessionId ?? current.resumeSessionId;
+        await this.modelPolicy.assertAllowed(data.provider, modelParameters.model);
+      }
       const tasks = await this.capacity(data.request_id);
       // Concurrent writers must never share a directory or an ancestor directory.
       this.checkWriter(tasks, cwd, data.access);
       const id = data.request_id ?? randomUUID();
       return summary(await this.launch({
-        id, rootId: id, source: 'initiator', provider: data.provider, cwd, prompt: data.prompt, context: data.context,
+        id, rootId: id, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
         access: data.access, contextMode: data.context_mode, model: data.model,
         ...modelParameters,
         ...taskCapabilities,
@@ -278,6 +316,14 @@ export class Manager {
     const selected = { ...target };
     const data = continueSchema.parse({ task_id: selected.taskId, conversation_id: selected.conversationId, prompt });
     return this.followup(data, { userTarget: selected, direct });
+  }
+
+  async compactFromUser(target: TurnTarget, focus?: string) {
+    this.checkChild();
+    const control = controlSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId,
+      operation: 'compact', options: focus ? { focus } : {} });
+    return this.followup({ task_id: target.taskId, conversation_id: target.conversationId, prompt: 'compact' },
+      { control, userTarget: target });
   }
 
   async control(input: unknown) {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { selection, sessionOptions } from './operator-session.js';
 import { Manager } from './manager.js';
 import { settingsFromEnv } from './settings.js';
 import { assertTurn, type TurnTarget } from './routing.js';
@@ -7,6 +8,10 @@ import { active, type Task } from './types.js';
 
 const target = z.strictObject({ conversationId: z.uuid(), taskId: z.uuid(), round: z.int().positive() });
 const input = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('options'), target }),
+  z.strictObject({ action: z.literal('levels'), target, model: selection.shape.model }),
+  z.strictObject({ action: z.literal('new'), target, choice: selection.extend({ prompt: z.string().trim().min(1).max(100000) }) }),
+  z.strictObject({ action: z.literal('compact'), target, focus: z.string().trim().max(4000).optional(), confirm: z.literal(true) }),
   z.strictObject({ action: z.enum(['send', 'queue']), target, prompt: z.string().trim().min(1).max(100000), direct: z.boolean() }),
   z.strictObject({ action: z.enum(['withdraw', 'take', 'stop', 'clear']), target }),
   z.strictObject({ action: z.literal('release'), target, acknowledgeHistory: z.boolean() }),
@@ -18,8 +23,9 @@ type Panel = { tracking?: string; status?: string; queued?: string; held?: boole
 type Update = (root: string, state: Panel) => void;
 
 // This module is loaded only by the foreground operator command. Its set of
-// conversations is fixed at startup, independent of MCP viewer selections.
-export async function createInteraction(ids: string[], emit: Update) {
+// conversations grows only through explicit new-session actions in this window.
+export async function createInteraction(ids: string[], emit: Update, attach: (id: string) => Promise<unknown>) {
+  let opening = 0;
   const manager = new Manager(settingsFromEnv());
   manager.checkChild();
   if (!ids.length || ids.length > 8) throw new Error('npm run interact -- <task-id> [task-id …] (1–8)');
@@ -71,7 +77,7 @@ export async function createInteraction(ids: string[], emit: Update) {
       update(root, { restricted, notice: task.notice });
     }
     if (panel.tracking && !active(task.status) && task.id === panel.tracking) {
-      const outcome = task.status === 'completed' ? '已收到回复' : task.status === 'cancelled' ? '已停止'
+      const outcome = task.status === 'completed' ? (task.operation === 'compact' ? '已确认压缩' : '已收到回复') : task.status === 'cancelled' ? '已停止'
         : task.status === 'timed_out' ? '超时' : '执行失败';
       update(root, { tracking: undefined, status: '第 ' + task.round + ' 轮' + outcome + '。' });
     }
@@ -102,6 +108,11 @@ export async function createInteraction(ids: string[], emit: Update) {
       return '已撤回，未发送。';
     }
     if (pending.has(root)) throw new Error('请先撤回排队的消息。');
+    if (action.action === 'compact') {
+      const report = await manager.compactFromUser(t, action.focus);
+      panels.get(root)!.tracking = report.task_id;
+      return '已启动原生压缩，等待平台确认。';
+    }
     if (action.action === 'send') return deliver(action);
     if (action.action === 'stop') {
       const task = await checked(t);
@@ -149,10 +160,27 @@ export async function createInteraction(ids: string[], emit: Update) {
   async function act(t: TurnTarget, action: Action) {
     const root = t.conversationId;
     if (!panels.has(root) || busy.has(root)) throw new Error('目标未授权或操作尚未结束。');
-    const operation = edit(t, action);
+    if (action.action === 'options') return sessionOptions(manager, await checked(t));
+    if (action.action === 'levels') {
+      const task = await checked(t);
+      await manager.modelPolicy.assertAllowed(task.provider, action.model);
+      return manager.modelConfiguration.efforts(task.provider, action.model);
+    }
     busy.add(root);
     try {
-      const status = await operation;
+      if (action.action === 'new') {
+        if (panels.size + opening >= 8) throw new Error('当前窗口已达到 8 个会话的上限。');
+        opening++;
+        try {
+          const report = await manager.startFromUser(t, action.choice);
+          const id = report.task_id;
+          panels.set(id, { tracking: id });
+          try { await attach(id); }
+          catch { return { root: id, status: '已启动，页面未能连接。请用任务 ID 重新打开，勿重复发送。', detached: true }; }
+          return { root: id, status: '已启动独立会话。' };
+        } finally { opening--; }
+      }
+      const status = await edit(t, action);
       update(root, { status, queued: pending.get(root)?.target.taskId });
       return { root, status };
     } finally { busy.delete(root); }

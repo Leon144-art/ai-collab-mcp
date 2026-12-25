@@ -18,7 +18,7 @@ async function setup(t) {
   const cwd = await mkdtemp(join(tmpdir(), 'collab-i-'));
   const policy = await fixturePolicy(cwd);
   const stateDir = join(cwd,'state'), codexBin = resolve('test/fixtures/fake-provider.mjs');
-  const manager = new Manager({ stateDir, codexBin, maxConcurrent:2, modelPolicyPath:policy });
+  const manager = new Manager({ stateDir, codexBin, claudeBin:codexBin, antigravityBin:codexBin, maxConcurrent:2, modelPolicyPath:policy });
   const processes = [];
   const abort = new AbortController();
   t.after(async () => {
@@ -44,7 +44,8 @@ async function setup(t) {
   }
   async function open(...roots) {
     const child = spawn(process.execPath,['dist/viewer.js','--interact',...roots.map(task => task.id)],{
-      env:{...process.env, CODEX_HOME:cwd, AI_COLLAB_MODEL_POLICY_FILE:policy, AI_COLLAB_STATE_DIR:stateDir,AI_COLLAB_CODEX_BIN:codexBin},
+      env:{...process.env, CODEX_HOME:cwd, AI_COLLAB_MODEL_POLICY_FILE:policy, AI_COLLAB_STATE_DIR:stateDir,AI_COLLAB_CODEX_BIN:codexBin,
+        AI_COLLAB_CLAUDE_BIN:codexBin,AI_COLLAB_AGY_BIN:codexBin},
       stdio:['ignore','pipe','inherit'],
     });
     processes.push(child);
@@ -220,4 +221,104 @@ for (const revoked of [false,true]) test('queue rechecks target, completion and 
   if (revoked) await replay(e=>e.state?.status?.includes('停止排队') || e.state?.status?.includes('排队已停止'));
   else assert.equal((await replay(e=>e.round===2 && e.status==='completed')).answer,'fixture:queued');
   assert.equal((await manager.get()).tasks.length,revoked ? 1 : 2);
+});
+
+test('independent session options are scoped, dynamic and cannot elevate access or transfer history', {timeout:12000}, async t=>{
+  const {start,open,manager,finish,cwd,policy}=await setup(t);
+  const first=await start('ORIGINAL_PRIVATE_MATERIAL'), other=await start();
+  const {post,subscribe}=await open(first);
+  const next=await subscribe();
+  const selected=target(first);
+  const setModels=async enabled=>writeFile(policy,JSON.stringify({version:1,enabled:true,models:{
+    codex:{'fixture-model':true,'next-model':enabled,'disabled':false},
+  }}));
+  await setModels(true);
+  await writeFile(join(cwd,'models_cache.json'),JSON.stringify({models:[{slug:'next-model',supported_reasoning_levels:['new-level']}]}));
+  const options=await post({action:'options',target:selected});
+  assert.deepEqual(options.models,['fixture-model','next-model']);
+  assert.equal(options.compact.reason,'unsupported_context');
+  assert.ok((await post({action:'options',target:target(other)})).error);
+  assert.ok((await post({action:'compact',target:selected,confirm:true})).error);
+  const levels=await post({action:'levels',target:selected,model:'next-model'});
+  assert.deepEqual(levels.effort_levels,['new-level']);
+  assert.ok((await post({action:'levels',target:selected,model:'disabled'})).error);
+  const choice={model:'next-model',effort:'new-level',access:'read-only',sessionPolicy:'resumable',
+    prompt:'CHANGED_SESSION_FIXTURE independent',capabilities:[]};
+  const launch=overrides=>post({action:'new',target:selected,choice:{...choice,...overrides}});
+  for (const extra of [{access:'workspace-write'},{capabilities:['web_search']},{model:'disabled'},{effort:'other'},{cwd}]) {
+    assert.ok((await launch(extra)).error);
+  }
+  await setModels(false);
+  assert.ok((await launch({})).error);
+  assert.equal((await manager.get()).tasks.length,2);
+  await setModels(true);
+  const created=await launch({});
+  assert.ok(created.root,JSON.stringify(created));
+  const result=await finish(created.root);
+  assert.equal(result.status,'completed',result.error);
+  assert.notEqual(result.sessionId,first.sessionId);
+  assert.equal(result.rootId,created.root);
+  assert.equal(result.context,undefined);
+  assert.equal(result.resumeSessionId,undefined);
+  assert.equal(result.parentId,undefined);
+  assert.equal(result.source,'user');
+  assert.equal(result.model,'next-model');
+  assert.equal(result.effort,'new-level');
+  assert.equal(result.round,1);
+  assert.equal(result.contextMode,'clean');
+  assert.doesNotMatch(JSON.stringify(result),/ORIGINAL_PRIVATE_MATERIAL/);
+  assert.equal((await manager.store.read(first.id)).continuedBy,undefined);
+  const row=await next(r=>r.id===result.id && r.status==='completed');
+  assert.equal(row.sender,'用户本人');
+  assert.equal(row.round,1);
+  const collision=await launch({prompt:'simulate provider reusing old session'});
+  const rejected=await finish(collision.root);
+  assert.equal(rejected.status,'failed');
+  assert.equal(rejected.continuationError,'session_mismatch');
+});
+
+test('operator compaction requires explicit confirmation and follows original session under takeover', {timeout:10000},async t=>{
+  const {open,manager,finish,cwd}=await setup(t);
+  const first=await finish((await manager.start({provider:'codex',cwd,model:'fixture-model',prompt:'start',
+    context_mode:'native',inherit_model_config:false},false)).task_id);
+  const {post}=await open(first);
+  const selected=target(first);
+  await post({action:'take',target:selected});
+  assert.equal((await post({action:'options',target:selected})).compact.available,true);
+  assert.ok((await post({action:'compact',target:selected})).error);
+  assert.ok((await post({action:'compact',target:selected,confirm:true,focus:'unsupported'})).error);
+  assert.equal((await manager.store.read(first.id)).continuedBy,undefined);
+  const request={action:'compact',target:selected,confirm:true};
+  assert.ok((await post(request)).status);
+  assert.ok((await post(request)).error);
+  const result=await finish((await manager.store.read(first.id)).continuedBy);
+  assert.equal(result.status,'completed',result.error);
+  assert.equal(result.operation,'compact');
+  assert.equal(result.sessionId,first.sessionId);
+  assert.equal(result.compaction.trigger,'manual');
+  assert.equal(result.rootId,first.id);
+  assert.equal((await manager.store.owner(first.id)).held,true);
+});
+
+test('operator adapts to CLI-wide levels, model variants and missing session capabilities',async t=>{
+  const {manager,finish,cwd,open}=await setup(t);
+  const start=async provider=>finish((await manager.start({provider,cwd,model:'fixture-model',prompt:'first',
+    inherit_model_config:false},false)).task_id);
+  const claude=await start('claude'), agy=await start('antigravity');
+  const {post}=await open(claude,agy);
+  const a=await post({action:'options',target:target(claude)});
+  assert.equal(a.singleUse,true);
+  assert.equal(a.compact.focus,true);
+  const cli=await post({action:'levels',target:target(claude),model:'fixture-model'});
+  assert.equal(cli.scope,'cli');
+  assert.ok(cli.effort_levels.includes('new-level'));
+  const b=await post({action:'options',target:target(agy)});
+  assert.equal(b.singleUse,false);
+  assert.equal(b.compact.available,false);
+  const variant=await post({action:'levels',target:target(agy),model:'gemini-4-hydrogen-low'});
+  assert.deepEqual(variant.effort_levels,['low']);
+  assert.ok((await post({action:'compact',target:target(agy),confirm:true})).error);
+  assert.ok((await post({action:'new',target:target(agy),choice:{prompt:'x',sessionPolicy:'single-use',
+    model:'fixture-model',access:'read-only'}})).error);
+  assert.equal((await manager.get()).tasks.length,2);
 });

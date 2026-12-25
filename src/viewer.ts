@@ -19,7 +19,7 @@ if (!socket || (!process.send && !interactive)) throw new Error('Start the viewe
 process.umask(0o077);
 const operator: Awaited<ReturnType<typeof import('./interact.js').createInteraction>> | undefined = interactive
   ? await (await import(new URL('./interact.js', import.meta.url).href)).createInteraction(process.argv.slice(3),
-    (root: string, state: unknown) => send('panel', { root, state }, 'dashboard'))
+    (root: string, state: unknown) => send('panel', { root, state }, 'dashboard'), choose)
   : undefined;
 const store = operator?.store ?? new Store(process.cwd());
 let page = await readFile(new URL('./viewer.html', import.meta.url), 'utf8');
