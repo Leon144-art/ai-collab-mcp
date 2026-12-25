@@ -61,6 +61,10 @@ const selectedModel = args.includes('--model') ? args[args.indexOf('--model') + 
 if (provider === 'codex') emit({ type: 'thread.started', thread_id: session });
 else if (provider === 'claude') emit({ type: 'system', subtype: 'init', session_id: session, model: selectedModel });
 else emit({ event: 'init', conversation_id: session ?? '', init: { model: selectedModel, cwd: process.cwd(), tools: ['view_file', 'write_to_file', 'run_command'], permission_mode: 'request-review' } });
+if (provider === 'antigravity' && input.includes('INLINE_STREAM_FIXTURE')) {
+  emit({event:'step_update',step_update:{step_type:'agent_response',text_delta:'Partial',state:'ACTIVE'}});
+  await new Promise(resolve=>setTimeout(resolve,1000));
+}
 if (input.includes('INCOMPLETE_TURN_FIXTURE')) {
   emit(provider === 'codex' ? { type: 'item.completed', item: { type: 'agent_message', text: 'Incomplete answer' } }
     : provider === 'claude' ? { type: 'assistant', message: { content: [{ type: 'text', text: 'Incomplete answer' }] } }

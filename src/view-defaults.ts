@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { providerIds, type Provider } from './platforms.js';
 import type { TaskView } from './types.js';
 
-export const viewMode = z.union([z.boolean(), z.literal('native')]);
+export const viewMode = z.union([z.boolean(), z.literal('native'), z.literal('inline')]);
 const schema = z.object({
   default: viewMode.optional(),
   providers: z.partialRecord(z.enum(providerIds), viewMode).optional(),
@@ -22,7 +22,7 @@ async function readConfig(path: string) {
     return schema.parse(JSON.parse(await file.readFile('utf8')));
   } catch (error) {
     if (!file && (error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw new Error(`Cannot read view defaults at ${path}. Use default and/or providers (${providerIds.join(', ')}) with true, false or "native", or set view for this task.`);
+    throw new Error(`Cannot read view defaults at ${path}. Use default and/or providers (${providerIds.join(', ')}) with true, false, "native" or "inline", or set view for this task.`);
   } finally { await file?.close(); }
 }
 

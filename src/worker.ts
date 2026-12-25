@@ -175,6 +175,11 @@ async function run(taskId: string) {
           task.progress = event.progress;
           dirty = true;
         }
+        // Bound in-flight text. Only the provider's final response can complete a task.
+        if (task.inlineView && event.answerDelta && (task.preview?.length ?? 0) < 8192) {
+          task.preview = (task.preview ?? '') + event.answerDelta.slice(0, 8192 - (task.preview?.length ?? 0));
+          dirty = true;
+        }
         if (event.result !== undefined && event.result !== task.result) {
           task.result = event.result;
           dirty = true;
@@ -205,7 +210,7 @@ async function run(taskId: string) {
             if (task.reportedModel) modelPolicy.check(policy, task.provider, task.reportedModel);
             policyCheckedAt = performance.now();
           }
-          if (!dirty || requestedStatus || performance.now() - lastProgressWrite < 1000) return;
+          if (!dirty || requestedStatus || performance.now() - lastProgressWrite < (task.inlineView ? 450 : 1000)) return;
           dirty = false;
           // Only this live worker owns progress. Cancellation uses a separate marker, and
           // finalization waits for pendingPoll before acquiring the shared lock.
@@ -244,6 +249,7 @@ async function run(taskId: string) {
         task.error = (stopError ?? providerError ?? exit.error ?? (stderr.trim() || 'Provider returned no final answer.')).slice(-6000);
       }
       task.progress = undefined;
+      delete task.preview;
       await store.write(task);
     });
   } finally {

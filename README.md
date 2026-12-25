@@ -17,7 +17,7 @@
 
 2. **接入客户端。** 运行 `node scripts/client-config.mjs codex`，也可将最后一个参数换成 `claude` 或 `antigravity`。命令按当前安装目录打印配置，只合并 `ai-collab` 条目。其他宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
 3. **由用户设置模型许可。** 参考[策略示例](examples/model-policy.json)手动配置 `~/.config/ai-collab-mcp/model-policy.json`。总开关和模型条目都须开启。缺失、格式错误或未列出的型号均拒绝调用。AI 无权替用户放行。
-4. **检查接入。** 确认客户端能发现下表六个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
+4. **检查接入。** 确认客户端能发现下表七个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
 
 分发时运行 `npm run portable -- ../ai-collab-runtime`，目标必须是尚不存在的目录。该命令生成独立运行包，不会替换源码目录的 `dist/`。源码版和独立包的默认记录位置不同，切换前请参阅[升级说明](docs/portable.md#升级回退和停用)。
 
@@ -33,8 +33,13 @@
 | 发起 | `start_task` | 传 `provider`、`model`、`cwd`、`prompt`。可用 `wait_until_done: true` 一次等到回答 |
 | 取回 | `get_task` | 已拿到 ID 时只传 `task_id` 即可等待完成。短回答直接返回，长回答先返回索引 |
 | 续聊 | `continue_task` | 显式发起下一轮，沿用原会话和模型 |
+| 对话内嵌 | `show_collaboration` | 在支持 MCP Apps 的客户端中，传已有任务 ID 挂载卡片。需要插话时加 `allow_input:true` |
 | 停止 | `cancel_task` | 关闭页面或断开连接不会取消任务 |
 | 原生操作 | `control_session` | 先核对目标平台支持的操作，例如手动压缩 |
+
+新协作默认开放接收平台已接入的网页工具，不要求每轮使用。`web:false` 和 `web:true` 只影响本轮，下一轮自动恢复会话设置。持续限制用 `capabilities` 指定工具列表。agy 的开关控制网页读取，独立搜索没有经验证的禁用开关。命令权限单独设置。
+
+用户未指定显示方式时省略 `view`，采用平台默认值。选用[内嵌卡片](docs/reference.md#内嵌协作卡片)时，发起任务后立即返回，收到 `view:"inline"` 再调用一次 `show_collaboration`。后续轮次复用原卡片。可在卡片内向上翻阅历史，按轮展开请求、工具、文件活动、用量和运行信息。
 
 未配置显示偏好时默认后台执行。`view: true` 复用本地只读总览。只想看一条会话时，用 `get_task` 的 [`view: "conversation"`](docs/reference.md#单页查看)。可在宿主内嵌页或本机浏览器打开。页面先显示近期问答，更早的消息、请求详情、工具和[文件活动](docs/reference.md#协作对话与文件活动)按需加载。`view: "native"` 目前支持 macOS 上的 Antigravity 终端旁看。可按平台设置默认值，也可单次覆盖。查看进度无需反复向模型请求状态。本机会保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 

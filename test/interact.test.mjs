@@ -38,8 +38,8 @@ async function setup(t) {
     await manager.get(id,undefined,undefined,0,false,undefined,undefined,{untilDone:true});
     return manager.store.read(id);
   }
-  async function start(prompt = 'first') {
-    const {task_id:id} = await manager.start({provider:'codex',model:'fixture-model',cwd,prompt,session_name:'同名',inherit_model_config:false},false);
+  async function start(prompt = 'first', web) {
+    const {task_id:id} = await manager.start({provider:'codex',model:'fixture-model',cwd,prompt,web,session_name:'同名',inherit_model_config:false},false);
     return prompt.includes('CONTROLLED') ? manager.store.read(id) : finish(id);
   }
   async function open(...roots) {
@@ -225,7 +225,9 @@ for (const revoked of [false,true]) test('queue rechecks target, completion and 
 
 test('independent session options are scoped, dynamic and cannot elevate access or transfer history', {timeout:12000}, async t=>{
   const {start,open,manager,finish,cwd,policy}=await setup(t);
-  const first=await start('ORIGINAL_PRIVATE_MATERIAL'), other=await start();
+  const first=await start('ORIGINAL_PRIVATE_MATERIAL',false), other=await start();
+  assert.deepEqual(first.capabilities,[]);
+  assert.deepEqual(other.capabilities,['web_search']);
   const {post,subscribe}=await open(first);
   const next=await subscribe();
   const selected=target(first);

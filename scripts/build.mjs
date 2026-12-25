@@ -67,6 +67,11 @@ try {
     notices.push(`${metadata.name}@${metadata.version}\n${contents.join('\n')}`);
   }
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
+  // The embedded page has no network access. Share the same display helpers with the server.
+  const format = await build({ absWorkingDir: root, entryPoints: ['src/inline-format.ts'], bundle: true,
+    globalName: 'presentation', format: 'iife', write: false, minify: true, charset: 'utf8' });
+  const card = await readFile(join(root, 'src/inline.html'), 'utf8');
+  await writeFile(join(staging, 'inline.html'), card.replace('/* inline-format */', () => format.outputFiles[0].text));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
   await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
   await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));

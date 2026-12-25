@@ -7,7 +7,7 @@ import type { Task } from './types.js';
 export const selection = z.strictObject({
   model: startSchema.shape.model, effort: startSchema.shape.effort,
   access: z.enum(['read-only','workspace-write']), sessionPolicy: z.enum(['resumable','single-use']),
-  capabilities: startSchema.shape.capabilities,
+  capabilities: startSchema.shape.capabilities.default([]),
 });
 
 // Listing actions reads only the local policy and adapter declarations. Native

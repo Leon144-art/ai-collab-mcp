@@ -74,7 +74,7 @@ test('bundled runtime works outside the project without installed dependencies',
     return JSON.parse(response.content[0].text);
   };
   try {
-    assert.equal((await client.request('tools/list')).tools.length, 6);
+    assert.equal((await client.request('tools/list')).tools.length, 9);
     const guidance = await call('get_collaboration_guidance', { initiator: 'codex', recipient: 'claude' });
     assert.ok(guidance.participants.every(participant => participant.observations === undefined));
     for (const provider of ['codex', 'claude', 'antigravity']) {
@@ -274,10 +274,15 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     const followRequest = await (await inspect(followDone,'request')).json();
     assert.ok(!followRequest.input.includes('selected evidence'));
     assert.ok(!followRequest.input.includes(title));
+    // A temporary web override must win over the inline default.
+    const priorDefaults = await readFile(defaults, 'utf8');
+    await writeFile(defaults, JSON.stringify({providers:{codex:'inline'}}));
     const running = call('start_task', { ...options, provider: 'codex', prompt: '又一场协作 DELAY_FIXTURE', view: true, wait_until_done: true }, other);
     const question = await next(event => event.question === '又一场协作 DELAY_FIXTURE');
     assert.equal(question.status, 'running');
     const parallel = await running;
+    assert.equal(parallel.view_hint, undefined);
+    await writeFile(defaults, priorDefaults);
     assert.equal(parallel.view_reused, true);
     assert.equal(parallel.view_url, undefined);
     assert.equal((await next(event => event.id === parallel.task_id && event.status === 'completed')).answer, parallel.result);

@@ -13,12 +13,14 @@ import { effortPattern } from './effort.js';
 import { ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
-import { taskCapabilityIds, validateTaskCapabilities } from './task-capabilities.js';
+import { taskCapabilityIds, turnPermissions } from './task-capabilities.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
 import { viewDefaults } from './view-defaults.js';
 
 const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
+const webOverride = z.boolean().optional()
+  .describe('This turn only. false disables web tools, true enables them. Next turn restores session settings. agy controls URL reads only.');
 const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
 // Validate on the server without repeating the full UUID regex in every tool declaration.
@@ -29,12 +31,13 @@ export const startSchema = z.object({
   session_name: z.string().trim().min(1).max(80)
     .refine(value => !value.startsWith('-') && !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value), 'Use a single-line topic.')
     .optional().describe('Usually omit for automatic naming. Keep a user-supplied title. If a custom title helps, describe the task briefly and naturally. The recipient may see it.'),
-  prompt: z.string().trim().min(1).max(100_000).describe('Self-contained task, requested output and scope.'),
+  prompt: z.string().trim().min(1).max(100_000).describe('Ask the question directly. Include relevant scope and explicit requirements.'),
   cwd: z.string().min(1).describe('Absolute work directory. Isolate materials for independent review.'),
   context: z.string().max(200_000).optional().describe('Selected reference material.'),
   access: z.enum(['read-only', 'workspace-write']).default('read-only')
     .describe('Edits need authorization. Web/shell are separate. Claude read-only shell retains temp/runtime writes.'),
-  capabilities: capabilitySchema.default([]).describe('Extra capabilities within scope. Check native limits in guidance.'),
+  web: webOverride,
+  capabilities: capabilitySchema.optional().describe('Omit for default web tools. An exact list replaces defaults for the session. [] clears extras. agy shell excludes URL reads.'),
   shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
     .describe('clean skips native customizations; native may run hooks/external tools outside sandbox. Neither hides readable files.'),
@@ -60,7 +63,8 @@ export const continueSchema = z.object({
   prompt: z.string().trim().min(1).max(100_000),
   context: startSchema.shape.context.describe('New reference material only.'),
   timeout_seconds: z.number().int().min(5).max(3600).optional(),
-  capabilities: capabilitySchema.optional().describe('Omit to inherit or specify to replace.'),
+  web: webOverride,
+  capabilities: capabilitySchema.optional().describe('Omit to keep session tools. An explicit list replaces them for this and later turns.'),
   shell_network_domains: domainSchema.optional(),
 }).strict();
 export const controlSchema = z.object({
@@ -76,6 +80,7 @@ function viewOptions(provider: Provider, view?: TaskView, parent?: Task) {
     assertNativeView(provider);
     return { nativeView: true as const };
   }
+  if (view === 'inline' || (view === undefined && parent?.inlineView)) return { inlineView: true as const, captureDetails: true };
   return { captureDetails: view ?? parent?.captureDetails };
 }
 
@@ -94,7 +99,7 @@ export function summary(original: Task) {
   const blocked = continuationBlock(task) ?? (task.privateTurn && !task.sharedAgain ? 'private_context' : null);
   return {
     task_id: task.id, route: messageRoute(task), provider: task.provider, status: task.status, cwd: task.cwd,
-    view: task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
+    view: task.inlineView ? 'inline' as const : task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
     access: task.access, context_mode: task.contextMode, round: task.round,
     parent_id: task.parentId, continued_by: task.continuedBy,
     ...(task.sessionName ? { session_name: task.sessionName } : {}),
@@ -253,7 +258,7 @@ export class Manager {
     const display = viewOptions(data.provider, mode);
     assertReadBoundary(data.provider, data.require_verified_read_boundary);
     assertSessionPolicy(data.provider, data.session_policy);
-    const taskCapabilities = validateTaskCapabilities(data.provider, data.capabilities, data.shell_network_domains);
+    const taskCapabilities = turnPermissions(data.provider, data);
     if (!isAbsolute(data.cwd)) throw new Error('cwd must be an absolute path.');
     const cwd = await realpath(data.cwd);
     if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be an existing directory.');
@@ -270,7 +275,7 @@ export class Manager {
         await this.store.checkControl(current.rootId, true);
         if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error('目标或工作目录已变化，请重新选择。');
         if ((data.access === 'workspace-write' && current.access !== 'workspace-write') ||
-            data.capabilities.some(c => !current.capabilities?.includes(c)) ||
+            taskCapabilities.capabilities.some(c => !current.capabilities?.includes(c)) ||
             data.shell_network_domains?.some(d => !current.shellNetworkDomains?.includes(d)) ||
             (current.requireVerifiedReadBoundary && !data.require_verified_read_boundary) ||
             (current.sessionPolicy === 'single-use' && data.session_policy !== 'single-use')) {
@@ -310,6 +315,31 @@ export class Manager {
     return this.followup(data, { view });
   }
 
+  // Stage context without running a model. Never mutate a live worker's snapshot.
+  async noteFromCard(target: TurnTarget, text: string) {
+    this.checkChild();
+    const prompt = z.string().trim().min(1).max(4000).parse(text);
+    await this.store.locked(async () => {
+      const parent = await this.store.read(target.taskId, target.conversationId);
+      assertTurn(parent, target);
+      await this.store.checkControl(parent.rootId);
+      if (parent.privateTurn || parent.status !== 'completed' || continuationBlock(parent)) {
+        throw new Error('请核对最新可续接的公开轮次。');
+      }
+      if (parent.notice) throw new Error('已有待同步消息，请先处理。');
+      parent.notice = prompt;
+      parent.noticeFromCard = true;
+      await this.store.write(parent, 'links');
+    });
+  }
+
+  // Card input is not an authenticated operator. Use ordinary continuation checks.
+  async continueFromCard(target: TurnTarget, prompt: string) {
+    this.checkChild();
+    const data = continueSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId, prompt });
+    return this.followup(data, { card: { ...target }, view: 'inline' });
+  }
+
   // Internal only. A future authenticated UI must bind the target separately
   // from message text. Never register this method as an MCP tool.
   async continueFromUser(target: TurnTarget, prompt: string, direct = false) {
@@ -334,13 +364,18 @@ export class Manager {
       prompt: data.operation, timeout_seconds: data.timeout_seconds }, { control: data });
   }
 
-  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct }: {
+  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card }: {
+    card?: TurnTarget;
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
     return this.store.locked(async () => {
       const tasks = await this.capacity();
       const parent = await this.store.read(data.task_id, data.conversation_id);
       if (userTarget) assertTurn(parent, userTarget);
+      if (card) {
+        assertTurn(parent, card);
+        if (parent.privateTurn || parent.status !== 'completed') throw new Error('只可接续已成功完成的公开轮次。');
+      }
       await this.store.checkControl(parent.rootId, !!userTarget);
       if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error('私聊上下文尚未交还。');
       if (parent.notice && (direct || control)) throw new Error('请先处理待同步的公开消息。');
@@ -359,9 +394,7 @@ export class Manager {
         throw new Error('Cannot resume an unreserved continuation. Retry from its parent.');
       }
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
-      const capabilities = data.capabilities ?? parent.capabilities ?? [];
-      const domains = data.shell_network_domains ?? (capabilities.includes('shell') ? parent.shellNetworkDomains ?? [] : []);
-      const taskCapabilities = validateTaskCapabilities(parent.provider, capabilities, domains);
+      const taskCapabilities = turnPermissions(parent.provider, data, parent);
       if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
       }
@@ -370,10 +403,10 @@ export class Manager {
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
         cwd: parent.cwd, prompt: data.prompt, access: parent.access, contextMode: parent.contextMode,
-        ...(parent.notice ? { includesNotice: true,
+        ...(parent.notice ? { includesNotice: true, includesCardNotice: parent.noticeFromCard,
           context: parent.notice + (data.context ? '\n\nReference material:\n' + data.context : '') } : { context: data.context }),
         ...(direct ? { privateTurn: true } : {}),
-        ...(control ? { operation: control.operation, controlOptions: control.options } : { source: userTarget ? 'user' : 'initiator' }),
+        ...(control ? { operation: control.operation, controlOptions: control.options } : { source: card ? 'card' : userTarget ? 'user' : 'initiator' }),
         ...taskCapabilities,
         model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
         effort: parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,

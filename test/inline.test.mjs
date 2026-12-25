@@ -1,0 +1,226 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { fixturePolicy } from './fixtures/model-policy.mjs';
+
+test('one inline card follows a real worker, queues once and reuses the session', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'inline-test-'));
+  const client = new Client({ name: 'inline-test', version: '1' });
+  try {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.js')],
+      env: { ...process.env, AI_COLLAB_STATE_DIR: dir, AI_COLLAB_MODEL_POLICY_FILE: await fixturePolicy(dir),
+        AI_COLLAB_VIEW_DEFAULTS_FILE: join(dir, 'defaults'), AI_COLLAB_AGY_BIN: resolve('test/fixtures/fake-provider.mjs') } }));
+    const tools = (await client.listTools()).tools;
+    const show = tools.find(t => t.name === 'show_collaboration');
+    assert.equal(show._meta['openai/ui'].preferredModelDisplayMode, 'inline');
+    assert.deepEqual(tools.find(t => t.name === 'inline_event')._meta.ui.visibility, ['app']);
+    const resource = (await client.readResource({ uri: show._meta.ui.resourceUri })).contents[0];
+    assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+    assert.match(resource.text, /ui\/notifications\/tool-result/);
+    const raw = (name, args) => client.callTool({ name, arguments: args });
+    const call = async (name, args) => {
+      const r = await raw(name, args);
+      assert.ok(!r.isError, r.content[0].text);
+      return JSON.parse(r.content[0].text);
+    };
+    const first = await call('start_task', { provider:'antigravity', cwd:dir, model:'fixture-model',
+      prompt:'INLINE_STREAM_FIXTURE', view:'inline', inherit_model_config:false });
+    assert.equal(first.view_url, undefined);
+    assert.equal(first.view,'inline');
+    assert.match(first.view_hint,/show_collaboration/);
+    const task_id = first.task_id;
+    const ro = await raw('show_collaboration', {task_id});
+    const rw = await raw('show_collaboration', {task_id,allow_input:true,initiator_model:'Sample 9'});
+    assert.equal(ro._meta.card.initiator,undefined);
+    assert.equal(rw._meta.card.initiator,'Sample 9');
+    assert.ok(!rw.content[0].text.includes('Sample 9'));
+    assert.ok((await raw('show_collaboration',{task_id,initiator_model:'unsafe\nrole'})).isError);
+    const card = {key:rw._meta.card.key,task:rw._meta.card.task};
+    assert.equal(JSON.stringify(rw.content).includes(card.key),false);
+    const event = (action, options = {}) => call(['send','withdraw'].includes(action)?'inline_message':'inline_event', {...card,action,...options});
+    const denied = async opts => assert.ok((await raw('inline_message', { ...card,action:'send',prompt:'no',...opts })).isError);
+    await denied(ro._meta.card);
+    await denied({ key:randomUUID() });
+    await denied({ task:randomUUID() });
+    await denied({ source:'user' });
+    let current = await event('sync');
+    assert.ok(['running','starting'].includes(current.status));
+    assert.equal((await event('send',{prompt:'withdraw this'})).pending,true);
+    await event('withdraw');
+    assert.equal((await event('send',{prompt:'real interjection'})).pending,true);
+    await denied({});
+    let partial = false;
+    for (let i=0;i<10&&!current.next;i++) {
+      const next = await event('sync',{revision:current.revision});
+      if (!next.unchanged) current=next;
+      if(current.status==='running'&&current.text==='Partial')partial=true;
+    }
+    assert.ok(partial);
+    assert.equal(current.status,'completed');
+    assert.ok(current.next);
+    assert.notEqual(current.text,'Partial');
+    await denied({});
+    const second = await call('get_task',{task_id:current.next,wait_seconds:8,details:true});
+    assert.equal(second.status,'completed');
+    assert.equal(second.route.sender,'card');
+    assert.equal(second.round,2);
+    const attached = await raw('show_collaboration', {task_id});
+    assert.equal(attached._meta.card.task,current.next);
+    assert.ok((await raw('inline_event',{...card,action:'send',prompt:'no'})).isError);
+    const updated = await event('sync',{task:current.next});
+    assert.equal(updated.prompt,'real interjection');
+    const passive = await event('send',{task:current.next,prompt:'for next time',silent:true});
+    assert.equal(passive.pending,false);
+    await denied({task:current.next,prompt:'do not overwrite',silent:true});
+    const stopped = await call('get_task',{task_id:current.next,details:true});
+    assert.equal(stopped.continued_by,undefined);
+    const third = await call('continue_task',{task_id:current.next,prompt:'normal next turn',wait_seconds:8});
+    assert.equal(third.view,'inline');
+    assert.match(third.view_hint,/Reuse/);
+    const routed = await call('get_task',{task_id:third.task_id,details:true});
+    assert.deepEqual(routed.route.notice,{sender:'card',recipient:'agent',reply_required:false});
+    assert.equal(routed.round,3);
+    assert.equal(routed.status,'completed');
+    const past = await event('earlier',{task:third.task_id});
+    assert.deepEqual(past.turns.map(t=>t.round),[2,1]);
+    assert.equal(past.turns[0].previous,task_id);
+    assert.equal(past.turns[1].previous,null);
+    assert.equal(past.turns[1].prompt,'INLINE_STREAM_FIXTURE');
+    assert.ok(past.turns[1].text);
+    assert.equal(past.turns[1].trace.count,1);
+    assert.equal(past.turns[0].trace.details,true);
+    assert.ok(!JSON.stringify(past).includes('/tmp/sample.txt'));
+    const request = await event('request');
+    assert.ok(request.injection && request.input.includes(request.prompt));
+    const summary = await event('tools');
+    assert.equal(summary.tools[0].name,'read_file');
+    assert.equal(summary.tools[0].input,undefined);
+    assert.equal(summary.tools[0].title,'读取 sample.txt · 第 1–5 行');
+    assert.ok(!JSON.stringify(summary).includes('/tmp/sample.txt'));
+    const record = await event('tool',{index:0});
+    assert.match(record.input,/sample.txt/);
+    assert.equal(record.output,'5 lines, 40 bytes');
+    assert.equal((await event('files')).entries[0].path,'/tmp/sample.txt');
+    assert.ok((await event('usage')).reports.length);
+    assert.equal((await event('runtime')).provider,'antigravity');
+    assert.ok((await raw('inline_event',{...card,action:'tool',index:1})).isError);
+    assert.deepEqual((await event('earlier')).turns,[]);
+    assert.deepEqual((await event('later')).turns.map(t=>t.round),[2,3]);
+    assert.equal((await raw('show_collaboration',{task_id}))._meta.card.task,third.task_id);
+    const task = async id=>JSON.parse(await readFile(join(dir,id,'task.json'),'utf8'));
+    assert.equal((await task(task_id)).preview,undefined);
+    assert.equal((await task(current.next)).sessionId,(await task(task_id)).sessionId);
+    assert.equal((await task(current.next)).resumeSessionId,(await task(task_id)).sessionId);
+
+    // Paging must respect both the conversation boundary and private turns.
+    const ids=Array.from({length:7},()=>randomUUID());
+    const seed=async(i,overrides={})=>{
+      await mkdir(join(dir,ids[i]),{recursive:true});
+      await writeFile(join(dir,ids[i],'task.json'), JSON.stringify({
+        id:ids[i],rootId:ids[0],parentId:ids[i-1],continuedBy:ids[i+1],round:i+1,
+        createdAt:new Date().toISOString(),provider:'antigravity',status:'completed',
+        privateTurn:i===5,prompt:i===5?'private prompt':'question',result:i===5?'private answer':'answer',...overrides,
+      }));
+    };
+    await Promise.all(ids.map((_,i)=>seed(i)));
+    const extra=(await raw('show_collaboration',{task_id:ids[6]}))._meta.card;
+    const page=await event('earlier',extra);
+    assert.deepEqual(page.turns.map(t=>t.round),[6,5,4,3]);
+    assert.equal(page.turns[0].trace,null);
+    assert.ok(!JSON.stringify(page).includes('private'));
+    for(const action of ['request','tools','tool','files','usage','runtime']){
+      assert.ok((await raw('inline_event',{...extra,action,task:ids[5],index:0})).isError);
+      assert.ok((await raw('inline_event',{...card,action,task:ids[6],index:0})).isError);
+    }
+    await seed(4,{continuedBy:ids[6]});
+    assert.ok((await raw('inline_event',{...extra,action:'earlier'})).isError);
+  } finally { await client.close(); await rm(dir,{recursive:true,force:true}); }
+});
+
+test('inline presentation keeps summaries compact and scrolling interruptible', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { parseHTML } = await import('linkedom/worker');
+  const { document, Event } = parseHTML(await readFile(resolve('dist/inline.html'),'utf8'));
+  const stream=document.getElementById('stream');
+  Object.defineProperties(stream,{
+    scrollTop:{writable:true,value:0},scrollHeight:{value:640},clientHeight:{value:320},
+  });
+  const media={matches:false,addEventListener(){}};
+  let step;
+  const context={
+    document, parent:{postMessage(){}}, addEventListener(){}, setTimeout(){}, performance:{now:()=>0},
+    requestAnimationFrame(fn){step=fn;return 1}, cancelAnimationFrame(){step=null}, matchMedia:()=>media,
+  };
+  runInNewContext(document.querySelector('script').textContent,context);
+  const { actionTitle,resultText,parameters }=context.presentation;
+  const data=JSON.stringify({Path:'/tmp/demo.md',StartLine:1,EndLine:9});
+  const label=actionTitle('read_file',data);
+  assert.equal(label,'读取 demo.md · 第 1–9 行');
+  assert.equal(parameters(data,label).length,1);
+  assert.equal(resultText('read_file','9 lines, 549 bytes','completed'),'读取了 9 行，共 549 字节');
+  assert.equal(resultText('read_file','9 lines, 549 bytes','failed'),'9 lines, 549 bytes');
+  assert.equal(actionTitle('Read','{"file_path":"C:\\\\demo.md"}'),'读取 demo.md');
+  assert.equal(actionTitle('command_execution','cat notes.md'),'运行命令 cat notes.md');
+  assert.equal(actionTitle('web_search','a\nb'),'搜索网页 a b');
+  assert.equal(actionTitle('custom.tool','{"command":"x"}'),'custom.tool');
+  assert.equal(resultText('custom.tool','{"content":[{"type":"text","text":"a\\nb"}]}','completed'),'a b');
+  assert.ok(resultText('custom.tool','x'.repeat(4000),'completed').length<=181);
+  context.bottom(true);
+  step(70);
+  assert.ok(stream.scrollTop>0&&stream.scrollTop<320);
+  stream.dispatchEvent(new Event('wheel'));
+  assert.equal(step,null);
+  media.matches=true;
+  context.bottom(true);
+  assert.equal(stream.scrollTop,320);
+  assert.equal(step,null);
+});
+
+
+test('new tasks honor inline defaults, explicit overrides and resume inheritance', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'inline-default-'));
+  const client=new Client({name:'inline-default',version:'1'});
+  const defaults=join(dir,'defaults.json');
+  const config=JSON.stringify({default:false,providers:{antigravity:'inline'}});
+  try {
+    await writeFile(defaults,config);
+    await client.connect(new StdioClientTransport({command:process.execPath,args:[resolve('dist/server.js')],
+      env:{...process.env,AI_COLLAB_STATE_DIR:dir,AI_COLLAB_MODEL_POLICY_FILE:await fixturePolicy(dir),
+        AI_COLLAB_VIEW_DEFAULTS_FILE:defaults,AI_COLLAB_AGY_BIN:resolve('test/fixtures/fake-provider.mjs')}}));
+    const call=async(name,args)=>{
+      const reply=await client.callTool({name,arguments:args});
+      assert.ok(!reply.isError,reply.content[0].text);
+      return JSON.parse(reply.content[0].text);
+    };
+    const settings=async()=>(await call('get_collaboration_guidance',{topic:'delivery'})).delivery.default_views;
+    const launch={provider:'antigravity',cwd:dir,model:'fixture-model',prompt:'review',inherit_model_config:false};
+    assert.deepEqual(await settings(),{codex:false,claude:false,antigravity:'inline'});
+    const started=await call('start_task',launch);
+    assert.equal(started.view,'inline');
+    assert.match(started.view_hint,/show_collaboration/);
+    assert.equal(started.view_url,undefined);
+    const card=await call('show_collaboration',{task_id:started.task_id});
+    assert.equal(card.task_id,started.task_id);
+    assert.equal((await call('get_task',{task_id:started.task_id,wait_until_done:true})).status,'completed');
+    const off=await call('start_task',{...launch,view:false,wait_until_done:true});
+    assert.equal(off.view,undefined);
+    assert.equal(off.view_hint,undefined);
+    assert.equal(off.view_url,undefined);
+    assert.equal(await readFile(defaults,'utf8'),config);
+    await writeFile(defaults,JSON.stringify({default:'inline',providers:{antigravity:false,claude:'native'}}));
+    assert.deepEqual(await settings(),{codex:'inline',claude:'native',antigravity:false});
+    const resume=await call('continue_task',{task_id:started.task_id,prompt:'follow up',wait_until_done:true});
+    assert.equal(resume.status,'completed');
+    assert.equal(resume.view,'inline');
+    assert.match(resume.view_hint,/Reuse/);
+    const changed=await call('continue_task',{task_id:resume.task_id,prompt:'background',view:false,wait_until_done:true});
+    assert.equal(changed.status,'completed');
+    assert.equal(changed.view,undefined);
+    assert.equal(changed.view_hint,undefined);
+  } finally {await client.close();await rm(dir,{recursive:true,force:true})}
+});

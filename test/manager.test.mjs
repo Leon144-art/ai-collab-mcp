@@ -495,7 +495,7 @@ test('a session label is validated once, persists locally and is only sent at cr
   const first = await finish(m, task.task_id);
   assert.equal(first.session_name, name);
   assert.ok(first.result.startsWith(`【${name}】\nECHO_INPUT_FIXTURE\n\nDo the requested task only;`));
-  assert.ok(first.result.endsWith('Read-only access.\n\nReference material:\nsample'));
+  assert.ok(first.result.endsWith('Workspace files: read-only.\n\nReference material:\nsample'));
   const file = await readFile(first.record_path, 'utf8');
   const heading = '# 同步 \\[讨论\\](link) × Gemini';
   assert.ok(file.startsWith(heading + '\n\n第 1 轮\n'));

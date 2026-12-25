@@ -149,6 +149,7 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
             throw new Error('请先结束当前轮并确认可公开续聊。');
           }
           if (action.action === 'notify' && task.notice) throw new Error('已有待同步消息，请先撤回。');
+          delete task.noticeFromCard;
           task.notice = action.action === 'notify' ? action.prompt : undefined;
           await store.write(task, 'links');
           update(root, { notice: task.notice });

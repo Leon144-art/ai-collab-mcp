@@ -5,15 +5,19 @@ import type { TaskCapability } from './task-capabilities.js';
 export const modelEnvironmentKeys = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_EFFORT_LEVEL'] as const;
 export type Access = 'read-only' | 'workspace-write';
 export type SessionPolicy = 'resumable' | 'single-use';
-export type TaskView = boolean | 'native';
+export type TaskView = boolean | 'native' | 'inline';
 export type Status = 'starting' | 'running' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
 export const active = (status: Status) => status === 'starting' || status === 'running';
 
 export interface Task {
-  source?: 'initiator' | 'user';
+  source?: 'initiator' | 'user' | 'card';
+  inlineView?: true;
+  preview?: string;
   privateTurn?: true;
   sharedAgain?: true;
   notice?: string;
+  noticeFromCard?: true;
+  includesCardNotice?: true;
   includesNotice?: true;
   id: string;
   provider: Provider;
@@ -23,6 +27,8 @@ export interface Task {
   storedMaterial?: true;
   capabilities?: TaskCapability[];
   shellNetworkDomains?: string[];
+  // Present only if this turn temporarily replaced the session's web permissions.
+  resumePermissions?: { capabilities: TaskCapability[]; shellNetworkDomains: string[] };
   operation?: 'compact';
   controlOptions?: Record<string, unknown>;
   compaction?: { trigger: 'manual' | 'auto'; pre_tokens?: number };
@@ -91,6 +97,7 @@ export type Settings = Record<`${Provider}Bin`, string> & {
 };
 
 export interface ProviderEvent {
+  answerDelta?: string;
   tools?: ToolUpdate[];
   completed?: true;
   compaction?: Task['compaction'];

@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  color-scheme:var(--scheme,light dark);
+  font:13px/1.55 var(--font-sans,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif);
+  --paper:light-dark(#fff,#202020);
+  --ink:light-dark(#202020,#eee);
+  --accent:var(--ink);
+  --muted:color-mix(in srgb,var(--ink) 67%,var(--paper));
+  --hair:color-mix(in srgb,var(--ink) 12%,var(--paper));
+  --pad:clamp(19px,4.8vw,32px);
+  background:transparent;
+}
+:root[data-tone=white]{--paper:#fff;--ink:#181818;color-scheme:light}
+:root[data-tone=mist]{--paper:#eee;--ink:#202020;color-scheme:light}
+:root[data-tone=slate]{--paper:#383838;--ink:#f5f5f5;color-scheme:dark}
+:root[data-tone=black]{--paper:#101010;--ink:#eee;color-scheme:dark}
+:root[data-tone=moss]{--paper:light-dark(#f7faf6,#192420);--ink:light-dark(#182c26,#ecf4ee);--accent:light-dark(#18715b,#85d6b4)}
+:root[data-tone=blue]{--paper:light-dark(#f7f9fe,#19212e);--ink:light-dark(#1d2c44,#e6eefa);--accent:light-dark(#345daf,#a5c3ff)}
+:root[data-tone=amber]{--paper:light-dark(#fdf9f2,#28231e);--ink:light-dark(#382a21,#f7eadb);--accent:light-dark(#985023,#efb17e)}
+:root[data-tone=iris]{--paper:light-dark(#faf8ff,#25212f);--ink:light-dark(#2f293e,#f0ebfc);--accent:light-dark(#705299,#c9b1f5)}
+*{box-sizing:border-box}
+body{margin:0;padding:5px 1px;background:transparent}
+#card{color:var(--ink);background:var(--paper);border:1px solid color-mix(in srgb,var(--ink) 21%,var(--paper));border-radius:16px;overflow:clip;padding:25px var(--pad) 26px}
+button,select,textarea{font:inherit;color:inherit;border:0;background:none;padding:0}
+button,summary,select{cursor:pointer}button:disabled{opacity:.46;cursor:default}
+:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:3px;border-radius:5px}
+[hidden]{display:none!important}svg{display:block;flex:none;width:16px;height:16px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;fill:none}
+header,#model,.tools,summary,form,footer,#route,label,.choice,#tones,#state{display:flex;align-items:center}
+header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
+#model{font-size:14px;line-height:1.5;font-weight:550;gap:9px;letter-spacing:-.15px;min-width:0;overflow-wrap:anywhere}
+#model svg{color:var(--muted)}#receiver{color:var(--accent)}
+.tools{gap:4px;color:var(--muted);margin:-3px -5px -3px auto}
+#state{font-size:12px;gap:6px;margin-right:7px}
+#state:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--muted)}
+#state.live:before,#state.done:before{background:var(--accent)}
+#state.failed:before{background:transparent;outline:1px solid currentColor}
+.tools button{display:grid;place-items:center;border-radius:50%;width:29px;height:29px}
+.tools button:hover,.tools button[aria-expanded=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#tones{flex-wrap:wrap;gap:9px 15px;padding:17px 0 1px;font-size:12px}
+#tones button{display:flex;align-items:center;gap:7px;color:var(--muted);padding:4px 0}
+#tones button:before{content:"";width:13px;height:13px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #0001}
+#tones button[aria-pressed=true]{color:var(--ink);font-weight:550}
+#tones button[aria-pressed=true]:before{outline:1.5px solid var(--accent);outline-offset:2px}
+#stream{margin-top:20px;overflow:auto;overflow-wrap:anywhere;height:320px;overflow-anchor:none;scrollbar-width:thin;scroll-padding-block:12px;scrollbar-color:var(--hair) transparent;overscroll-behavior:auto}
+#stream:focus-visible{outline-offset:5px}
+#history{position:relative}
+#history button{font-size:12px;color:var(--accent)}
+#earlier,#later{width:100%;padding:8px 0}
+#earlier{margin-bottom:12px}#later{margin-top:12px}
+#jump[hidden]{display:grid!important;visibility:hidden}
+#jump{color:var(--accent)}
+.inspect{display:flex;flex-wrap:wrap;gap:2px 15px;margin-top:9px}
+#history .inspect button{color:var(--muted);padding:3px 0}
+#history .inspect button:is(:hover,[aria-expanded=true]){color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+.panel{overflow:clip;color:var(--muted);margin:8px 0 5px;font-size:12px;line-height:1.7}
+.panel details+details{margin-top:6px}
+.panel summary{justify-content:space-between;color:var(--ink);padding:4px 0}
+.panel pre{font:12px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);user-select:text;margin:4px 0 12px}
+.panel dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:6px 0 12px}
+.panel dd{margin:0;color:var(--ink);white-space:pre-wrap}
+.panel .tool>summary{justify-content:flex-start;gap:10px;line-height:1.6}
+.panel .tool>summary small{margin-left:auto;white-space:nowrap;color:var(--muted);font-size:11px}
+.panel .tool>summary b{min-width:0;overflow-wrap:anywhere}
+.panel .result{color:var(--ink);margin:4px 0 7px;line-height:1.75;user-select:text}
+.panel .raw>summary{color:var(--muted);justify-content:flex-start;font-size:11.5px}
+.panel .raw[open]{margin:6px 0 10px}
+.panel .raw pre{font-size:11.5px}
+.panel b{color:var(--ink);font-weight:550}
+#turns{padding:2px 7px 5px 0}
+article{position:relative;padding-left:31px}
+article+article{margin-top:24px}
+.index{font:500 11.5px/21px ui-monospace,SFMono-Regular,monospace;color:var(--muted);position:absolute;left:0;top:0}
+article:last-child .index{color:var(--accent)}
+summary{list-style:none;gap:7px;color:var(--muted);font-size:12px;line-height:21px;min-width:0}
+summary::-webkit-details-marker{display:none}
+summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+summary b{font-weight:510;flex:none}
+summary:after,.choice:after{content:"";display:block;width:5px;height:5px;border-right:1.4px solid currentColor;border-bottom:1.4px solid currentColor;transform:translateY(-1px) rotate(45deg);flex:none;margin:0 3px}
+details[open]>summary:after{transform:translateY(1px) rotate(225deg)}details[open]>summary span{display:none}
+details p,.body{white-space:pre-wrap;margin:0}
+details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
+.body{font-size:14px;line-height:1.78;letter-spacing:.005em;margin-top:6px;user-select:text}
+article button,footer button{color:var(--accent);padding-top:5px}
+summary:hover,label:hover,article button:hover{color:var(--accent)}
+#editor{border-radius:0 0 15px 15px;margin:23px calc(-1 * var(--pad)) -26px;padding:17px var(--pad) 24px;background:color-mix(in srgb,var(--accent) 4.5%,var(--paper));border-top:1px solid var(--hair)}
+#editor:has(#route[hidden] + form[hidden]):has(#receipt:empty):has(#note:empty):has(#withdraw[hidden]){display:none}
+#route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
+label{gap:8px;white-space:nowrap;position:relative;min-width:0}
+.choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
+.choice span{white-space:normal;overflow-wrap:anywhere}
+select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+form{gap:12px;margin-top:12px;align-items:flex-end}
+textarea{font-size:14px;line-height:22px;flex:1;min-width:0;resize:none;height:34px;max-height:118px;padding:6px 0}
+textarea:focus-visible{outline:none}textarea::placeholder{color:var(--muted)}
+form[inert],#route[inert]{opacity:.48}
+#editor:focus-within{border-top-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+form button{min-width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--paper);background:var(--accent)}
+form button svg{width:18px;height:18px;stroke-width:2}
+form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.08)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#receipt,footer{font-size:12px;line-height:1.65;overflow-wrap:anywhere;color:var(--muted)}
+#receipt:not(:empty),footer:has(#note:not(:empty)),footer:has(button:not([hidden])){margin-top:9px}
+#receipt{color:var(--accent)}footer{gap:8px;justify-content:space-between}footer button{white-space:nowrap;padding:0}
+@media(max-width:530px){
+  .tools{width:100%;margin:1px -4px -5px 0}#state{margin-right:auto}
+  article{padding-left:27px}#route{gap:7px 16px}
+}
+@media(max-width:440px){#model{font-size:13px;gap:7px}}
+@media(max-width:350px){#model{flex-wrap:wrap;gap:5px 7px}#route{gap:6px 14px}}
+@media(prefers-reduced-motion:no-preference){
+  button,summary:after{transition:transform .16s ease,color .16s,background .16s}
+  article:not(.paged),#tones:not([hidden]){animation:enter .2s ease-out}
+  #jump:not([hidden]){animation:fade .15s ease-out}
+  @keyframes fade{from{opacity:0}}
+  @supports (interpolate-size:allow-keywords){
+    details::details-content{
+      interpolate-size:allow-keywords;overflow:clip;height:0;opacity:0;
+      transition:height .18s ease-out,opacity .15s,content-visibility .18s allow-discrete;
+    }
+    details[open]::details-content{height:auto;opacity:1}
+  }
+  #state.live:before{animation:pulse 1.7s ease-in-out infinite}
+  @keyframes enter{from{opacity:.35;transform:translateY(3px)}}
+  @keyframes pulse{50%{opacity:.45}}
+}
+</style>
+<div id="card">
+<header>
+  <div id="model"><span id="sender">协作对话</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-5-5 5 5-5 5"/></svg><span id="receiver"></span></div>
+  <div class="tools">
+    <span id="state" role="status">连接中</span>
+    <button id="jump" hidden title="回到最新" aria-label="回到最新"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
+    <button id="palette" aria-expanded="false" aria-controls="tones" title="配色" aria-label="配色"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg></button>
+    <button id="refresh" disabled title="刷新会话" aria-label="刷新会话"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg></button>
+  </div>
+</header>
+<div id="tones" role="group" aria-label="界面配色" hidden></div>
+<div id="history">
+  <main id="stream" tabindex="0" aria-label="协作记录">
+    <button id="earlier" hidden>查看更早的对话</button>
+    <div id="turns"></div>
+    <button id="later" hidden>查看后续对话</button>
+  </main>
+</div>
+<section id="editor">
+  <div id="route" hidden>
+    <label>发给<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">双方</option><option value="a">发起方</option><option value="b">接收方</option></select></label>
+    <label>回答<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">接收方</option><option value="a">发起方</option><option value="none">仅同步</option></select></label>
+  </div>
+  <form hidden>
+    <textarea rows="1" maxlength="4000" aria-label="插话内容" placeholder="补充或纠正本次讨论"></textarea>
+    <button type="button"><span class="sr">发送</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
+  </form>
+  <div role="status" id="receipt"></div>
+  <footer><span id="note" role="status"></span><button id="withdraw" hidden>撤回</button></footer>
+</section>
+</div>
+<script>
+'use strict';
+/* inline-format */
+const $=s=>document.querySelector(s), stream=$('#stream'), state=$('#state'), note=$('#note');
+const form=$('form'), input=$('textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
+const turns=$('#turns'), earlier=$('#earlier'), later=$('#later'), jump=$('#jump');
+const rpc=new Map(), rows=new Map(), labels={reported:'已报告',starting:'启动中',running:'生成中',completed:'已完成',failed:'失败',timed_out:'超时',cancelled:'已停止'};
+const route=$('#route'), to=$('#to'), reply=$('#reply'), receipt=$('#receipt');
+const palette=$('#palette'), tones=$('#tones');
+const colors=[
+  ['auto','跟随系统','linear-gradient(135deg,#eee 50%,#414141 50%)'],
+  ['white','纯白','#fff'],['mist','浅灰','#ddd'],['slate','深灰','#444'],['black','墨黑','#111'],
+  ['moss','松绿','#479575'],['blue','靛蓝','#6083cc'],['amber','琥珀','#c7864e'],['iris','鸢尾','#9473c4']
+];
+const preference='ai-collab.tone';
+function choose(value,save=false){
+  const tone=colors.some(([id])=>id===value)?value:'auto';
+  document.documentElement.dataset.tone=tone;
+  for(const button of tones.children)button.setAttribute('aria-pressed',String(button.value===tone));
+  if(save)try{localStorage.setItem(preference,tone)}catch{} // Sandboxed clients may have opaque origins.
+}
+function reveal(show){
+  tones.hidden=!show;
+  palette.setAttribute('aria-expanded',String(show));
+}
+for(const [id,label,color] of colors){
+  const button=node(tones,'button',label);
+  button.value=id;button.style.setProperty('--swatch',color);
+  button.onclick=()=>{choose(id,true);reveal(false);palette.focus({preventScroll:true})};
+}
+palette.onclick=()=>reveal(tones.hidden);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!tones.hidden){reveal(false);palette.focus()}
+});
+let preferenceValue;
+try{preferenceValue=localStorage.getItem(preference)}catch{}
+choose(preferenceValue);
+input.oninput=()=>{
+  input.style.height='34px';
+  input.style.height=Math.min(118,input.scrollHeight)+'px';
+};
+let caps={}, context=[], queuedShared=false;
+let senderName='发起方', receiverName='接收方';
+function modelLabel(value) {
+  if(!value)return '';
+  // Preserve arbitrary model IDs. Only prettify known plain naming conventions.
+  if(!/^(gpt|gemini|claude)-[a-z0-9.]+(-[a-z0-9.]+)*$/i.test(value))return value;
+  return value.split('-').map((part,i)=>i===0&&part.toLowerCase()==='gpt'?'GPT':
+    part[0].toUpperCase()+part.slice(1)).join(' ').replace(/^GPT (\d)/,'GPT-$1');
+}
+function participants(model) {
+  const from=modelLabel(card.initiator), target=modelLabel(model);
+  const same=from&&from.toLowerCase()===target.toLowerCase();
+  senderName=from?(same?from+'（发起方）':from):'发起方';
+  receiverName=target?(same?target+'（接收方）':target):'接收方';
+  if($('#sender').textContent===senderName&&$('#receiver').textContent===receiverName)return;
+  $('#sender').textContent=senderName;
+  $('#receiver').textContent=receiverName;
+  for(const select of [to,reply]){
+    select.querySelector('[value=a]').textContent=senderName;
+    select.querySelector('[value=b]').textContent=receiverName;
+  }
+}
+let n=0, card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer;
+const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params},'*');
+function request(method,params) {
+  return new Promise((resolve,reject)=>{
+    const id=++n;
+    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error('连接超时，请刷新核对状态。'))},25000);
+    rpc.set(id,{resolve,reject,timeout});
+    parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
+  });
+}
+async function eventCall(action,args={}) {
+  const name=['send','withdraw'].includes(action)?'inline_message':'inline_event';
+  const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
+  const text=r.content?.[0]?.text;
+  if(r.isError || !text) throw Error(text||'客户端未返回数据。');
+  return JSON.parse(text);
+}
+function node(parent,tag,text,cls) {
+  const child=document.createElement(tag);
+  if(cls)child.className=cls;
+  if(text)child.textContent=text;
+  parent.append(child);return child;
+}
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const motionOK=()=>!document.hidden&&!reducedMotion.matches;
+function appear(el){
+  if(motionOK())el.animate?.([{opacity:.35,transform:'translateY(3px)'},{opacity:1,transform:'none'}],
+    {duration:160,easing:'ease-out'});
+}
+function moreText(row,t) {
+  const arriving=row.length===0&&t.text;
+  row.length=t.offset+t.text.length;
+  if(t.offset)row.body.append(document.createTextNode(t.text));
+  else {
+    const value=t.text||t.error||(['starting','running'].includes(t.status)?t.progress||'等待回复…':'');
+    const text=row.body.firstChild;
+    if(text&&value.startsWith(text.data)){
+      if(value.length>text.length)text.appendData(value.slice(text.length));
+    }else row.body.textContent=value;
+    if(arriving)appear(row.body);
+  }
+  row.more.hidden=row.length>=t.total;
+}
+const sections={request:'请求详情',tools:'工具',files:'文件活动',usage:'用量',runtime:'运行信息'};
+const present=v=>v!==undefined&&v!==null&&v!=='';
+function fieldList(parent,fields){
+  const dl=node(parent,'dl');
+  for(const [label,value] of fields)if(present(value)){
+    node(dl,'dt',label);node(dl,'dd',String(value));
+  }
+}
+function block(parent,label,text){
+  if(!present(text))return;
+  node(parent,'b',label);node(parent,'pre',text);
+}
+// Scroll inside the transcript only. Keep the control and start of its
+// expanded content together even when the host also scrolls the entire card.
+function revealSection(el){
+  if(!el.isConnected||!el.getClientRects().length)return;
+  const offset=el.getBoundingClientRect().top-stream.getBoundingClientRect().top;
+  if(offset>stream.clientHeight/2&&offset<stream.clientHeight)moveTo(stream.scrollTop+offset-18);
+  controls();
+}
+turns.addEventListener('toggle',e=>{
+  if(e.target.open)revealSection(e.target);
+  else controls();
+},true);
+turns.addEventListener('transitionend',e=>{if(e.propertyName==='height')controls()});
+function rawData(parent,label,fields){
+  const raw=node(parent,'details','','raw');
+  node(raw,'summary',label);
+  raw.ontoggle=()=>{
+    if(!raw.open||raw.children.length>1)return;
+    for(const [title,text] of fields)block(raw,title,text);
+    revealSection(raw);
+  };
+}
+function showTool(body,tool,item,title){
+  const {input,output,truncated}=item;
+  body.replaceChildren();
+  if(present(output))node(body,'div',presentation.resultText(tool.name,output,tool.status),'result');
+  if(present(input)){
+    const fields=presentation.parameters(input,title);
+    if(fields.length)fieldList(body,fields);
+  }
+  if(truncated)node(body,'div','部分内容已截断');
+  if(!input&&!output)node(body,'div','未留存参数或输出');
+  rawData(body,'原始记录',[['工具',tool.name],['参数',input],['输出',output]]);
+}
+function paint(panel,part,data,row){
+  const tr=row.trace;
+  const hint=msg=>node(panel,'div',msg);
+  // Keep open tools and their loaded outputs in place when another tool arrives.
+  const existing=part==='tools'?[...panel.querySelectorAll(':scope > .tool')]:[];
+  if(!existing.length)panel.replaceChildren();
+  else for(const hint of panel.querySelectorAll(':scope > div'))hint.remove();
+  if(part==='request'){
+    if(tr.source==='legacy')hint('此轮未留存原始请求');
+    if(tr.source==='pending')hint('正在准备请求');
+    for(const [key,label] of [['prompt','提问原文'],['injection','桥接注入'],['context','上下文与材料'],['input','实际请求原文'],['command','启动命令']]){
+      if(!present(data[key]))continue;
+      const d=node(panel,'details');node(d,'summary',label);
+      if(key==='injection'&&data.heading)node(d,'div',data.heading);
+      node(d,'pre',data[key]);
+      if(key==='command'&&data.args?.length)rawData(d,'启动参数（'+data.args.length+' 项）',[['参数',JSON.stringify(data.args,null,2)]]);
+    }
+  }else if(part==='tools'){
+    if(!data.tools.length)hint(!tr.toolsRecorded?'此轮未留存工具事件':row.live?'暂未收到工具事件':'本轮未收到工具事件');
+    else if(!tr.details)hint('此轮仅留存工具概要');
+    if(tr.omitted)hint('另有 '+tr.omitted+' 条工具事件已省略');
+    data.tools.forEach((tool,index)=>{
+      const ms=tool.finishedMs>tool.atMs?' · '+(tool.finishedMs-tool.atMs)+' ms':'';
+      const status=(tool.status==='running'?'执行中':labels[tool.status]||tool.status)+ms;
+      const prior=existing[index];
+      if(prior){
+        const state=prior.querySelector('small');
+        if(state.textContent!==status){
+          state.textContent=status;
+          prior.refreshTool(tool);
+        }
+        return;
+      }
+      const d=node(panel,'details','','tool');
+      if(existing.length)appear(d);
+      const summary=node(d,'summary');
+      const title=node(summary,'b',tool.title||presentation.actionTitle(tool.name));
+      node(summary,'small',status);
+      const body=node(d,'div');
+      let loaded=false,revision=0;
+      d.refreshTool=updated=>{tool=updated;revision++;loaded=false;if(d.open)void d.ontoggle()};
+      d.ontoggle=async()=>{
+        if(!d.open||loaded)return;
+        loaded=true;
+        const rev=revision;
+        if(!body.childNodes.length)body.textContent='读取中…';
+        try{
+          const item=await eventCall('tool',{task:row.id,index});
+          if(rev!==revision||!d.isConnected)return;
+          title.textContent=presentation.actionTitle(tool.name,item.input);
+          showTool(body,tool,item,title.textContent);
+          if(d.open){appear(body);revealSection(d)}
+        }catch(e){if(rev===revision){loaded=false;body.textContent=e.message}}
+      };
+    });
+  }else if(part==='files'){
+    if(!data.entries.length)hint(tr.details?'没有可确认路径的文件事件':'此轮未留存文件路径');
+    if(data.limited||tr.omitted)hint('部分事件已省略');
+    for(const f of data.entries){
+      const d=node(panel,'details');
+      node(d,'summary',f.action+' '+presentation.basename(f.path)+' · '+(labels[f.status]||f.status));
+      fieldList(d,[['路径',f.path],['工具',f.tool]]);
+    }
+  }else if(part==='usage'){
+    const scope={session:'整个会话',turn_main_loop:'本轮主流程',last_reported_step:'最后报告的步骤'};
+    if(!data.reports.length)hint('平台未返回用量');
+    for(const r of data.reports){
+      node(panel,'b',(scope[r.scope]||r.scope)+' · '+(r.report_status==='final'?'最终':'进行中')+' · Token');
+      fieldList(panel,[['模型',r.model],[r.input_basis==='includes_cache'?'输入（含缓存）':'输入（不含缓存）',r.input_tokens],
+        ['输出',r.output_tokens],['缓存读取',r.cache_read_input_tokens],['缓存写入',r.cache_write_input_tokens],['推理',r.reasoning_output_tokens]]);
+    }
+  }else{
+    const m=data;
+    const time=v=>v&&new Date(v).toLocaleString('zh-CN',{hour12:false});
+    const access={'read-only':'只读','workspace-write':'工作区可写'};
+    const tools={web_search:'网络搜索',web_fetch:'网页读取',shell:'命令执行'};
+    const policy={resumable:'可续聊','single-use':'单轮'};
+    fieldList(panel,[['平台',m.provider],['指定模型',m.requestedModel||m.model],['返回模型',m.reportedModel],['思考强度',m.effort],
+      ['目录',m.cwd],['权限',access[m.access]||m.access],['附加工具',m.capabilities?.map(id=>tools[id]||id).join('、')||'无'],['上下文',m.contextMode],['会话策略',policy[m.sessionPolicy]||m.sessionPolicy],
+      ['开始',time(m.startedAt)],['结束',time(m.finishedAt)],['首次事件 (ms)',m.firstEventMs],['耗时 (ms)',m.executionMs],['超时 (s)',m.timeoutSeconds],['退出码',m.exitCode]]);
+  }
+}
+function inspector(row){
+  const bar=node(row.article,'div','','inspect'), panel=node(row.article,'div','','panel');
+  panel.hidden=true;
+  panel.id='panel-'+row.id;
+  let selected,version=0,slide;
+  function expand(from,to){
+    slide?.cancel();
+    if(!motionOK()||!panel.animate||from===to)return;
+    slide=panel.animate([{height:from+'px',opacity:from?1:.25},{height:to+'px',opacity:to?1:0}],
+      {duration:175,easing:'ease-out'});
+  }
+  async function load(button){
+    const seq=++version, part=button.value;
+    if(panel.hidden){
+      panel.hidden=false;
+      panel.textContent='读取中…';
+    }
+    panel.setAttribute('aria-busy','true');
+    try{
+      const data=await eventCall(part,{task:row.id});
+      if(seq!==version)return;
+      const from=panel.offsetHeight;
+      slide?.cancel();
+      if(panel.dataset.part!==part)panel.replaceChildren();
+      panel.dataset.part=part;
+      paint(panel,part,data,row);
+      expand(from,panel.offsetHeight);
+    }catch(e){if(seq===version)panel.textContent=e.message}
+    finally{if(seq===version)panel.removeAttribute('aria-busy')}
+  }
+  let toolButton;
+  for(const [key,label] of Object.entries(sections)){
+    const b=node(bar,'button',label);
+    if(key==='tools')toolButton=b;
+    b.value=key;b.setAttribute('aria-controls',panel.id);b.setAttribute('aria-expanded','false');
+    b.onclick=()=>{
+      selected?.setAttribute('aria-expanded','false');
+      const close=selected===b;
+      selected=close?null:b;
+      const seq=++version;
+      panel.inert=close;
+      if(close){
+        const finish=()=>{if(seq===version){panel.hidden=true;panel.replaceChildren();controls()}};
+        expand(panel.offsetHeight,0);
+        if(slide?.playState==='running')slide.onfinish=finish;
+        else finish();
+      }else{
+        b.setAttribute('aria-expanded','true');
+        slide?.cancel();
+        void load(b).then(()=>{if(selected===b)revealSection(bar)});
+      }
+    };
+  }
+  row.refresh=t=>{
+    const old=row.trace, wasLive=row.live;
+    row.trace=t.trace;row.live=t.status==='running'||t.status==='starting';
+    if(old?.count!==t.trace.count||old?.toolsRecorded!==t.trace.toolsRecorded){
+      toolButton.textContent=t.trace.count||t.trace.toolsRecorded?'工具 '+t.trace.count:'工具';
+      if(old&&old.count<t.trace.count)appear(toolButton);
+    }
+    if(selected&&(wasLive&&!row.live||old?.source!==t.trace.source||
+      (['tools','files'].includes(selected.value)&&old?.count!==t.trace.count)))void load(selected);
+  };
+}
+let paging=false, lastTop=0, latest, requestedId;
+const edge=first=>rows.get((first?turns.firstElementChild:turns.lastElementChild)?.dataset.id);
+const nearEnd=()=>stream.scrollHeight-stream.clientHeight-stream.scrollTop<35;
+function controls(){
+  earlier.hidden=!edge(true)?.previous;
+  const tail=edge(false);
+  later.hidden=!tail?.next||tail.id===latest?.id;
+  jump.hidden=following||later.hidden&&nearEnd();
+}
+function put(t,backwards=false,paged=false) {
+  let row=rows.get(t.id);
+  if(!row){
+    const article=node(turns,'article'), details=node(article,'details');
+    article.dataset.id=t.id;
+    if(paged)article.className='paged';
+    if(backwards)turns.prepend(article);
+    const number=node(article,'span',String(t.round).padStart(2,'0'),'index');
+    number.setAttribute('aria-hidden','true');
+    const summary=node(details,'summary');
+    summary.setAttribute('aria-label','第 '+t.round+' 轮，'+t.sender+'，查看提问');
+    node(summary,'b',t.sender==='发起方'?'提问':t.sender==='卡片插话'?'插话':t.sender);
+    node(summary,'span',(t.prompt||'').trim().replace(/\s+/g,' '));
+    node(details,'p',t.prompt+(t.promptClipped?'…（提问预览）':''));
+    row={id:t.id,article,body:node(article,'p','','body'),more:node(article,'button','继续展开')};
+    if(t.trace)inspector(row);
+    rows.set(t.id,row);
+    if(rows.size>16){
+      const remove=edge(!backwards);
+      remove.article.remove();rows.delete(remove.id);
+    }
+    row.more.onclick=async()=>{
+      row.more.disabled=true;
+      try{moreText(row,await eventCall('more',{task:row.id,offset:row.length}));controls()}
+      catch(e){note.textContent=e.message}
+      finally{row.more.disabled=false}
+    };
+  }
+  row.refresh?.(t);
+  row.previous=t.previous;
+  row.next=t.next;
+  if(row.length===undefined || row.length<=8192 || t.status!=='completed')moreText(row,t);
+  return row;
+}
+// Only live updates and explicit navigation animate. History anchoring is instant.
+let frame=0,following=false;
+function stopMotion(){
+  if(frame)cancelAnimationFrame(frame);
+  frame=0;following=false;
+}
+function moveTo(target,follow=false,animate=true){
+  stopMotion();
+  const start=stream.scrollTop, delta=target-start;
+  if(!animate||!motionOK()||Math.abs(delta)<3){
+    stream.scrollTop=target;
+    lastTop=stream.scrollTop;
+    controls();
+    return;
+  }
+  following=follow;
+  if(follow)jump.hidden=true;
+  const began=performance.now(), duration=Math.min(290,150+Math.abs(delta)*.38);
+  function step(now){
+    const t=Math.max(0,Math.min(1,(now-began)/duration));
+    stream.scrollTop=start+delta*(1-(1-t)**3);
+    if(t<1)frame=requestAnimationFrame(step);
+    else {frame=0;following=false;lastTop=stream.scrollTop;controls()}
+  }
+  frame=requestAnimationFrame(step);
+}
+function bottom(animate=false){
+  moveTo(stream.scrollHeight-stream.clientHeight,true,animate);
+}
+for(const event of ['wheel','touchstart','pointerdown','keydown'])
+  stream.addEventListener(event,stopMotion,{passive:true});
+reducedMotion.addEventListener('change',stopMotion);
+async function pageHistory(backwards,initial=false){
+  const anchor=edge(backwards);
+  if(paging||!anchor||(backwards?earlier:later).hidden)return;
+  const button=backwards?earlier:later;
+  paging=button.disabled=true;
+  try{
+    const page=await eventCall(backwards?'earlier':'later',{task:anchor.id});
+    if(edge(backwards)!==anchor)return;
+    const before=anchor.article.offsetTop, top=stream.scrollTop, pinned=initial&&nearEnd()&&later.hidden;
+    for(const t of page.turns)put(t.id===latest?.id?latest:t,backwards,true);
+    controls();
+    if(pinned)bottom();
+    else {
+      stopMotion();
+      stream.scrollTop=top+anchor.article.offsetTop-before;
+      lastTop=stream.scrollTop;
+      controls();
+    }
+  }catch(e){note.textContent=e.message}
+  finally{paging=button.disabled=false}
+}
+earlier.onclick=()=>pageHistory(true);
+later.onclick=()=>pageHistory(false);
+stream.addEventListener('scroll',()=>{
+  const top=stream.scrollTop, direction=top-lastTop;
+  lastTop=top;
+  if(frame)return;
+  jump.hidden=following||later.hidden&&nearEnd();
+  if(direction<0&&top<58)void pageHistory(true);
+  if(direction>0&&nearEnd())void pageHistory(false);
+},{passive:true});
+jump.onclick=()=>{
+  if(!latest)return;
+  if(!rows.has(latest.id)){
+    turns.replaceChildren();rows.clear();put(latest);controls();
+    bottom();void pageHistory(true,true);
+  }else bottom(true);
+};
+function render(t) {
+  const first=!rows.size;
+  const follow=first||!latest||following||(!frame&&nearEnd()&&later.hidden);
+  const tail=edge(false);
+  if(!latest||t.id!==latest.id)latest=t;
+  else latest={...latest,...t,prompt:t.prompt??latest.prompt};
+  if(first||rows.has(t.id)||(tail?.next===t.id&&(rows.size<16||follow))){
+    const dropping=rows.size===16&&!rows.has(t.id);
+    const before=dropping?tail.article.offsetTop-stream.scrollTop:0;
+    put(latest,false,first);
+    controls();
+    if(dropping)stream.scrollTop=tail.article.offsetTop-before;
+    if(follow&&!t.next)bottom(!first);
+    if(first&&t.previous)void pageHistory(true,true);
+  }else controls();
+  const running=['starting','running'].includes(t.status);
+  participants(t.model);
+  // The old turn briefly has canSend=false before the next snapshot.
+  // Keep the editor mounted so the host does not shrink and regrow the iframe.
+  if(t.next){idleAt=0;submit.disabled=true;return}
+  const status=labels[t.status]||t.status;
+  if(state.textContent!==status){state.textContent=status;if(!first)appear(state)}
+  state.className=running?'live':t.status==='completed'?'done':'failed';
+  note.textContent=t.note||'';
+  if(t.status==='completed'&&t.note==='已启动第 '+t.round+' 轮。')note.textContent='';
+  withdraw.hidden=!t.pending;
+  form.hidden=route.hidden=!t.canSend&&!t.pending;
+  form.inert=route.inert=!!t.pending;
+  updateRoute();
+  if(running||t.pending||t.busy)idleAt=0;
+  else if(!idleAt)idleAt=Date.now();
+}
+function wake(){
+  idleAt=0;urgent=true;clearTimeout(timer);void sync();
+}
+async function sync(){
+  if(!card||syncing||document.hidden)return;
+  syncing=true;
+  let again=true;
+  try{
+    const revision=urgent?undefined:current?.revision;
+    urgent=false;
+    const t=await eventCall('sync',{revision});
+    if(!t.unchanged){
+      // During a rolling upgrade a v2 server has no reverse links. If
+      // the host supplied the immediately preceding anchor, recover that turn.
+      if(!latest&&t.previous===undefined&&requestedId&&requestedId!==t.id){
+        try{
+          const prior=await eventCall('sync',{task:requestedId});
+          if(prior.next===t.id&&prior.round+1===t.round)put(prior,true,true);
+        }catch{ /* the current turn is still usable */ }
+      }
+      current=t;render(t);
+      if(t.next){card.task=t.next;current=null;urgent=true}
+    }
+    if(idleAt&&Date.now()-idleAt>=35000&&!urgent)again=false;
+  }catch(e){again=false;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
+  finally{syncing=false;if(again||urgent)timer=setTimeout(sync,urgent?0:100)}
+}
+function updateRoute() {
+  const live=['starting','running'].includes(current?.status);
+  const a=to.value!=='b', b=to.value!=='a';
+  for(const o of reply.options)o.disabled=(o.value==='b'&&!b)||(o.value==='a'&&!a);
+  if(reply.selectedOptions[0].disabled)reply.value=b?'b':'a';
+  const respond=reply.value;
+  const unsupported=a&&!(respond==='a'?caps.message?.text:caps.updateModelContext?.text);
+  submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported;
+  for(const select of [to,reply]){
+    const label=select.previousElementSibling.firstElementChild;
+    const text=select.selectedOptions[0].textContent;
+    if(label.textContent!==text)label.textContent=text;
+  }
+  const action=b&&live?(respond==='b'?'排队插话':'排队'):(respond==='none'?'同步':'发送');
+  submit.title=action;
+  submit.firstElementChild.textContent=action;
+  if(form.hidden)return;
+  if(!current?.note)note.textContent='';
+  if(unsupported)note.textContent=respond==='a'?'客户端无法向 '+senderName+' 提交回复请求。':'客户端无法静默同步给 '+senderName+'。';
+  else if(!current?.note)note.textContent=respond==='none'?'下次对话时读取，不单独启动模型。':
+    respond==='a'?'由 '+senderName+' 回答。'+(b?receiverName+' 下次续聊时读取。':''):
+    (live?'本轮成功结束后发送，可撤回。':'在原会话中继续，将使用一次模型额度。');
+}
+to.onchange=()=>{reply.value=to.value==='a'?'a':'b';updateRoute()};
+reply.onchange=updateRoute;
+async function tellHost(prompt,answer) {
+  const line=answer?'协作卡片插话，请仅由你回答，不要转发或启动其他模型。':
+    '协作卡片补充，仅供发起方知悉，请勿回应、复述或转发。';
+  const text=line+'\n'+prompt;
+  const next=[...context,text].slice(-4);
+  const result=answer?await request('ui/message',{role:'user',content:[{type:'text',text}]}):
+    await request('ui/update-model-context',{content:[{type:'text',text:next.join('\n\n')}]});
+  if(result?.isError)throw Error('客户端拒绝了请求。');
+  if(!answer)context=next;
+}
+async function post(action) {
+  if(!current||sending||current.next)return;
+  const prompt=input.value.trim(), id=current.id, responder=reply.value;
+  const a=action==='send'&&to.value!=='b', b=action==='withdraw'||to.value!=='a';
+  if(action==='send'&&(!prompt||submit.disabled))return;
+  sending=true;submit.disabled=withdraw.disabled=input.disabled=to.disabled=reply.disabled=true;
+  receipt.textContent='';
+  let sentB=false;
+  try{
+    if(b){
+      const r=await eventCall(action,{task:id,...(action==='send'?{prompt,silent:responder!=='b'}:{})});
+      sentB=true;
+      note.textContent=r.note;withdraw.hidden=!r.pending;
+      if(action==='send')queuedShared=!!r.pending&&a;
+      else if(queuedShared){receipt.textContent='已撤回 '+receiverName+' 的排队消息。'+senderName+' 已收到的内容不会撤回。';queuedShared=false}
+    }
+    if(a){
+      await tellHost(prompt,responder==='a');
+      receipt.textContent=senderName+(responder==='a'?' · 已提交回复请求':' · 已提交上下文');
+    }
+    if(action==='send'){input.value='';input.oninput()}
+  }catch(e){
+    receipt.textContent=(sentB?receiverName+' 已接受，'+senderName+' 未确认。请勿重复发送。':'投递未确认。')+e.message;
+    if(sentB){input.value='';input.oninput()}
+  }finally{
+    sending=false;withdraw.disabled=input.disabled=to.disabled=reply.disabled=false;
+    updateRoute();if(b)wake();
+  }
+}
+submit.onclick=e=>{if(e.isTrusted)void post('send')};
+withdraw.onclick=e=>{if(e.isTrusted)void post('withdraw')};
+refresh.onclick=wake;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+function applyTheme(theme) {
+  if(theme==='dark'||theme==='light')document.documentElement.style.setProperty('--scheme',theme);
+}
+addEventListener('message',e=>{
+  if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
+  const {id,result,error,method,params}=e.data;
+  if(method==='ui/notifications/host-context-changed')applyTheme(params?.theme);
+  if(rpc.has(id)){
+    const q=rpc.get(id);rpc.delete(id);clearTimeout(q.timeout);
+    if(error)q.reject(Error(error.message));else q.resolve(result);
+  }
+  if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
+  if(method==='ui/notifications/tool-result'&&!card){
+    const binding=params?._meta?.card;
+    if(!binding?.key||!binding?.task){state.textContent='未能绑定会话';note.textContent=params?.content?.[0]?.text||'客户端未传递卡片信息。';return}
+    card={...binding};refresh.disabled=false;wake();
+  }
+});
+request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'1.0.0'},appCapabilities:{}})
+.then(result=>{
+  caps=result.hostCapabilities||{};
+  applyTheme(result.hostContext?.theme);
+  if(!caps.updateModelContext?.text)to.value='b';
+  notify('ui/notifications/initialized');
+  let previous=0;
+  new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
+}).catch(e=>{state.textContent='连接失败';note.textContent=e.message});
+</script>
+</html>
