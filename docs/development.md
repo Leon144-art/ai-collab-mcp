@@ -31,7 +31,7 @@
 | 回放、详情权限与文件活动 | `viewer.ts` 的 `Feed`、`view-data.ts`、`viewer.html` | `view-history`、`bundle`、`interact`、`viewer` |
 | 工具轨迹、页面和排版 | `harness.ts`、`viewer.html`、`view-appearance.ts`、`view-*.mjs`、`view-style.css` | `viewer`、`bundle` |
 | 原生界面 | `native-view.ts`、`providers/*-native.ts`，终端使用 `native-terminal.ts` | `native-view`、`antigravity` |
-| 构建、依赖与运行包 | 根目录 `scripts/build.mjs`、`scripts/compact.mjs`、依赖锁文件 | `bundle`、无依赖检查 |
+| 构建、依赖与运行包 | `scripts/build.mjs`、`scripts/package-runtime.mjs`、`scripts/client-config.mjs`、`scripts/compact.mjs` | `portable`、`bundle`、无依赖检查 |
 
 提问和材料合计超过 8192 个 UTF-16 码元时只写一次。详细模式下，工具输入输出达到 512 码元后各自最多追加一次，每轮独立文件上限 2 MiB。修订值、超限或追加失败的内容随状态内联保存。先写数据再原子替换索引，未引用的尾部不参与回放。旧格式和小任务无需迁移。备份、恢复与导出以任务目录为单位。
 
@@ -80,6 +80,8 @@ Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist
 **性能要有对照。** 保持输入和环境一致，选取相关指标，如启动次数、读取字节、回传长度、等待延迟、空闲进程或内存。比较关闭和开启功能两种情况，同时检查答案完整性。区分字符数、模型报告的 token、缓存命中和实际计费。历史数据仅见 [早期验证记录](verification-history.md)。
 
 ### 运行包与真实测试
+
+- `npm run portable -- ../ai-collab-runtime` 从源码独立构建到新目录，不复用旧 `dist/`。仅加入指定脚本、模板、插件描述、运行说明和带第三方声明的编译产物。禁止复制本机配置、观察笔记、状态和测试数据。`portable` 测试使用临时用户目录验证三种配置生成结果、停用和迁移后的历史续接。真实宿主加载、登录和计费另验。
 
 - `scripts/build.mjs` 将服务、worker、记录导出、查看页和原生驱动分别打包，排版资源按需加载。保留 `dist/THIRD_PARTY_NOTICES.txt` 及随包法律注释。只在验证完成且需要精简时执行 `npm run compact`。它会移走依赖，检查通过后删除 `node_modules/` 和 `.test-dist/`，失败则恢复依赖。日常运行保留 `dist/`、`guidance/` 和项目的 ESM 配置。
 - 自动回归用临时策略、模拟 CLI 和隔离目录。执行 `npm run smoke` 会消耗真实额度，默认每个指定平台发起一轮并续接一轮。先确认用户授权、平台、完整型号、许可与会话能力。按平台用 `AI_COLLAB_SMOKE_<大写平台ID>_MODEL` 指定模型。单次模式只发一轮并核验续接受阻，须先确认平台支持。

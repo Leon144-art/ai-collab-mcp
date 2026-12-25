@@ -1,11 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Records, restoreMaterial } from '../dist/records.js';
+import { join } from 'node:path';
+import { Records, restoreMaterial, settingsFromEnv } from '../dist/records.js';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const state = resolve(process.env.AI_COLLAB_STATE_DIR ?? join(root, '.state'));
-const records = new Records(resolve(process.env.AI_COLLAB_CONVERSATIONS_DIR ?? (process.env.AI_COLLAB_STATE_DIR ? join(state, 'conversations') : join(root, 'conversations'))));
+const { stateDir: state, conversationsDir } = settingsFromEnv();
+const records = new Records(conversationsDir);
 const tasks = [];
 let entries = [];
 try { entries = await readdir(state, { withFileTypes: true }); }

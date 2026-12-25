@@ -6,16 +6,20 @@
 
 需要 Node.js 22+。只安装并登录本次要调用的 CLI。真实调用沿用该 CLI 的账号和计费方式。
 
-1. **准备运行包。** 已有可用的 `dist/server.js` 即可跳过构建。首次从源码安装时，在仓库根目录运行构建命令。
+已拿到独立运行包时，按[运行包说明](docs/portable.md)接入、升级或停用，无需安装 npm 依赖。从源码使用时按以下步骤操作。
+
+1. **准备运行包。** 首次安装或更新源码后，在仓库根目录构建。
 
    ```sh
    npm ci --ignore-scripts
    npm run build
    ```
 
-2. **接入客户端。** 选择 [Codex](examples/codex.toml)、[Claude Code](examples/claude-mcp.json) 或 [Antigravity](examples/antigravity-mcp.json) 的配置示例，替换本机绝对路径，只合并对应条目。宿主通过 stdio 启动 `node /绝对路径/dist/server.js`。
+2. **接入客户端。** 运行 `node scripts/client-config.mjs codex`，也可将最后一个参数换成 `claude` 或 `antigravity`。命令按当前安装目录打印配置，只合并 `ai-collab` 条目。其他宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
 3. **由用户设置模型许可。** 参考[策略示例](examples/model-policy.json)手动配置 `~/.config/ai-collab-mcp/model-policy.json`。总开关和模型条目都须开启。缺失、格式错误或未列出的型号均拒绝调用。AI 无权替用户放行。
 4. **检查接入。** 确认客户端能发现下表六个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
+
+分发时运行 `npm run portable -- ../ai-collab-runtime`，目标必须是尚不存在的目录。该命令生成独立运行包，不会替换源码目录的 `dist/`。源码版和独立包的默认记录位置不同，切换前请参阅[升级说明](docs/portable.md#升级回退和停用)。
 
 `npm start` 可手动启动同一 stdio 服务，等待协议输入属于正常行为。日常由宿主启动，无需再开一份。更多配置见 [接入客户端](docs/reference.md#接入客户端) 和 [模型开关](docs/reference.md#模型开关)。
 

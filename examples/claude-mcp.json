@@ -2,12 +2,10 @@
   "mcpServers": {
     "ai-collab": {
       "type": "stdio",
-      "command": "/opt/homebrew/bin/node",
-      "args": ["/absolute/path/to/ai-collab-mcp/dist/server.js"],
-      "env": {
-        "AI_COLLAB_CODEX_BIN": "/opt/homebrew/bin/codex",
-        "AI_COLLAB_CLAUDE_BIN": "/absolute/path/to/claude"
-      }
+      "command": "node",
+      "args": [
+        "/absolute/path/to/ai-collab-mcp/dist/server.js"
+      ]
     }
   }
 }

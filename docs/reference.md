@@ -33,7 +33,7 @@
 
 ## 接入客户端
 
-构建后，选择 [Codex](../examples/codex.toml)、[Claude Code](../examples/claude-mcp.json) 或 [Antigravity](../examples/antigravity-mcp.json) 示例。先在本地副本中替换 Node、项目、CLI 和策略文件的绝对路径，再把对应服务条目合并到目标客户端，保留其他配置。
+构建后，在安装目录运行 `node scripts/client-config.mjs codex`、`node scripts/client-config.mjs claude` 或 `node scripts/client-config.mjs antigravity`。脚本将本机 Node 与入口绝对路径填入对应模板，只输出配置。把 `ai-collab` 条目合并到目标客户端，保留其他配置。手动填写可参考 [Codex](../examples/codex.toml)、[Claude Code](../examples/claude-mcp.json) 或 [Antigravity](../examples/antigravity-mcp.json) 模板。宿主找不到对应 CLI 时按需补充文末的环境变量。
 
 也可以从 Claude Code 临时加载示例，启动新会话：
 
@@ -513,7 +513,7 @@ npm run records
 
 每项任务由独立后台 worker 运行。客户端断开、关闭 MCP 连接后任务继续执行；重新连接并使用任务 ID 即可查询或取消。两个客户端使用同一个状态目录时共享任务和并发限制，不需要额外守护进程或数据库。
 
-默认状态保存在项目 `.state/`，可用 `AI_COLLAB_STATE_DIR` 改到其他目录。目录和任务文件分别以 0700、0600 创建；输入材料、结果和错误保存在本机，不自动删除或上传。将两个客户端指向同一份源码即可默认共用状态目录。源码副本不同则需显式配置相同的 `AI_COLLAB_STATE_DIR`。
+源码版默认状态保存在项目 `.state/`，独立运行包默认使用 `~/.local/state/ai-collab-mcp` 并把可读记录放在其中的 `conversations/`。跨版本切换见[升级与停用](portable.md#升级回退和停用)。两种安装方式都可用 `AI_COLLAB_STATE_DIR` 改到其他目录。目录和任务文件分别以 0700、0600 创建；输入材料、结果和错误保存在本机，不自动删除或上传。将两个客户端指向同一份源码即可默认共用状态目录。源码副本不同则需显式配置相同的 `AI_COLLAB_STATE_DIR`。
 
 在共享锁内，服务按任务目录核对 `.state/.closed-v1`。索引只保存已结束的任务 ID 和创建时间，缺少索引时自动从任务文件重建。启动、续接和控制只检查未收录任务，列表按需加载最近 20 项。列表遇到损坏的记录会报告数量和最多 5 个 ID。已确认结束的记录损坏不影响调度，无法确认是否还在运行的记录会阻止新任务，避免遗漏写入冲突。
 
@@ -523,8 +523,8 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 
 | 环境变量 | 默认值 | 作用 |
 | --- | --- | --- |
-| `AI_COLLAB_STATE_DIR` | 项目 `.state/` | 所有客户端共用的本地状态目录 |
-| `AI_COLLAB_CONVERSATIONS_DIR` | 项目 `conversations/`；自定义状态目录时默认位于该目录内部 | 供人查看的 Markdown 记录目录，与模型上下文分开 |
+| `AI_COLLAB_STATE_DIR` | 源码版 `.state/`，独立包 `~/.local/state/ai-collab-mcp` | 所有客户端共用的本地状态目录 |
+| `AI_COLLAB_CONVERSATIONS_DIR` | 源码版项目 `conversations/`，独立包或指定状态目录时为状态目录内的 `conversations/` | 供人查看的 Markdown 记录目录，与模型上下文分开 |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | 由使用者在宿主配置中指定的绝对路径；任务参数不可覆盖，共享任务的客户端应使用同一策略 |
 | `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | 可选的显示配置绝对路径，独立于模型开关 |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | 自动回传全文的体积阈值；正安全整数，不是生成长度限制 |
