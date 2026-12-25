@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile, appendFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, rm, writeFile, appendFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -79,12 +79,13 @@ test('real PTY with local fakes: one display, resume, close, cancellation, polic
   const servers = [], frames = [];
   // Supply an already connected display endpoint before the worker starts.
   // The test never needs Terminal.app or a real provider.
-  const launch = m.launch.bind(m);
+  const write = m.store.write.bind(m.store);
   let accepted, closeDisplay = false;
-  m.launch = async (entry, parent) => {
-    if (entry.nativeView && !parent) {
+  m.store.write = async (entry, mode) => {
+    // The first write claims the directory exclusively, before the worker starts.
+    await write(entry, mode);
+    if (mode === 'create' && entry.nativeView && !entry.parentId) {
       const path = m.store.path(entry.id);
-      await mkdir(path, { mode: 0o700, recursive: true });
       const server = createServer(socket => {
         frames.push('');
         const index = frames.length - 1;
@@ -98,7 +99,6 @@ test('real PTY with local fakes: one display, resume, close, cancellation, polic
       servers.push(server);
       await new Promise((resolve, reject) => server.listen(join(path, 'view.sock'), resolve).on('error', reject));
     }
-    return launch(entry, parent);
   };
   t.after(async () => {
     for (const server of servers) server.close();

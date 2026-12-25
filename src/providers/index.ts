@@ -2,6 +2,7 @@ import type { Invocation, Provider, ProviderEvent, Settings, Task } from '../typ
 import { assertReadBoundary, assertSessionPolicy } from '../platforms.js';
 import { modelEnvironmentKeys } from '../types.js';
 import { validateTaskCapabilities } from '../task-capabilities.js';
+import { sourceOf } from '../routing.js';
 import { messageText } from '../harness.js';
 import { object, type Adapter } from './protocol.js';
 import * as codex from './codex.js';
@@ -20,10 +21,12 @@ export function invocation(task: Task, settings: Settings): Invocation {
   if (task.sessionPolicy === 'single-use' && task.resumeSessionId) throw new Error('A single-use session cannot resume history.');
   const access = task.access === 'read-only' ? 'Read-only access.' : 'Workspace edits permitted within the task.';
   // Some native lists preview the opening message. Keep it topical, without a second model call.
+  const sender = sourceOf(task);
+  const origin = sender === 'user' ? ' Sender: user (direct).' : sender === 'initiator' ? ' Sender: initiating AI.' : '';
   const envelope = {
     heading: task.sessionName && !task.resumeSessionId && task.provider !== 'claude' && task.sessionPolicy !== 'single-use'
       ? `【${task.sessionName}】` : undefined,
-    injection: `${instructions} ${access}`,
+    injection: `${instructions}${origin} ${access}`,
     referenceLabel: task.context ? 'Reference material:\n' : undefined,
   };
   const input = messageText(task, envelope);

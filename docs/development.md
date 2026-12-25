@@ -5,8 +5,8 @@
 ## 运行边界
 
 - MCP 的 `server.ts` 校验工具请求、决定等待和回传方式。`Manager` 在本机协调发起、续接、取消和恢复。等待断开只结束本次读取，后台 worker 独立执行。后续写入口也要经过同一组校验和任务锁。
-- `Store` 中的 `task.json` 保存任务状态和轮次关系。启动前锁内预留续接，worker 在调用前复查模型许可，运行中检查撤销。`.closed-v1` 缓存已结束的任务 ID 和创建时间，供历史枚举使用。Markdown、网页和 MCP 摘要从任务生成，不参与授权或续接判断。
-- 平台声明描述已接入的能力。`settings.ts` 负责运行命令配置。共享层校验能力组合，适配器负责原生命令、沙箱参数和事件解析。新增平台不借用其他平台的探测命令。
+- `Store` 中的 `task.json` 保存任务状态和轮次关系。启动前锁内预留续接，worker 在调用前复查模型许可，运行中检查撤销。`.closed-v1` 缓存已结束的任务 ID 和创建时间，供历史枚举和防止复用旧 ID 使用。Markdown、网页和 MCP 摘要从任务生成，不参与授权或续接判断。
+- 平台声明描述已接入的能力。`settings.ts` 统一解析 CLI 路径，供模型发现、档位探测和执行共用。共享层校验能力组合，适配器负责原生命令、沙箱参数和事件解析。新增平台不借用其他平台的探测命令。
 - 运行包分开构建服务、worker、记录导出、查看器和原生驱动。只读查看器按需启动，独立订阅状态。原生界面由 worker 按任务启动驱动，使用平台自己的执行通道。
 
 ## 改动定位
@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
+| 消息来源、目标、轮次与只读范围 | `routing.ts`、`Manager.followup`、`Store.read`、`viewer.ts` 的 `choose / send` | `manager`、`mcp`、`bundle`、`session-controls` |
 | 等待、长回复、选择读取 | `task-wait.ts`、`result-view.ts`、`Manager.get` | `task-wait`、`result-view`、`mcp` |
 | 模型选择、配置和思考强度 | `model-config.ts`、`effort.ts`、`settings.ts` | `model-config`、`effort` |
 | 模型禁用、撤销和运行中停机 | `model-policy.ts`、`manager.ts`、`worker.ts` | `model-policy`、`manager`、`bundle` |

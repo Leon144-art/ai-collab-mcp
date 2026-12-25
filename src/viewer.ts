@@ -6,6 +6,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { createServer as createSocket } from 'node:net';
 import { Store } from './store.js';
 import { active, type Task } from './types.js';
+import { sourceLabel } from './routing.js';
 import { messageText } from './harness.js';
 import { followAppearance } from './view-appearance.js';
 
@@ -23,21 +24,29 @@ if (restore && (!/^[\w-]{32}$/.test(restore.key) || !Number.isInteger(restore.po
   throw new Error('Invalid viewer endpoint.');
 }
 const key: string = restore?.key ?? randomBytes(24).toString('base64url');
-const clients = new Set<ServerResponse>();
+// A dashboard follows explicitly selected feeds. A scoped credential always
+// references exactly one Feed, including during replay and future selections.
+const clients = new Map<ServerResponse, Feed | 'dashboard'>();
 const feeds = new Map<string, Feed>();
+const grants = new Map<string, Feed>();
+let dashboards = 0;
 let selected: string | undefined;
 let origin: string;
 let opening = false;
-const appearance = followAppearance(process.env.CODEX_HOME!, prefs => send('appearance', prefs));
+const appearance = followAppearance(process.env.CODEX_HOME!, prefs => send('appearance', prefs, 'all'));
 
-function send(event: string, data: unknown, target?: ServerResponse) {
-  if (!target && !clients.size) return;
-  const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const client of target ? [target] : clients) {
-    if (client.destroyed) continue;
+function send(event: string, data: unknown, source: Feed | 'dashboard' | 'all', target?: ServerResponse) {
+  let frame: string | undefined;
+  function deliver(client: ServerResponse, scope?: Feed | 'dashboard') {
+    if (!scope || client.destroyed) return;
+    if (source !== 'all' && source !== scope &&
+        !(scope === 'dashboard' && source !== 'dashboard' && source.onDashboard)) return;
+    frame ??= `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     if (client.writableLength > 16 * 1024 * 1024) client.destroy();
     else client.write(frame);
   }
+  if (target) deliver(target, clients.get(target));
+  else for (const [client, scope] of clients) deliver(client, scope);
 }
 
 function metadata(task: Task) {
@@ -58,16 +67,16 @@ function details(task: Task, incremental = false) {
   return { ...calls, heading, injection, context: task.context, command, args, input: input ?? messageText(task, captured) };
 }
 
-function turn(task: Task, target?: ServerResponse) {
+function turn(task: Task, feed: Feed, target?: ServerResponse) {
   // Only the selected conversation's public execution data. No raw task, environment or in-progress drafts.
   const running = active(task.status);
   send('turn', {
-    id: task.id, root: task.rootId, round: task.round, name: task.sessionName,
+    id: task.id, root: task.rootId, round: task.round, name: task.sessionName, sender: sourceLabel(task),
     provider: task.provider, model: task.reportedModel ?? task.model, time: task.createdAt,
     question: task.prompt, status: running ? 'running' : task.status,
     answer: running ? undefined : task.result, error: running ? undefined : task.error,
     meta: metadata(task), trace: details(task),
-  }, target);
+  }, feed, target);
 }
 
 // Watch only the tail of each selected chain. Earlier bodies stay on disk until a page reconnects.
@@ -79,13 +88,21 @@ class Feed {
   private sentFrame = false;
   private ids = new Set<string>();
   private tail: string;
-  constructor(readonly root: string) { this.tail = root; }
+  private previous?: string;
+  onDashboard = false;
+  subscribers = 0;
+  token?: string;
+  readonly ready: Promise<void>;
+  constructor(readonly root: string) {
+    this.tail = root;
+    this.ready = this.refresh();
+  }
 
   private schedule = () => {
     if (this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.refresh().catch(() => send('unavailable', this.root));
+      void this.refresh().catch(() => send('unavailable', this.root, this));
     }, 60);
   };
 
@@ -98,24 +115,26 @@ class Feed {
           this.watcher = watch(store.path(id), (_, file) => {
             if (!file || file === 'task.json') this.schedule();
           });
-          this.watcher.on('error', () => { this.close(); send('unavailable', this.root); });
+          this.watcher.on('error', () => { this.close(); send('unavailable', this.root, this); });
         }
-        const task = await store.read(id);
-        if (task.rootId !== this.root || (id !== this.root && !this.ids.has(task.parentId ?? ''))) throw new Error('Invalid chain.');
+        const task = await store.read(id, this.root);
+        if (task.parentId !== this.previous) throw new Error('Invalid chain.');
+        const observed = this.subscribers || (this.onDashboard && dashboards);
         const revision = id + (active(task.status) ? 'running' : task.status);
         if (this.last !== revision) {
           this.ids.add(id);
           this.last = revision;
           this.sentFrame = !!task.trace;
-          if (clients.size) turn(task);
-        } else if (clients.size && active(task.status) && task.trace) {
-          send('trace', { id, meta: metadata(task), trace: details(task, this.sentFrame) });
+          if (observed) turn(task, this);
+        } else if (observed && active(task.status) && task.trace) {
+          send('trace', { id, meta: metadata(task), trace: details(task, this.sentFrame) }, this);
           this.sentFrame = true;
         }
         if (!task.continuedBy) break;
         if (this.ids.has(task.continuedBy)) throw new Error('Invalid chain.');
         this.watcher.close();
         this.watcher = undefined;
+        this.previous = id;
         this.tail = task.continuedBy;
       }
     });
@@ -124,10 +143,13 @@ class Feed {
   }
 
   async replay(client: ServerResponse) {
+    let previous: string | undefined;
     for (const id of [...this.ids]) {
       if (client.destroyed) return;
-      const task = await store.read(id);
-      if (task.rootId === this.root) turn(task, client);
+      const task = await store.read(id, this.root);
+      if (task.parentId !== previous) throw new Error('Invalid chain.');
+      turn(task, this, client);
+      previous = id;
     }
   }
 
@@ -140,21 +162,37 @@ class Feed {
 }
 
 async function choose(id: string) {
-  if (id.startsWith('?')) {
-    if (!clients.size) return { idle: true };
+  const scoped = id.startsWith('!');
+  if (scoped) id = id.slice(1);
+  else if (id.startsWith('?')) {
+    if (!dashboards) return { idle: true };
     id = id.slice(1);
   }
   const { rootId } = await store.read(id);
-  let feed = feeds.get(rootId);
-  if (!feed) {
-    feed = new Feed(rootId);
+  const existing = feeds.get(rootId);
+  const feed = existing ?? new Feed(rootId);
+  if (!existing) {
     feeds.set(rootId, feed);
-    try { await feed.refresh(); }
-    catch (error) { feed.close(); feeds.delete(rootId); throw error; }
+    feed.onDashboard = !scoped;
+    void feed.ready.catch(() => { feed.close(); feeds.delete(rootId); });
+  }
+  await feed.ready;
+  if (scoped) {
+    if (feed.subscribers) return { view_reused: true };
+    if (!feed.token) {
+      feed.token = randomBytes(24).toString('base64url');
+      grants.set(feed.token, feed);
+    }
+    if (!clients.size) scheduleStop();
+    return { view_url: `${origin}/#${feed.token}` };
+  }
+  if (!feed.onDashboard) {
+    feed.onDashboard = true;
+    for (const [client, scope] of clients) if (scope === 'dashboard') await feed.replay(client);
   }
   selected = rootId;
-  send('focus', selected);
-  if (clients.size) return { view_reused: true };
+  send('focus', selected, 'dashboard');
+  if (dashboards) return { view_reused: true };
   if (opening) return { view_pending: true };
   opening = true;
   scheduleStop();
@@ -175,21 +213,31 @@ const http = createServer((req, res) => {
       data => res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' }).end(data), denied);
     return;
   }
-  if (req.url !== '/events/' + key) return denied();
+  const token = req.url?.match(/^\/events\/([\w-]{32})$/)?.[1];
+  const scope = token === key ? 'dashboard' : token && grants.get(token);
+  if (!scope) return denied();
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
   res.write('retry: 1500\n\n');
   clearTimeout(idle);
-  opening = false;
-  clients.add(res);
-  send('appearance', appearance(), res);
-  res.on('close', () => { clients.delete(res); if (!clients.size) scheduleStop(); });
+  if (scope === 'dashboard') { opening = false; dashboards++; }
+  else scope.subscribers++;
+  clients.set(res, scope);
+  send('appearance', appearance(), 'all', res);
+  res.on('close', () => {
+    clients.delete(res);
+    if (scope === 'dashboard') dashboards--;
+    else scope.subscribers--;
+    if (!clients.size) scheduleStop();
+  });
   void (async () => {
-    for (const feed of feeds.values()) {
+    for (const feed of scope === 'dashboard' ? feeds.values() : [scope]) {
       if (res.destroyed) return;
+      if (scope === 'dashboard' && !feed.onDashboard) continue;
       try { await feed.replay(res); }
-      catch { send('unavailable', feed.root, res); }
+      catch { send('unavailable', feed.root, feed, res); }
     }
-    if (selected) send('focus', selected, res);
+    const focus = scope === 'dashboard' ? selected : scope.root;
+    if (focus) send('focus', focus, scope, res);
   })();
 });
 
@@ -207,11 +255,12 @@ function stop() {
   control.close();
   http.close();
   for (const feed of feeds.values()) feed.close();
-  for (const client of clients) client.end();
+  for (const client of clients.keys()) client.end();
   http.closeAllConnections();
 }
 let idle: NodeJS.Timeout;
 function scheduleStop() {
+  if (clients.size) return;
   clearTimeout(idle);
   // The listening sockets keep the live viewer up. Closing a stream during shutdown
   // must not keep the old process alive for a second idle grace period.

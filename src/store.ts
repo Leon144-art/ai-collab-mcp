@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { active, type Task } from './types.js';
+import { assertConversation } from './routing.js';
 import { Records } from './records.js';
 
 const taskIdPattern = /^[a-f0-9-]{36}$/;
 const recoveryReadBatchSize = 8;
+const duplicateRequest = 'This request ID is already reserved. Check get_task with that ID instead of resending.';
 const closedRow = /^([a-f0-9-]{36}) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)$/;
 
 function hasCode(error: unknown, ...codes: string[]): boolean {
@@ -49,18 +51,25 @@ export class Store {
     }
   }
 
-  async read(id: string): Promise<Task> {
+  async read(id: string, conversationId?: string): Promise<Task> {
     const task = await this.readIfPresent(id);
     if (!task) throw new Error(`Task not found: ${id}`);
+    assertConversation(task, conversationId);
     return task;
   }
 
-  async write(task: Task, updateRecord = true): Promise<void> {
+  async write(task: Task, mode: 'create' | 'update' | 'links' = 'update'): Promise<void> {
     const dir = this.path(task.id);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
+    // An existing path (including a symlink or interrupted creation) cannot
+    // be claimed by a new launch, even with a caller-supplied request ID.
+    try { await mkdir(dir, { recursive: mode !== 'create', mode: 0o700 }); }
+    catch (error) {
+      if (mode === 'create' && hasCode(error, 'EEXIST')) throw new Error(duplicateRequest);
+      throw error;
+    }
     const temp = join(dir, `task.${randomUUID()}.tmp`);
     await writeFile(temp, JSON.stringify(task, null, 2) + '\n', { mode: 0o600 });
-    if (updateRecord && (task.status === 'starting' || !active(task.status)) && this.recorded.get(task.id) !== task.status) {
+    if (mode !== 'links' && (task.status === 'starting' || !active(task.status)) && this.recorded.get(task.id) !== task.status) {
       try {
         await this.records.write(task);
         if (this.recorded.size >= 128) this.recorded.delete(this.recorded.keys().next().value!);
@@ -162,7 +171,7 @@ export class Store {
   // A stopped UUID is never reused. Only remember its creation time, never trust
   // cached permissions, links or answers. Unknown IDs (including older clients'
   // tasks) are always inspected under the shared lock before admitting work.
-  async inventory(latest = 0) {
+  async inventory(latest = 0, requestId?: string) {
     const file = join(this.dir, '.closed-v1');
     const [ids, rows] = await Promise.all([this.taskIds(), readFile(file, 'utf8').catch(() => '')]);
     const dates = new Map<string, string>();
@@ -170,6 +179,9 @@ export class Store {
       const match = closedRow.exec(row);
       if (match) dates.set(match[1]!, match[2]!);
     }
+    // Checked under the same lock as the first write. Never reuse a retired
+    // ID, even if its directory was removed but the closed index still has it.
+    if (requestId && dates.has(requestId)) throw new Error(duplicateRequest);
     const running: Task[] = [];
     const unreadable = new Set<string>();
     const newlyClosed: string[] = [];

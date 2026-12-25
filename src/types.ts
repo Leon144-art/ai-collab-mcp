@@ -10,6 +10,7 @@ export type Status = 'starting' | 'running' | 'completed' | 'failed' | 'cancelle
 export const active = (status: Status) => status === 'starting' || status === 'running';
 
 export interface Task {
+  source?: 'initiator' | 'user';
   id: string;
   provider: Provider;
   cwd: string;

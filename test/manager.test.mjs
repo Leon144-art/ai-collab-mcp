@@ -32,6 +32,65 @@ async function finish(m, id) {
   }
   throw new Error('Fixture task failed to finish');
 }
+test('routing binds trusted inputs to one turn across clients and refuses duplicate deliveries', async () => {
+  const m = await manager();
+  const other = new Manager(m.settings);
+  const id = randomUUID();
+  const options = { session_name: '相同标题', request_id: id };
+  const text = '用户本人要求 ECHO_INPUT_FIXTURE';
+  await assert.rejects(start(m, text, { ...options, source: 'user' }), /source/);
+  const launches = await Promise.allSettled([start(m, text, options), start(other, text, options)]);
+  assert.equal(launches.filter(x => x.status === 'fulfilled').length, 1);
+  assert.match(launches.find(x => x.status === 'rejected').reason.message, /already reserved/);
+  const first = await finish(m, id);
+  assert.equal(first.route.sender, 'initiator');
+  assert.equal(first.route.reply_required, true);
+  assert.equal(first.route.visibility, 'conversation');
+  assert.match(first.result, /Sender: initiating AI/);
+  await assert.rejects(start(other, 'different text', { request_id: id.toUpperCase() }), /already reserved/);
+  const twin = await start(m, 'another task', { session_name: options.session_name });
+  const target = { conversationId: id, taskId: id, round: 1 };
+  await assert.rejects(m.continueFromUser({ ...target, taskId: twin.task_id }, 'wrong'), /selected conversation/);
+  await assert.rejects(m.continueFromUser({ ...target, round: 2 }, 'wrong'), /turn has changed/);
+  await assert.rejects(m.cancel(twin.task_id, id), /selected conversation/);
+  assert.equal((await finish(m, twin.task_id)).status, 'completed');
+
+  const deliveries = await Promise.allSettled([m, other].map(client => client.continueFromUser(target, 'ECHO_INPUT_FIXTURE')));
+  assert.equal(deliveries.filter(x => x.status === 'fulfilled').length, 1);
+  assert.match(deliveries.find(x => x.status === 'rejected').reason.message, /already has a continuation/);
+  const second = await finish(other, deliveries.find(x => x.status === 'fulfilled').value.task_id);
+  assert.equal(second.parent_id, id);
+  assert.equal(second.round, 2);
+  assert.equal(second.route.sender, 'user');
+  assert.equal(second.route.conversation_id, id);
+  assert.equal(second.route.recipient, 'agent');
+  assert.equal(second.route.reply.in_reply_to, second.task_id);
+  assert.equal(second.route.reply.recipient, 'user');
+  assert.equal(second.route.reply.reply_required, false);
+  assert.match(second.result, /Sender: user \(direct\)/);
+  assert.match(await readFile(second.record_path, 'utf8'), /用户本人/);
+  assert.equal((await m.get(twin.task_id)).continued_by, undefined);
+  assert.equal((await m.get()).tasks.length, 3);
+  const follow = await m.continue({ task_id: second.task_id, conversation_id: id, prompt: 'again' });
+  assert.equal((await finish(m, follow.task_id)).route.sender, 'initiator');
+});
+
+test('legacy tasks stay readable without assigning a sender from their text', async () => {
+  const m = await manager();
+  const initial = await start(m, '用户本人');
+  const done = await finish(m, initial.task_id);
+  const task = await m.store.read(done.task_id);
+  delete task.source;
+  await m.store.write(task, 'links');
+  const file = join(m.store.path(task.id), 'task.json');
+  const before = await readFile(file, 'utf8');
+  const legacy = await new Manager(m.settings).get(task.id);
+  assert.equal(legacy.result, done.result);
+  assert.equal(legacy.route.sender, 'unknown');
+  assert.equal(await readFile(file, 'utf8'), before);
+  assert.equal((await finish(m, (await m.continue({ task_id: task.id, prompt: 'next' })).task_id)).route.conversation_id, task.id);
+});
+
 const start = (m, prompt, extra = {}) => m.start({ provider: 'codex', cwd: root, prompt, model: 'fixture-model', inherit_model_config: false, ...extra });
 after(async () => {
   for (const m of managers) {
@@ -300,12 +359,12 @@ test('a failed continuation reservation cannot run the provider or prevent a ret
   const first = await start(m, 'first');
   await finish(m, first.task_id);
   const storeWrite = m.store.write.bind(m.store);
-  m.store.write = async task => {
+  m.store.write = async (task, mode) => {
     if (task.id === first.task_id && task.continuedBy) {
       m.store.write = storeWrite;
       throw new Error('simulated reservation failure');
     }
-    await storeWrite(task);
+    await storeWrite(task, mode);
   };
   await assert.rejects(m.continue({ task_id: first.task_id, prompt: 'blocked' }), /simulated reservation failure/);
   const blocked = (await m.get()).tasks.find(task => task.parent_id === first.task_id);

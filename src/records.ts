@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { sourceLabel } from './routing.js';
 import type { Task } from './types.js';
 
 const idPattern = /^[a-f0-9-]{36}$/;
@@ -44,7 +45,7 @@ export class Records {
     const sections = [
       `# ${name || round}`,
       ...(name ? [round] : []),
-      `${task.provider}${task.model ? ` / ${task.model}` : ''} · ${task.createdAt}\n\n状态：${task.status}`,
+      `${task.provider}${task.model ? ` / ${task.model}` : ''} · ${task.createdAt}\n\n状态：${task.status} · ${sourceLabel(task)}`,
       `任务 ID：${task.id}${task.sessionId ? `\n\n原生 session：${task.sessionId}` : ''}`,
       task.operation ? '## 原生会话操作\n\n' + quote(JSON.stringify({ operation: task.operation, options: task.controlOptions ?? {}, session_id: task.resumeSessionId }, null, 2))
         : '## 发给对方的任务\n\n' + quote(task.prompt),
