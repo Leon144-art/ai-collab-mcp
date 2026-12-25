@@ -24,10 +24,14 @@ const operator: Awaited<ReturnType<typeof import('./interact.js').createInteract
 const store = operator?.store ?? new Store(process.cwd());
 let page = await readFile(new URL('./viewer.html', import.meta.url), 'utf8');
 if (operator) {
-  const composer = await readFile(new URL('./composer.html', import.meta.url), 'utf8');
-  const [ui, code] = composer.split('<script>');
-  if (!ui || !code) throw new Error('Missing interaction panel.');
-  page = page.replace('<!-- operator -->', () => ui).replace('/* operator */', () => code.replace('</script>', ''));
+  const parts = await Promise.all(['composer', 'session-panel'].map(async name => {
+    const html = await readFile(new URL('./' + name + '.html', import.meta.url), 'utf8');
+    const [ui, code] = html.split('<script>');
+    if (!ui || !code) throw new Error('Missing interaction panel.');
+    return { ui, code: code.replace('</script>', '') };
+  }));
+  page = page.replace('<!-- operator -->', () => parts.map(p => p.ui).join(''))
+    .replace('/* operator */', () => parts.map(p => p.code).join('\n'));
 }
 const inline = page.toString().match(/<script>([\s\S]*?)<\/script>/)?.[1];
 if (!inline) throw new Error('Missing viewer script.');

@@ -66,6 +66,7 @@ try {
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
   await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
+  await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));
   // Publish only after all entry points and notices have been generated successfully.
   try { await rename(output, previous); oldOutput = true; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }

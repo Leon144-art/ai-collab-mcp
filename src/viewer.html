@@ -288,7 +288,10 @@ function fields(panel, title, rows) {
     const text = typeof value === 'boolean' ? (value ? '是' : '否') : display(value);
     list.append(node('dt','',name),node('dd','',text));
   }
-  if (list.childElementCount) panel.append(node('h2','',title),list);
+  if (list.childElementCount) {
+    if (title) panel.append(node('h2','',title));
+    panel.append(list);
+  }
 }
 function renderMeta(panel,t) {
   const m = t.meta || {};
@@ -313,13 +316,18 @@ function renderMeta(panel,t) {
     ['退出码',m.exitCode]
   ]);
 }
+const usageLabels = new Map([
+  ['session','整个会话'],['turn_main_loop','本轮主流程'],['last_reported_step','最后报告的步骤'],
+  ['interim','进行中'],['final','最终报告'],['includes_cache','含缓存'],['excludes_cache','不含缓存']
+]);
 function renderUsage(panel,t) {
   panel.replaceChildren();
   for (const r of t.meta?.usageReports || []) {
-    fields(panel,r.model || 'Token 用量',[
-      ['来源',r.source],['范围',r.scope],['报告状态',r.report_status],['输入统计口径',r.input_basis],
+    fields(panel,r.model || (panel.id === 'session-accounting' ? '' : 'Token 用量'),[
+      ['范围',usageLabels.get(r.scope) || r.scope],['报告状态',usageLabels.get(r.report_status) || r.report_status],
+      ['输入统计口径',usageLabels.get(r.input_basis) || r.input_basis],
       ['输入',r.input_tokens],['输出',r.output_tokens],['缓存读取',r.cache_read_input_tokens],
-      ['缓存写入',r.cache_write_input_tokens],['推理输出',r.reasoning_output_tokens]
+      ['缓存写入',r.cache_write_input_tokens],['推理输出',r.reasoning_output_tokens],['来源',r.source]
     ]);
   }
   if (!panel.childElementCount) panel.append(node('p','',t.status === 'running' ? '等待用量报告' : '未收到用量报告'));

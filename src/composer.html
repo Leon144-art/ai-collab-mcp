@@ -47,6 +47,7 @@ main{width:100%;flex:1;padding-bottom:28px}
     <option value="direct">私聊 ▾</option>
     <option value="notify">公开同步 ▾</option>
    </select>
+   <button id="session-button" aria-haspopup="dialog">会话</button>
    <button id="control">接管</button><button id="stop" hidden>停止生成</button>
    <button id="clear" hidden>撤回同步</button><button id="withdraw" hidden>撤回排队</button>
    <button id="submit">发送至下一轮</button>
@@ -122,6 +123,10 @@ function refreshPanel(typing = false) {
   submit.disabled = !canSend() || !draft.value.trim() || (!stale && (sync ? !checked.size || d.text.length > 4000
     : !!s.queued || (!direct && s.restricted) || (direct && !!s.notice) || t.meta.sessionPolicy === 'single-use'));
 }
+async function operatorRequest(data) {
+  const response = await fetch('/action', {method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  return response.json();
+}
 async function act(action) {
   const root = displayed, t = latest.get(root), d = activeDraft(), s = stateFor(root);
   if (!canSend()) return;
@@ -143,9 +148,8 @@ async function act(action) {
   d.feedback = '正在提交…';
   refreshPanel();
   try {
-    const response = await fetch('/action', {method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)});
-    const result = await response.json();
-    if (!response.ok) { d.feedback = result.error; return; }
+    const result = await operatorRequest(data);
+    if (result.error) { d.feedback = result.error; return; }
     if (result.results) {
       d.feedback = result.results.map(row => row.root.slice(0,8)+' · '+(row.error || row.status)).join('\n');
       for (const item of data.targets) if (checked.get(item.conversationId) === item) checked.delete(item.conversationId);

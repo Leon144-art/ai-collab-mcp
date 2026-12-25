@@ -25,6 +25,7 @@
 | 原生会话操作 | `session-controls.ts`、`providers/session-*.ts` | `session-controls`、`bundle` |
 | 发起方准备和按需观察 | `guidance.ts`、根目录 `guidance/` | `guidance`、`mcp` |
 | 本地记录和导出 | `records.ts`、`Store.write`、`task-details.ts`、根目录 `scripts/export-records.mjs` | `task-details`、`records`、`manager` |
+| 独立会话、档位和压缩入口 | `operator-session.ts`、`session-panel.html`、`Manager.startFromUser / compactFromUser` | `interact`、`session-controls`、`model-config` |
 | 本人入口、接管、排队、私聊与通知 | `interact.ts`、`Store.checkControl`、`Manager.continueFromUser`、`routing.ts` 的 `publicTurn`、`composer.html` | `interact`、`manager`、`bundle` |
 | 显示默认值、进程复用、事件推送 | `view-defaults.ts`、`view-client.ts`、`viewer.ts` | `mcp`、`bundle` |
 | 回放、详情权限与文件活动 | `viewer.ts` 的 `Feed`、`view-data.ts`、`viewer.html` | `view-history`、`bundle`、`interact`、`viewer` |
@@ -36,7 +37,7 @@
 
 每条已选会话只监听末轮。首次从旧任务 ID 打开时要沿后继定位末轮，从末轮打开可省去这段查找。回放从末轮往前读取，按 8 轮、问答及错误合计 131,072 个 UTF-16 码元分页，单轮超出时保持完整。分页边界可能多读一轮以判断是否放得下。详情接口复用现有凭据，同时检查会话、轮次和私聊范围。仅展开文件活动时解析已存工具参数，不访问所列路径。
 
-本人交互由 `viewer.js --interact` 单独启动，动态加载 `interact.js` 和 `composer.html`。MCP 的只读进程没有写路由。每次交互启动一个本机进程，最多监听 8 条会话的末轮。排队复用文件变更事件，正文只留在内存。控制标记由同一任务锁协调。服务与交互入口共享构建模块，更新时整体替换 `dist/`，不得只复制入口脚本。
+本人交互由 `viewer.js --interact` 单独启动，仅在该入口加载 `interact.js`、`composer.html` 和 `session-panel.html`。新建会话只把本人明确创建的任务加入当前窗口。打开面板读取本地许可和能力声明，选择模型才查询档位，复用配置模块的缓存。MCP 的只读进程没有写路由。每次交互启动一个本机进程，最多监听 8 条会话的末轮。排队复用文件变更事件，正文只留在内存。控制标记由同一任务锁协调。服务与交互入口共享构建模块，更新时整体替换 `dist/`，不得只复制入口脚本。
 
 ## Git 工作流
 
