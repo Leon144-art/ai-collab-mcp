@@ -1,0 +1,73 @@
+# 开发规范
+
+在仓库根目录执行命令。先看 [AGENTS.md](../AGENTS.md) 的交付约定，随后按任务查表。运行参数见 [工具参考](reference.md)。
+
+## 改动定位
+
+下表中的实现路径相对 `src/`，测试栏给出 `test/<名称>.test.mjs` 的名称。先查对应符号及其调用方，跨越接口时再沿依赖追踪。
+
+| 改动 | 先查实现 | 优先验证 |
+| --- | --- | --- |
+| MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
+| 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
+| 等待、长回复、选择读取 | `task-wait.ts`、`result-view.ts`、`Manager.get` | `task-wait`、`result-view`、`mcp` |
+| 模型选择、配置和思考强度 | `model-config.ts`、`effort.ts`、`settings.ts` | `model-config`、`effort` |
+| 模型禁用、撤销和运行中停机 | `model-policy.ts`、`manager.ts`、`worker.ts` | `model-policy`、`manager`、`bundle` |
+| 能力声明、权限和运行参数 | `platforms.ts`、`task-capabilities.ts`、`providers/index.ts`、对应适配器 | `platforms`、`task-capabilities`、`manager` 或平台测试 |
+| 原生会话操作 | `session-controls.ts`、`providers/session-*.ts` | `session-controls`、`bundle` |
+| 发起方准备和按需观察 | `guidance.ts`、根目录 `guidance/` | `guidance`、`mcp` |
+| 本地记录和导出 | `records.ts`、`Store.write`、根目录 `scripts/export-records.mjs` | `records`、`manager` |
+| 显示默认值、进程复用、事件推送 | `view-defaults.ts`、`view-client.ts`、`viewer.ts` | `mcp`、`bundle` |
+| 工具轨迹、页面和排版 | `harness.ts`、`viewer.html`、`view-appearance.ts`、`view-*.mjs`、`view-style.css` | `viewer`、`bundle` |
+| 原生界面 | `native-view.ts`、`providers/*-native.ts`，终端使用 `native-terminal.ts` | `native-view`、`antigravity` |
+| 构建、依赖与运行包 | 根目录 `scripts/build.mjs`、`scripts/compact.mjs`、依赖锁文件 | `bundle`、无依赖检查 |
+
+## Git 工作流
+
+1. **确定基线。** 用 `git status --short --branch`、`git diff --stat`、`git diff --cached --stat` 和 `git worktree list` 区分已有工作与本次范围。新工作树只继承提交。需要未提交的实现时先确认归属和基线，不能在旧提交上假定文件齐全。
+2. **规划提交。** 按目的和依赖排序，功能与对应测试、接口说明一起交付。无关修复、重构或独立文档另组。同一文件跨组用 `git add -p`。不要为凑数量拆出无法构建的中间状态。
+3. **选择工作树。** 小修订沿用合适的当前分支。影响日常构建、长周期或需并行验证时优先独立 worktree。已有对应工作树时直接复用。确认目标分支、目录和授权后才创建。
+4. **审阅与提交。** 指定文件暂存，检查 `git diff --cached --stat`、`git diff --cached` 和 `git diff --cached --check`。若混有他人的暂存内容，隔离本组，不能直接提交整个索引。未跟踪文件另查。排除凭据、个人策略、会话记录、日志、构建产物和依赖。提交后核对 `git log -1 --oneline` 及剩余状态。
+5. **交付。** 按仓库已有风格用简短的 `feat:`、`fix:`、`docs:` 等标题描述结果。保留用户作者身份，不自动附加 AI 署名。合入前对照基线审查整组差异、兼容性和验证结果。
+
+本仓库目前使用原生 Git。有 `.git-project.json` 时遵循适用的 `git project` 规则，包括状态检查、分组及提交前审计。无需为普通任务初始化配置。
+
+例如，先提交能独立使用的消息路由和隔离测试，再提交使用该接口的界面、交互测试与使用说明。若两部分必须同时升级才能运行，则合为一次提交。
+
+## 开发环境与验证
+
+Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist/`，也要检查环境变量是否显式指向共享状态。日常客户端配置、登录、模型开关位于仓库之外，工作树不会隔离它们。
+
+| 场景 | 在开发目录执行 |
+| --- | --- |
+| 初次开发、锁文件更新或精简后恢复依赖 | `npm ci --ignore-scripts` |
+| 仅改文档 | 检查受影响链接、锚点、命令、示例和 `git diff --check`，无需安装依赖 |
+| 只测已编译模块的逻辑 | `./node_modules/.bin/tsc && node --test test/result-view.test.mjs`，替换成目标测试 |
+| 测试还读取运行包、页面或启动 worker | `./node_modules/.bin/tsc && node scripts/build.mjs && node --test --test-concurrency=1 test/mcp.test.mjs`，按需选测试文件 |
+| 只构建运行包 | `npm run build` 做类型检查并重建 `dist/`，不更新 `.test-dist/` |
+| 跨模块变更、集成或交付基线 | `npm test` 编译测试模块、重建运行包、执行完整模拟回归。已覆盖的相同检查无需再跑 |
+| 检查已有运行包 | `npm run check:runtime` 直接检查已有 `dist/`，不能证明尚未构建的源码已生效 |
+
+**验证要匹配风险。** 协议变更覆盖旧客户端、省略参数、显式覆盖和非法组合。状态变更覆盖取消、重连、重复事件和进程中断。权限变更覆盖拒绝路径，确认拒绝时没有启动 CLI。界面改动验证真实操作及同步，在报告中区分模拟事件、原生运行和实际可见效果。
+
+**性能要有对照。** 保持输入和环境一致，选取相关指标，如启动次数、读取字节、回传长度、等待延迟、空闲进程或内存。比较关闭和开启功能两种情况，同时检查答案完整性。区分字符数、模型报告的 token、缓存命中和实际计费。历史数据仅见 [早期验证记录](verification-history.md)。
+
+### 运行包与真实测试
+
+- `scripts/build.mjs` 将服务、worker、记录导出、查看页和原生驱动分别打包，排版资源按需加载。保留 `dist/THIRD_PARTY_NOTICES.txt` 及随包法律注释。只在验证完成且需要精简时执行 `npm run compact`。它会移走依赖，检查通过后删除 `node_modules/` 和 `.test-dist/`，失败则恢复依赖。日常运行保留 `dist/`、`guidance/` 和项目的 ESM 配置。
+- 自动回归用临时策略、模拟 CLI 和隔离目录。执行 `npm run smoke` 会消耗真实额度，默认每个指定平台发起一轮并续接一轮。先确认用户授权、平台、完整型号、许可与会话能力。按平台用 `AI_COLLAB_SMOKE_<大写平台ID>_MODEL` 指定模型。单次模式只发一轮并核验续接受阻，须先确认平台支持。
+
+真实测试前先恢复开发依赖并构建。下列示例互相独立，仅在需要核验对应路径时选择一条。
+
+```sh
+AI_COLLAB_SMOKE_CODEX_MODEL='<已选模型ID>' npm run smoke -- codex
+AI_COLLAB_SMOKE_CLAUDE_MODEL='<已选模型ID>' npm run smoke -- claude
+AI_COLLAB_SMOKE_CODEX_MODEL='<已选模型ID>' AI_COLLAB_SMOKE_CLAUDE_MODEL='<已选模型ID>' npm run smoke -- --single-use codex claude
+```
+
+## 接入新平台
+
+1. 先核对原生 CLI 的版本、协议和限制。在 `src/platforms.ts` 登记会话、权限及可选能力，区分已有证据、待实测和未接入。保留未指定能力时的旧行为。
+2. 在 `src/providers/` 实现 `invoke` 和 `parse`，由 `index.ts` 注册，共用协议见 `protocol.ts`。任务材料走标准输入，防止文本被当作 shell 命令。区分进程退出、工具错误、原生终态和会话 ID。
+3. 按能力接入可执行文件、模型配置、思考强度、权限和会话操作。只为已支持的操作注册驱动。平台没有等价能力时明确告知，不能默默放宽权限或重发。
+4. 同步模拟 CLI、临时策略、声明、测试、示例和 [工具参考](reference.md)。覆盖启动、续接或明确拒绝、错误、取消、长输出及禁用拦截。平台观察属于发起方可选资料，不是适配器前置条件。
