@@ -1,6 +1,7 @@
 {
   "name": "ai-collab-mcp",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Local MCP tools for bounded collaboration through native AI CLIs",
   "type": "module",
