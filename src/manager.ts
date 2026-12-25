@@ -31,7 +31,7 @@ export const startSchema = z.object({
   session_name: z.string().trim().min(1).max(80)
     .refine(value => !value.startsWith('-') && !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value), 'Use a single-line topic.')
     .optional().describe('Usually omit for automatic naming. Keep a user-supplied title. If a custom title helps, describe the task briefly and naturally. The recipient may see it.'),
-  prompt: z.string().trim().min(1).max(100_000).describe('Self-contained task, requested output and scope.'),
+  prompt: z.string().trim().min(1).max(100_000).describe('Ask the question directly. Include relevant scope and explicit requirements.'),
   cwd: z.string().min(1).describe('Absolute work directory. Isolate materials for independent review.'),
   context: z.string().max(200_000).optional().describe('Selected reference material.'),
   access: z.enum(['read-only', 'workspace-write']).default('read-only')

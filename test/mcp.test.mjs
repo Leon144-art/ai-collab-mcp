@@ -34,6 +34,7 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
   };
   let client = await connect();
   try {
+    assert.match(client.getInstructions(), /Read-only files and independent review do not imply offline work/);
     const tools = (await client.listTools()).tools;
     assert.ok(tools.find(tool => tool.name === 'start_task').inputSchema.required.includes('model'));
     assert.equal(tools.find(tool => tool.name === 'start_task').inputSchema.properties.effort.enum, undefined);

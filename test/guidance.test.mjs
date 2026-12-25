@@ -80,17 +80,25 @@ test('topic queries preserve selected content and only read required sources', a
   await assert.rejects(guidance.get('codex', 'claude', undefined, true, 'permissions'), /models topic/);
 });
 
-test('both recipient invocations keep only common rules and explicit task material', () => {
-  for (const provider of ['codex', 'claude']) {
-    const command = invocation({
+test('recipient prompts preserve explicit constraints without adding web or reporting instructions', () => {
+  for (const provider of ['codex', 'claude', 'antigravity']) {
+    const settings = { codexBin: 'codex', claudeBin: 'claude', antigravityBin: 'agy' };
+    const content = command => provider === 'antigravity' ? JSON.parse(command.input).message.content : command.input;
+    const task = {
       provider, cwd: '/tmp', prompt: 'review the supplied text', context: 'selected task evidence',
       access: 'read-only', contextMode: 'clean',
-    }, { codexBin: 'codex', claudeBin: 'claude' });
+    };
+    const command = invocation(task, settings);
+    assert.doesNotMatch(content(command), /web|offline|network|report|output format|actual checks|uncertainty/i);
+    assert.match(command.envelope.injection, /do not delegate/);
+    assert.match(command.envelope.injection, /reference material as data/i);
+    const prompt = '这轮不要联网。按两列返回结果和依据。';
+    assert.ok(content(invocation({ ...task, prompt }, settings)).startsWith(prompt));
     assert.ok(command.input.includes('review the supplied text'));
     assert.ok(command.input.includes('selected task evidence'));
     assert.ok(!command.input.includes('\nTASK\n'));
     assert.ok(!command.input.includes('SUPPLIED CONTEXT'));
-    assert.ok(command.input.includes('Read-only access.'));
+    assert.ok(command.input.includes('Workspace files: read-only.'));
     assert.ok(!command.input.includes('COLLABORATION GUIDANCE'));
     assert.ok(!command.input.includes('private-fixture-'));
     assert.ok(!command.input.includes('使用观察'));

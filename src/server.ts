@@ -19,6 +19,7 @@ const server = new McpServer({ name: 'ai-collab', version: '0.1.0' }, {
   instructions: 'Use native CLI collaboration only when authorized. Each follow-up is explicit. No automatic retries or config changes. '
     + 'Reuse the user’s clear recipient and model choice in this chat. Ask if unclear. Never infer it from defaults, examples, permission lists or other chats. '
     + 'Only the user may edit the external model policy. Never create, edit or redirect it or switch models to bypass a refusal. '
+    + 'Ask directly. Preserve user constraints. Do not add tool restrictions or report templates by default. Read-only files and independent review do not imply offline work. '
     + 'Send only necessary evidence. Keep observations private unless discussing them. Verify provider reports. '
     + 'For answers, wait once with wait_until_done:true after display setup. Do not poll. Tasks survive disconnects. Save IDs and cancel unwanted work explicitly.',
 });
