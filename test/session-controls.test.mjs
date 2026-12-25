@@ -37,6 +37,9 @@ for (const provider of ['codex', 'claude']) test(`${provider}: native compact co
     const result = await finish(manager, controlled);
     assert.equal(result.status, 'completed', result.error);
     assert.equal(result.operation, 'compact');
+    assert.equal(result.route.sender, 'system');
+    assert.equal(result.route.reply_required, false);
+    assert.equal(result.route.reply, undefined);
     assert.equal(result.compaction.trigger, 'manual');
     assert.equal(result.result, 'Native session compaction completed.');
     assert.equal(result.session_id, first.session_id);

@@ -174,8 +174,8 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     assert.equal((await fetch(origin + '/events/missing')).status, 404);
     assert.equal((await fetch(endpoint, { headers: { Origin: 'https://unrelated.invalid' } })).status, 404);
     assert.equal((await fetch(endpoint, { method: 'POST' })).status, 404);
-    const subscribe = async () => {
-      const response = await fetch(endpoint, { signal: abort.signal });
+    const subscribe = async (url = endpoint, excluded = []) => {
+      const response = await fetch(url, { signal: abort.signal });
       assert.equal(response.status, 200);
       assert.match(response.headers.get('content-type'), /^text\/event-stream/);
       const lines = createInterface({ input: Readable.fromWeb(response.body) })[Symbol.asyncIterator]();
@@ -185,6 +185,7 @@ test('one read-only view follows selected CLI conversations across MCP clients',
           assert.ok(!done);
           if (!line.startsWith('data: ')) continue;
           assert.ok(!line.includes('do-not-display') && !line.includes(hidden.task_id));
+          for (const other of excluded) assert.ok(!line.includes(other), 'foreign event in read scope');
           const value = JSON.parse(line.slice(6));
           if (predicate(value)) return value;
         }
@@ -196,25 +197,39 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     assert.equal(font.light.ui, 'PingFang SC');
     const pending = await next(event => event.id === first.task_id);
     assert.equal(pending.question, prompt);
+    assert.equal(pending.sender, '发起方');
     assert.equal(pending.name, title);
     assert.equal(pending.status, 'running');
     assert.equal(pending.answer, undefined);
     assert.equal(pending.cwd, undefined);
     assert.equal(pending.meta.cwd, await realpath(root));
     assert.equal(pending.meta.modelSnapshot, undefined);
-    assert.equal(pending.trace.context, 'selected evidence');
+    const inspect = (turn, part, token = hash.slice(1)) => fetch(origin + '/inspect/' + turn.root + '/' + turn.id + '/' + part,
+      { headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(pending.trace.context, undefined);
+    assert.equal((await (await inspect(pending,'request')).json()).context, 'selected evidence');
     await writeFile(join(root, 'config.toml'), '[desktop]\nsansFontSize=15\ncodeFontSize=12\n');
     assert.equal((await next(event => event.fontSize === 15)).codeSize, 12);
     await writeFile(join(root, 'exit-provider'), '');
     const result = await next(event => event.id === first.task_id && event.status === 'completed');
     assert.equal(result.answer, 'fixture:' + prompt);
-    assert.ok(result.trace.input.startsWith(`【${title}】\n${prompt}\n\nDo the requested task only;`));
-    assert.ok(result.trace.input.endsWith('Reference material:\nselected evidence'));
-    assert.ok(result.trace.args.includes('--no-server'));
-    assert.equal(result.trace.tools.length, 1);
-    assert.equal(result.trace.tools[0].name, 'read_file');
-    assert.match(result.trace.tools[0].input, /sample\.txt/);
-    assert.equal(result.trace.tools[0].output, '5 lines, 40 bytes');
+    assert.equal(result.trace.input, undefined);
+    assert.equal(result.trace.tools, undefined);
+    assert.equal(result.trace.count, 1);
+    const request = await (await inspect(result,'request')).json();
+    const tools = (await (await inspect(result,'tools')).json()).tools;
+    const files = await (await inspect(result,'files')).json();
+    assert.equal(files.entries[0].path, '/tmp/sample.txt');
+    assert.equal(files.entries[0].status, 'completed');
+    assert.equal(files.entries[0].action, '读取');
+    assert.equal(request.env, undefined);
+    assert.ok(request.input.startsWith(`【${title}】\n${prompt}\n\nDo the requested task only;`));
+    assert.ok(request.input.endsWith('Reference material:\nselected evidence'));
+    assert.ok(request.args.includes('--no-server'));
+    assert.equal(tools.length, 1);
+    assert.equal(tools[0].name, 'read_file');
+    assert.match(tools[0].input, /sample\.txt/);
+    assert.equal(tools[0].output, '5 lines, 40 bytes');
     assert.equal(result.trace.source, 'captured');
     assert.equal(result.meta.usageReports[0].input_tokens, 120);
     assert.equal(result.meta.exitCode, 0);
@@ -228,6 +243,26 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     assert.deepEqual(guidance.delivery.default_views, { codex: false, claude: true, antigravity: false });
     const background = await call('start_task', { ...options, prompt: 'changed default', wait_until_done: true });
     assert.deepEqual(Object.keys(background).sort(), ['result', 'status', 'task_id']);
+    // A conversation link must not join the dashboard or learn the IDs of
+    // other conversations by way of focus, trace, live events or replay.
+    const isolated = async id => {
+      const result = await call('get_task', { task_id: id, view: 'conversation' }, other);
+      assert.equal(result.result, undefined);
+      const link = new URL(result.view_url);
+      assert.equal(link.origin, origin);
+      assert.notEqual(link.hash, hash);
+      return origin + '/events/' + link.hash.slice(1);
+    };
+    const isolatedEndpoint = await isolated(background.task_id);
+    assert.equal((await fetch(isolatedEndpoint, { method: 'POST' })).status, 404);
+    const otherKey = isolatedEndpoint.split('/').at(-1);
+    for (const part of ['request','files','tools','history']) {
+      assert.equal((await inspect(result, part, otherKey)).status,404);
+      assert.equal((await inspect(result, part, 'x'.repeat(32))).status,404);
+      assert.equal((await inspect({root:background.task_id,id:result.id}, part, otherKey)).status,404);
+    }
+    const scoped = await subscribe(isolatedEndpoint, [first.task_id, title, 'selected evidence', '又一场协作']);
+    assert.equal((await scoped(e => e.id === background.task_id)).answer, background.result);
     const continued = await call('continue_task', { task_id: first.task_id, prompt: 'DELAY_FIXTURE BIG_BODY_FIXTURE' });
     const follow = await next(event => event.id === continued.task_id);
     assert.equal(follow.root, first.task_id);
@@ -235,9 +270,10 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     assert.equal(follow.status, 'running');
     const followDone = await next(event => event.id === continued.task_id && event.status === 'completed');
     assert.equal(followDone.answer.length, 100000);
-    assert.equal(followDone.trace.tools[0].output, '5 lines, 40 bytes');
-    assert.ok(!followDone.trace.input.includes('selected evidence'));
-    assert.ok(!followDone.trace.input.includes(title));
+    assert.equal((await (await inspect(followDone,'tools')).json()).tools[0].output, '5 lines, 40 bytes');
+    const followRequest = await (await inspect(followDone,'request')).json();
+    assert.ok(!followRequest.input.includes('selected evidence'));
+    assert.ok(!followRequest.input.includes(title));
     const running = call('start_task', { ...options, provider: 'codex', prompt: '又一场协作 DELAY_FIXTURE', view: true, wait_until_done: true }, other);
     const question = await next(event => event.question === '又一场协作 DELAY_FIXTURE');
     assert.equal(question.status, 'running');
@@ -245,11 +281,25 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     assert.equal(parallel.view_reused, true);
     assert.equal(parallel.view_url, undefined);
     assert.equal((await next(event => event.id === parallel.task_id && event.status === 'completed')).answer, parallel.result);
+    const own = await call('continue_task', { task_id: background.task_id, prompt: 'only-this-conversation', view: false, wait_until_done: true });
+    assert.equal((await scoped(e => e.id === own.task_id && e.status === 'completed')).answer, own.result);
+    const reuse = await call('get_task', { task_id: own.task_id, view: 'conversation' }, other);
+    assert.equal(reuse.view_reused, true);
+    assert.equal(reuse.view_url, undefined);
+    const replayScoped = await subscribe(isolatedEndpoint, [first.task_id, parallel.task_id, continued.task_id, title]);
+    assert.equal((await replayScoped(e => e.id === own.task_id)).root, background.task_id);
     await client.close();
-    const replay = await subscribe();
+    const replay = await subscribe(endpoint, [background.task_id, own.task_id, 'only-this-conversation']);
     assert.equal((await replay(event => event.id === first.task_id)).answer, result.answer);
     assert.equal((await replay(event => event.id === continued.task_id)).answer.length, 100000);
     assert.equal((await replay(event => event.id === parallel.task_id)).question, '又一场协作 DELAY_FIXTURE');
+    await replay(event => event === parallel.task_id);
+    // Adding an isolated feed to the dashboard is explicit and doesn't widen its link.
+    const add = await call('get_task', { task_id: own.task_id, view: true }, other);
+    assert.equal(add.view_reused, true);
+    assert.equal((await next(e => e.id === own.task_id)).answer, own.result);
+    const only = await subscribe(isolatedEndpoint, [first.task_id, parallel.task_id, continued.task_id]);
+    assert.equal((await only(e => e.id === own.task_id)).root, background.task_id);
   } finally {
     abort.abort();
     await Promise.all([client.close(), other.close()]);

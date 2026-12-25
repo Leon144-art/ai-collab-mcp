@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { Manager, startSchema, continueSchema, controlSchema, type summary } from './manager.js';
+import { Manager, conversationId, startSchema, continueSchema, controlSchema, type summary } from './manager.js';
 import { settingsFromEnv } from './settings.js';
 import { PlanningGuidance } from './guidance.js';
 import { providerIds } from './platforms.js';
@@ -36,7 +36,8 @@ const responseWait = z.number().int().min(0).max(45).optional()
   .describe('Short wait in seconds. Zero returns immediately.');
 const waitUntilDone = z.boolean().describe('Wait once until stopped. Client timeout must cover runtime.');
 const waitFields = { wait_seconds: responseWait, wait_until_done: waitUntilDone.default(false) };
-const view = z.boolean().optional().describe('On request, show the conversation. Open only a returned view_url once. Follow-ups sync automatically.');
+const view = z.union([z.boolean(), z.literal('conversation')]).optional()
+  .describe('true: shared dashboard. conversation: read-only link scoped to this thread. Open a returned view_url only once.');
 const launchView = viewMode.optional()
   .describe('Omit to use recipient defaults on start or inherit on resume. Override with false (background), true (web) or native (provider UI). Open a returned view_url once.');
 const validWait = (input: { wait_seconds?: number; wait_until_done?: boolean }) => !input.wait_until_done || input.wait_seconds === undefined;
@@ -46,7 +47,7 @@ async function startedResponse(report: ReturnType<typeof summary>, seconds: numb
   signal.throwIfAborted();
   const waiting = !!seconds || untilDone;
   // An open page can follow immediately. Otherwise issue a fresh URL only when we can return it.
-  const shown = display ? await showTask(manager.store, report.task_id, waiting) : undefined;
+  const shown = display ? await showTask(manager.store, report.task_id, waiting ? 'connected' : 'dashboard') : undefined;
   if (!waiting) return shown ? { ...taskResponse(report), ...shown } : taskResponse(report);
   // Wait after releasing the launch lock; the worker and other clients must remain free to run.
   const result = await manager.get(report.task_id, undefined, undefined, seconds, undefined, undefined, undefined, { untilDone, signal });
@@ -103,7 +104,7 @@ server.registerTool('get_task', {
   description: 'Task ID alone waits for the answer once. Omit ID for 20 recent statuses. Explicit selectors or details return immediately unless asked to wait. '
     + 'Short replies return whole, large replies as an index. Use include_result:false for status only. For full saved errors add details:true.',
   inputSchema: z.object({
-    task_id: z.string().optional(),
+    task_id: z.string().optional(), conversation_id: conversationId,
     view,
     ...waitFields,
     wait_until_done: waitUntilDone.optional(),
@@ -122,10 +123,10 @@ server.registerTool('get_task', {
   const viewOnly = input.view && !untilDone && !input.wait_seconds && !selector && input.index_offset === undefined;
   const include = input.include_result ?? (viewOnly ? false : undefined);
   const report = await manager.get(input.task_id, input.output_offset, input.output_limit, input.wait_seconds, include, input.sections, input.index_offset,
-    { untilDone, signal: extra.signal });
+    { untilDone, signal: extra.signal, conversationId: input.conversation_id });
   if ('tasks' in report) return input.details ? report : { ...report, tasks: report.tasks.map(task => taskResponse(task, true)) };
   const response = input.details ? report : taskResponse(report, false, input.include_result === true || selector);
-  return input.view ? { ...response, ...await showTask(manager.store, report.task_id) } : response;
+  return input.view ? { ...response, ...await showTask(manager.store, report.task_id, input.view === 'conversation' ? 'conversation' : 'dashboard') } : response;
 }));
 
 server.registerTool('continue_task', {
@@ -140,9 +141,9 @@ server.registerTool('continue_task', {
 
 server.registerTool('cancel_task', {
   description: 'Cancel active execution; confirm stopped status with get_task. Finished tasks stay unchanged. Completed file edits are not undone.',
-  inputSchema: z.object({ task_id: z.string() }).strict(),
+  inputSchema: z.object({ task_id: z.string(), conversation_id: conversationId }).strict(),
   annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
-}, input => call(async () => taskResponse(await manager.cancel(input.task_id))));
+}, input => call(async () => taskResponse(await manager.cancel(input.task_id, input.conversation_id))));
 
 server.registerTool('control_session', {
   description: 'Request native, verified compaction on the latest stopped resumable turn. May consume quota. Check operation guidance for options. Returns a task ID or waits for completion.',

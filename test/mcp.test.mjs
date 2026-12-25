@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -105,17 +106,38 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     }
     const conflict = await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'never start conflicting waits', model: 'fixture-model', inherit_model_config: false, wait_seconds: 1, wait_until_done: true } });
     assert.equal(conflict.isError, true);
-    const waitedRaw = await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'waited answer', model: 'fixture-model', effort: 'new-level', inherit_model_config: false, wait_until_done: true } });
+    const launchId = randomUUID();
+    const waitedRaw = await client.callTool({ name: 'start_task', arguments: { request_id: launchId, provider: 'claude', cwd: root, prompt: 'waited answer', model: 'fixture-model', effort: 'new-level', inherit_model_config: false, wait_until_done: true } });
     const waited = JSON.parse(waitedRaw.content[0].text);
+    assert.equal(waited.task_id, launchId);
+    assert.equal(waited.route, undefined);
+    const wrong = { task_id: launchId, conversation_id: randomUUID() };
+    for (const [name, args] of [
+      ['get_task', { ...wrong, details: true, view: 'conversation' }],
+      ['get_task', { conversation_id: launchId }], ['cancel_task', wrong],
+      ['start_task', { provider: 'claude', model: 'fixture-model', cwd: root, prompt: 'no', request_id: 'bad' }],
+      ['control_session', { ...wrong, operation: 'compact' }],
+      ['continue_task', { ...wrong, prompt: 'no' }],
+      ['continue_task', { task_id: launchId, prompt: 'no', source: 'user' }],
+      ['start_task', { provider: 'claude', model: 'fixture-model', cwd: root, prompt: 'no', sender: 'user' }],
+    ]) {
+      const denied = await client.callTool({ name, arguments: args });
+      assert.equal(denied.isError, true, name);
+      assert.doesNotMatch(denied.content[0].text, /fixture:waited answer|view_url/);
+    }
     assert.equal(waited.status, 'completed');
     assert.equal(waited.result, 'fixture:waited answer');
     assert.equal((await client.callTool({ name: 'get_task', arguments: { task_id: waited.task_id, sections: ['s1'], include_result: false } })).isError, true);
     assert.equal((await client.callTool({ name: 'get_task', arguments: { task_id: waited.task_id, wait_seconds: 46 } })).isError, true);
     const statusOnly = JSON.parse((await client.callTool({ name: 'get_task', arguments: { task_id: waited.task_id, wait_seconds: 45, include_result: false } })).content[0].text);
     assert.equal(statusOnly.result, undefined);
-    const nextWaited = JSON.parse((await client.callTool({ name: 'continue_task', arguments: { task_id: waited.task_id, prompt: 'waited follow-up', wait_until_done: true } })).content[0].text);
+    const nextWaited = JSON.parse((await client.callTool({ name: 'continue_task', arguments: { task_id: waited.task_id, conversation_id: launchId, prompt: 'waited follow-up', wait_until_done: true } })).content[0].text);
     assert.equal(nextWaited.result, 'fixture:waited follow-up');
-    const continuedDetails = await client.callTool({ name: 'get_task', arguments: { task_id: nextWaited.task_id, details: true } });
+    const continuedDetails = await client.callTool({ name: 'get_task', arguments: { task_id: nextWaited.task_id, details: true, conversation_id: launchId } });
+    const route = JSON.parse(continuedDetails.content[0].text).route;
+    assert.equal(route.conversation_id, launchId);
+    assert.equal(route.sender, 'initiator');
+    assert.equal(route.reply.in_reply_to, nextWaited.task_id);
     assert.equal(JSON.parse(continuedDetails.content[0].text).model_parameters.effort, 'new-level');
     const compactWaited = JSON.parse((await client.callTool({ name: 'control_session', arguments: { task_id: nextWaited.task_id, operation: 'compact', wait_until_done: true } })).content[0].text);
     assert.equal(compactWaited.status, 'completed');

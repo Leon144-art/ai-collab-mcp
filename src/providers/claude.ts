@@ -1,6 +1,22 @@
 import { count, object, string, usage, type Adapter } from './protocol.js';
-import { claudeShellSettings, claudeTaskTools } from '../task-capabilities.js';
-import type { ToolUpdate, UsageReport } from '../types.js';
+import type { Access, Task, ToolUpdate, UsageReport } from '../types.js';
+
+function claudeTaskTools(task: Pick<Task, 'access' | 'capabilities'>) {
+  const tools = ['Read', 'Glob', 'Grep'];
+  if (task.access === 'workspace-write') tools.push('Edit', 'Write');
+  for (const capability of task.capabilities ?? []) tools.push({ web_search: 'WebSearch', web_fetch: 'WebFetch', shell: 'Bash' }[capability]);
+  return tools;
+}
+
+function claudeShellSettings(access: Access, cwd: string, domains: string[]) {
+  return { sandbox: {
+    enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false,
+    excludedCommands: [],
+    // Native Bash writes its cwd marker after every command; denying all writes falsely fails successful commands.
+    filesystem: { disabled: false, ...(access === 'read-only' ? { denyWrite: [cwd] } : {}) },
+    network: { strictAllowlist: true, allowedDomains: domains, deniedDomains: domains.length ? [] : ['*'], allowAllUnixSockets: false, allowLocalBinding: false },
+  } };
+}
 
 export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
   // Nested print-mode Claude is intentional here; the MCP child marker blocks recursive delegation.

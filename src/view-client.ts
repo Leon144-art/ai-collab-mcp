@@ -65,15 +65,17 @@ async function endpoint(dir: string) {
   return short;
 }
 
-export async function showTask(store: Store, id: string, connectedOnly = false): Promise<View | undefined> {
+export async function showTask(store: Store, id: string, mode: 'dashboard' | 'connected' | 'conversation' = 'dashboard'): Promise<View | undefined> {
   try {
     store.path(id);
     const socket = await endpoint(store.dir);
-    const existing = await select(socket, connectedOnly ? '?' + id : id);
-    if (existing || connectedOnly) return existing;
+    // The private control socket, never an HTTP request, chooses the grant.
+    const selection = mode === 'conversation' ? '!' + id : id;
+    const existing = await select(socket, mode === 'connected' ? '?' + id : selection);
+    if (existing || mode === 'connected') return existing;
     // Serialize cold starts across MCP clients. The viewer never acquires the task lock.
     return await store.locked(async () => {
-      const concurrent = await select(socket, id);
+      const concurrent = await select(socket, selection);
       if (concurrent) return concurrent;
       if (process.platform !== 'win32') {
         const old = await lstat(socket).catch((error: NodeJS.ErrnoException) => {
@@ -83,7 +85,7 @@ export async function showTask(store: Store, id: string, connectedOnly = false):
         else if (old) throw new Error('Viewer socket path is occupied.');
       }
       await launch(store.dir, socket);
-      return (await select(socket, id)) ?? { view_error: 'Viewer disconnected.' };
+      return (await select(socket, selection)) ?? { view_error: 'Viewer disconnected.' };
     });
   } catch (error) {
     // A display failure must never provoke a retry of a successful model call.

@@ -2,6 +2,13 @@
 
 在仓库根目录执行命令。先看 [AGENTS.md](../AGENTS.md) 的交付约定，随后按任务查表。运行参数见 [工具参考](reference.md)。
 
+## 运行边界
+
+- MCP 的 `server.ts` 校验工具请求、决定等待和回传方式。`Manager` 在本机协调发起、续接、取消和恢复。等待断开只结束本次读取，后台 worker 独立执行。后续写入口也要经过同一组校验和任务锁。
+- `Store` 中的 `task.json` 保存任务状态和轮次关系。启动前锁内预留续接，worker 在调用前复查模型许可，运行中检查撤销。`.closed-v1` 缓存已结束的任务 ID 和创建时间，供历史枚举和防止复用旧 ID 使用。Markdown、网页和 MCP 摘要从任务生成，不参与授权或续接判断。
+- 平台声明描述已接入的能力。`settings.ts` 统一解析 CLI 路径，供模型发现、档位探测和执行共用。共享层校验能力组合，适配器负责原生命令、沙箱参数和事件解析。新增平台不借用其他平台的探测命令。
+- 运行包分开构建服务、worker、记录导出、查看器和原生驱动。只读查看器按需启动，独立订阅状态。原生界面由 worker 按任务启动驱动，使用平台自己的执行通道。
+
 ## 改动定位
 
 下表中的实现路径相对 `src/`，测试栏给出 `test/<名称>.test.mjs` 的名称。先查对应符号及其调用方，跨越接口时再沿依赖追踪。
@@ -10,17 +17,27 @@
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
+| 消息来源、目标、轮次与只读范围 | `routing.ts`、`Manager.followup`、`Store.read`、`viewer.ts` 的 `choose / send` | `manager`、`mcp`、`bundle`、`session-controls` |
 | 等待、长回复、选择读取 | `task-wait.ts`、`result-view.ts`、`Manager.get` | `task-wait`、`result-view`、`mcp` |
 | 模型选择、配置和思考强度 | `model-config.ts`、`effort.ts`、`settings.ts` | `model-config`、`effort` |
 | 模型禁用、撤销和运行中停机 | `model-policy.ts`、`manager.ts`、`worker.ts` | `model-policy`、`manager`、`bundle` |
 | 能力声明、权限和运行参数 | `platforms.ts`、`task-capabilities.ts`、`providers/index.ts`、对应适配器 | `platforms`、`task-capabilities`、`manager` 或平台测试 |
 | 原生会话操作 | `session-controls.ts`、`providers/session-*.ts` | `session-controls`、`bundle` |
 | 发起方准备和按需观察 | `guidance.ts`、根目录 `guidance/` | `guidance`、`mcp` |
-| 本地记录和导出 | `records.ts`、`Store.write`、根目录 `scripts/export-records.mjs` | `records`、`manager` |
+| 本地记录和导出 | `records.ts`、`Store.write`、`task-details.ts`、根目录 `scripts/export-records.mjs` | `task-details`、`records`、`manager` |
+| 独立会话、档位和压缩入口 | `operator-session.ts`、`session-panel.html`、`Manager.startFromUser / compactFromUser` | `interact`、`session-controls`、`model-config` |
+| 本人入口、接管、排队、私聊与通知 | `interact.ts`、`Store.checkControl`、`Manager.continueFromUser`、`routing.ts` 的 `publicTurn`、`composer.html` | `interact`、`manager`、`bundle` |
 | 显示默认值、进程复用、事件推送 | `view-defaults.ts`、`view-client.ts`、`viewer.ts` | `mcp`、`bundle` |
+| 回放、详情权限与文件活动 | `viewer.ts` 的 `Feed`、`view-data.ts`、`viewer.html` | `view-history`、`bundle`、`interact`、`viewer` |
 | 工具轨迹、页面和排版 | `harness.ts`、`viewer.html`、`view-appearance.ts`、`view-*.mjs`、`view-style.css` | `viewer`、`bundle` |
 | 原生界面 | `native-view.ts`、`providers/*-native.ts`，终端使用 `native-terminal.ts` | `native-view`、`antigravity` |
-| 构建、依赖与运行包 | 根目录 `scripts/build.mjs`、`scripts/compact.mjs`、依赖锁文件 | `bundle`、无依赖检查 |
+| 构建、依赖与运行包 | `scripts/build.mjs`、`scripts/package-runtime.mjs`、`scripts/client-config.mjs`、`scripts/compact.mjs` | `portable`、`bundle`、无依赖检查 |
+
+提问和材料合计超过 8192 个 UTF-16 码元时只写一次。详细模式下，工具输入输出达到 512 码元后各自最多追加一次，每轮独立文件上限 2 MiB。修订值、超限或追加失败的内容随状态内联保存。先写数据再原子替换索引，未引用的尾部不参与回放。旧格式和小任务无需迁移。备份、恢复与导出以任务目录为单位。
+
+每条已选会话只监听末轮。每到第 8 轮的整数倍，启动成功后在根任务目录更新 `.tail-v1`，内容仅为这一轮的任务 ID。用早期 ID 打开时先校验归属和前后链接，再读取余下的轮次。缺失或损坏时沿后继查找，走过至少 8 条链接后补建。该文件只用于显示，不参与续接和鉴权。从末轮打开跳过查找。回放从末轮往前读取，按 8 轮、问答及错误合计 131,072 个 UTF-16 码元分页，单轮超出时保持完整。分页边界可能多读一轮以判断是否放得下。详情接口复用现有凭据，同时检查会话、轮次和私聊范围。仅展开文件活动时解析已存工具参数，不访问所列路径。
+
+本人交互由 `viewer.js --interact` 单独启动，仅在该入口加载 `interact.js`、`composer.html` 和 `session-panel.html`。新建会话只把本人明确创建的任务加入当前窗口。打开面板读取本地许可和能力声明，选择模型才查询档位，复用配置模块的缓存。MCP 的只读进程没有写路由。每次交互启动一个本机进程，最多监听 8 条会话的末轮。排队复用文件变更事件，正文只留在内存。控制标记由同一任务锁协调。服务与交互入口共享构建模块，更新时整体替换 `dist/`，不得只复制入口脚本。
 
 ## Git 工作流
 
@@ -63,6 +80,8 @@ Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist
 **性能要有对照。** 保持输入和环境一致，选取相关指标，如启动次数、读取字节、回传长度、等待延迟、空闲进程或内存。比较关闭和开启功能两种情况，同时检查答案完整性。区分字符数、模型报告的 token、缓存命中和实际计费。历史数据仅见 [早期验证记录](verification-history.md)。
 
 ### 运行包与真实测试
+
+- `npm run portable -- ../ai-collab-runtime` 从源码独立构建到新目录，不复用旧 `dist/`。仅加入指定脚本、模板、插件描述、运行说明和带第三方声明的编译产物。禁止复制本机配置、观察笔记、状态和测试数据。`portable` 测试使用临时用户目录验证三种配置生成结果、停用和迁移后的历史续接。真实宿主加载、登录和计费另验。
 
 - `scripts/build.mjs` 将服务、worker、记录导出、查看页和原生驱动分别打包，排版资源按需加载。保留 `dist/THIRD_PARTY_NOTICES.txt` 及随包法律注释。只在验证完成且需要精简时执行 `npm run compact`。它会移走依赖，检查通过后删除 `node_modules/` 和 `.test-dist/`，失败则恢复依赖。日常运行保留 `dist/`、`guidance/` 和项目的 ESM 配置。
 - 自动回归用临时策略、模拟 CLI 和隔离目录。执行 `npm run smoke` 会消耗真实额度，默认每个指定平台发起一轮并续接一轮。先确认用户授权、平台、完整型号、许可与会话能力。按平台用 `AI_COLLAB_SMOKE_<大写平台ID>_MODEL` 指定模型。单次模式只发一轮并核验续接受阻，须先确认平台支持。

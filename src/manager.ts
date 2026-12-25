@@ -4,6 +4,7 @@ import { open, realpath, stat, writeFile, type FileHandle } from 'node:fs/promis
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { assertTurn, messageRoute, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
 import { active, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
@@ -20,7 +21,10 @@ import { viewDefaults } from './view-defaults.js';
 const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
 const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
+// Validate on the server without repeating the full UUID regex in every tool declaration.
+export const conversationId = z.string().pipe(z.uuid()).optional().describe('Expected root task ID.');
 export const startSchema = z.object({
+  request_id: z.string().pipe(z.uuidv4().toLowerCase()).optional().describe('UUIDv4 for deduplication. Becomes task_id.'),
   provider: z.enum(providerIds).describe('Recipient CLI.'),
   session_name: z.string().trim().min(1).max(80)
     .refine(value => !value.startsWith('-') && !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value), 'Use a single-line topic.')
@@ -51,6 +55,7 @@ export const startSchema = z.object({
   timeout_seconds: z.number().int().min(5).max(3600).default(600),
 }).strict();
 export const continueSchema = z.object({
+  conversation_id: conversationId,
   task_id: z.string(),
   prompt: z.string().trim().min(1).max(100_000),
   context: startSchema.shape.context.describe('New reference material only.'),
@@ -59,6 +64,7 @@ export const continueSchema = z.object({
   shell_network_domains: domainSchema.optional(),
 }).strict();
 export const controlSchema = z.object({
+  conversation_id: conversationId,
   task_id: z.string(),
   operation: z.enum(['compact']).describe('Query guidance by recipient and operation for platform limits.'),
   options: z.record(z.string(), z.unknown()).default({}),
@@ -73,7 +79,7 @@ function viewOptions(provider: Provider, view?: TaskView, parent?: Task) {
   return { captureDetails: view ?? parent?.captureDetails };
 }
 
-function continuationBlock(task: Task): string | null {
+export function continuationBlock(task: Task): string | null {
   if (task.sessionPolicy === 'single-use') return 'single_use_session';
   if (active(task.status)) return 'task_still_running';
   if (task.continuationError) return task.continuationError;
@@ -83,10 +89,11 @@ function continuationBlock(task: Task): string | null {
   return null;
 }
 
-export function summary(task: Task) {
-  const blocked = continuationBlock(task);
+export function summary(original: Task) {
+  const task = publicTurn(original);
+  const blocked = continuationBlock(task) ?? (task.privateTurn && !task.sharedAgain ? 'private_context' : null);
   return {
-    task_id: task.id, provider: task.provider, status: task.status, cwd: task.cwd,
+    task_id: task.id, route: messageRoute(task), provider: task.provider, status: task.status, cwd: task.cwd,
     view: task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
     access: task.access, context_mode: task.contextMode, round: task.round,
     parent_id: task.parentId, continued_by: task.continuedBy,
@@ -164,8 +171,8 @@ export class Manager {
     });
   }
 
-  private async capacity() {
-    const { tasks } = await this.store.inventory();
+  private async capacity(requestId?: string) {
+    const { tasks } = await this.store.inventory(0, requestId);
     if (tasks.filter(task => active(task.status)).length >= this.settings.maxConcurrent) {
       throw new Error(`Concurrency limit reached (${this.settings.maxConcurrent}). Wait or cancel an active task.`);
     }
@@ -173,13 +180,13 @@ export class Manager {
   }
 
   private async launch(task: Task, parent?: Task): Promise<Task> {
-    await this.store.write(task);
+    await this.store.write(task, 'create');
     let log: FileHandle | undefined;
     try {
       if (parent) {
         // A detached worker may survive the manager. Save the continuation before spawning it.
         parent.continuedBy = task.id;
-        await this.store.write(parent, false);
+        await this.store.write(parent, 'links');
       }
       log = await open(join(this.store.path(task.id), 'worker.log'), 'a', 0o600);
       const child = spawn(process.execPath, [fileURLToPath(new URL('./worker.js', import.meta.url)), task.id], {
@@ -200,6 +207,7 @@ export class Manager {
       task.workerPid = child.pid;
       child.unref();
       await this.store.write(task);
+      if (parent && task.round % 8 === 0) await this.store.checkpoint(task);
       return task;
     } catch (error) {
       task.status = 'failed';
@@ -210,13 +218,35 @@ export class Manager {
       if (parent) {
         // The worker cannot invoke the CLI until it acquires the lock and sees an active task.
         parent.continuedBy = undefined;
-        await this.store.write(parent, false);
+        await this.store.write(parent, 'links');
       }
       throw error;
     } finally { await log?.close(); }
   }
 
   async start(input: unknown, view?: TaskView) {
+    return this.startNew(input, view);
+  }
+
+  // Only the authenticated operator may create a user-authored, independent
+  // root. Bind the workspace and permission ceiling to the selected turn.
+  async startFromUser(target: TurnTarget, choice: {
+    prompt: string; model: string; effort?: string; access: Task['access'];
+    sessionPolicy: NonNullable<Task['sessionPolicy']>; capabilities: NonNullable<Task['capabilities']>;
+  }) {
+    this.checkChild();
+    const parent = await this.store.read(target.taskId, target.conversationId);
+    assertTurn(parent, target);
+    return this.startNew({
+      provider: parent.provider, cwd: parent.cwd, prompt: choice.prompt, model: choice.model, effort: choice.effort,
+      session_policy: choice.sessionPolicy, access: choice.access, capabilities: choice.capabilities,
+      shell_network_domains: choice.capabilities.includes('shell') ? parent.shellNetworkDomains : undefined,
+      context_mode: 'clean', inherit_model_config: false, require_verified_read_boundary: parent.requireVerifiedReadBoundary,
+      timeout_seconds: parent.timeoutSeconds,
+    }, true, target);
+  }
+
+  private async startNew(input: unknown, view?: TaskView, from?: TurnTarget) {
     this.checkChild();
     const data = startSchema.parse(input);
     const mode = view ?? (await viewDefaults(this.settings.viewDefaultsPath))[data.provider];
@@ -233,12 +263,28 @@ export class Manager {
       inheritModelConfig: data.inherit_model_config,
     }, model => this.modelPolicy.assertAllowed(data.provider, model));
     return this.store.locked(async () => {
-      const tasks = await this.capacity();
+      let excludedSessionId: string | undefined;
+      if (from) {
+        const current = await this.store.read(from.taskId, from.conversationId);
+        assertTurn(current, from);
+        await this.store.checkControl(current.rootId, true);
+        if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error('目标或工作目录已变化，请重新选择。');
+        if ((data.access === 'workspace-write' && current.access !== 'workspace-write') ||
+            data.capabilities.some(c => !current.capabilities?.includes(c)) ||
+            data.shell_network_domains?.some(d => !current.shellNetworkDomains?.includes(d)) ||
+            (current.requireVerifiedReadBoundary && !data.require_verified_read_boundary) ||
+            (current.sessionPolicy === 'single-use' && data.session_policy !== 'single-use')) {
+          throw new Error('新会话超出了原会话的权限或历史范围。');
+        }
+        excludedSessionId = current.sessionId ?? current.resumeSessionId;
+        await this.modelPolicy.assertAllowed(data.provider, modelParameters.model);
+      }
+      const tasks = await this.capacity(data.request_id);
       // Concurrent writers must never share a directory or an ancestor directory.
       this.checkWriter(tasks, cwd, data.access);
-      const id = randomUUID();
+      const id = data.request_id ?? randomUUID();
       return summary(await this.launch({
-        id, rootId: id, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
+        id, rootId: id, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
         access: data.access, contextMode: data.context_mode, model: data.model,
         ...modelParameters,
         ...taskCapabilities,
@@ -261,19 +307,43 @@ export class Manager {
   async continue(input: unknown, view?: TaskView) {
     this.checkChild();
     const data = continueSchema.parse(input);
-    return this.followup(data, undefined, view);
+    return this.followup(data, { view });
+  }
+
+  // Internal only. A future authenticated UI must bind the target separately
+  // from message text. Never register this method as an MCP tool.
+  async continueFromUser(target: TurnTarget, prompt: string, direct = false) {
+    this.checkChild();
+    const selected = { ...target };
+    const data = continueSchema.parse({ task_id: selected.taskId, conversation_id: selected.conversationId, prompt });
+    return this.followup(data, { userTarget: selected, direct });
+  }
+
+  async compactFromUser(target: TurnTarget, focus?: string) {
+    this.checkChild();
+    const control = controlSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId,
+      operation: 'compact', options: focus ? { focus } : {} });
+    return this.followup({ task_id: target.taskId, conversation_id: target.conversationId, prompt: 'compact' },
+      { control, userTarget: target });
   }
 
   async control(input: unknown) {
     this.checkChild();
     const data = controlSchema.parse(input);
-    return this.followup({ task_id: data.task_id, prompt: data.operation, timeout_seconds: data.timeout_seconds }, data);
+    return this.followup({ task_id: data.task_id, conversation_id: data.conversation_id,
+      prompt: data.operation, timeout_seconds: data.timeout_seconds }, { control: data });
   }
 
-  private async followup(data: z.infer<typeof continueSchema>, control?: { operation: 'compact'; options: Record<string, unknown> }, view?: TaskView) {
+  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct }: {
+    control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
+  }) {
     return this.store.locked(async () => {
       const tasks = await this.capacity();
-      const parent = await this.store.read(data.task_id);
+      const parent = await this.store.read(data.task_id, data.conversation_id);
+      if (userTarget) assertTurn(parent, userTarget);
+      await this.store.checkControl(parent.rootId, !!userTarget);
+      if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error('私聊上下文尚未交还。');
+      if (parent.notice && (direct || control)) throw new Error('请先处理待同步的公开消息。');
       assertReadBoundary(parent.provider, parent.requireVerifiedReadBoundary);
       assertSessionPolicy(parent.provider, parent.sessionPolicy);
       await this.modelPolicy.assertAllowed(parent.provider, parent.model);
@@ -299,8 +369,11 @@ export class Manager {
       const id = randomUUID();
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
-        cwd: parent.cwd, prompt: data.prompt, context: data.context, access: parent.access, contextMode: parent.contextMode,
-        ...(control ? { operation: control.operation, controlOptions: control.options } : {}),
+        cwd: parent.cwd, prompt: data.prompt, access: parent.access, contextMode: parent.contextMode,
+        ...(parent.notice ? { includesNotice: true,
+          context: parent.notice + (data.context ? '\n\nReference material:\n' + data.context : '') } : { context: data.context }),
+        ...(direct ? { privateTurn: true } : {}),
+        ...(control ? { operation: control.operation, controlOptions: control.options } : { source: userTarget ? 'user' : 'initiator' }),
         ...taskCapabilities,
         model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
         effort: parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,
@@ -308,7 +381,7 @@ export class Manager {
         modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
         modelConfigSources: parent.modelConfigSources,
         sessionPolicy: parent.sessionPolicy ?? 'resumable', sessionName: parent.sessionName,
-        ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, view, parent)),
+        ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, direct ? false : view, parent)),
         requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
@@ -318,18 +391,19 @@ export class Manager {
   }
 
   async get(id?: string, offset?: number, limit?: number, waitSeconds = 0, includeResult?: boolean, sections?: string[], indexOffset?: number,
-    waiting: { untilDone?: boolean; signal?: AbortSignal } = {}) {
+    waiting: { untilDone?: boolean; signal?: AbortSignal; conversationId?: string } = {}) {
     this.checkChild();
     validateResultSelection(id !== undefined, offset, limit, includeResult, sections, indexOffset);
     if (waiting.untilDone && waitSeconds !== 0) throw new Error('Choose wait_until_done or wait_seconds, not both.');
     if (id === undefined && (waitSeconds !== 0 || waiting.untilDone)) throw new Error('Waiting requires task_id.');
     waiting.signal?.throwIfAborted();
     if (id === undefined) {
+      if (waiting.conversationId !== undefined) throw new Error('conversation_id requires task_id.');
       const { tasks, ...warnings } = await this.store.locked(() => this.store.inventory(20));
       return { tasks: await this.currentSummaries(tasks), ...warnings };
     }
     const end = performance.now() + waitSeconds * 1000;
-    let task = await this.store.read(id);
+    let task = await this.store.read(id, waiting.conversationId);
     if (active(task.status) && (waitSeconds > 0 || waiting.untilDone)) {
       const changes = new TaskChanges(this.store.path(id));
       const revision = async () => {
@@ -340,23 +414,24 @@ export class Manager {
         // Sample the revision first. A rename during the read can only cause a redundant read,
         // never an old running snapshot paired with the new terminal revision.
         let seen = await revision();
-        task = await this.store.read(id);
+        task = await this.store.read(id, waiting.conversationId);
         while (active(task.status)) {
           waiting.signal?.throwIfAborted();
           if (workerExited(task)) {
-            task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id)));
+            task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id, waiting.conversationId)));
             continue;
           }
           const remaining = waiting.untilDone ? Infinity : end - performance.now();
           if (remaining <= 0) break;
           await changes.wait(Math.min(1000, remaining), waiting.signal);
           const current = await revision();
-          if (current !== seen) { task = await this.store.read(id); seen = current; }
+          if (current !== seen) { task = await this.store.read(id, waiting.conversationId); seen = current; }
         }
       } finally { changes.close(); }
     } else if (workerExited(task)) {
-      task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id)));
+      task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id, waiting.conversationId)));
     }
+    task = publicTurn(task);
     return {
       ...(await this.currentSummaries([task]))[0]!, ...this.resultNavigator.view(task, offset, limit, includeResult, sections, indexOffset),
       usage_reports: task.usageReports ?? null,
@@ -364,11 +439,13 @@ export class Manager {
     };
   }
 
-  async cancel(id: string) {
+  async cancel(id: string, conversationId?: string, operator = false) {
     this.checkChild();
     return this.store.locked(async () => {
-      const task = await this.store.recoverTask(await this.store.read(id));
+      const task = await this.store.recoverTask(await this.store.read(id, conversationId));
       if (!active(task.status)) return { ...summary(task), cancellation_requested: false };
+      await this.store.checkControl(task.rootId, operator);
+      if (task.privateTurn && !operator) throw new Error('私聊轮次只能由用户停止。');
       // The durable marker covers cancellation before the worker installs signal handlers.
       await writeFile(join(this.store.path(id), 'cancel.request'), '', { mode: 0o600 });
       // Workers poll the marker; avoiding a signal here closes the startup race.

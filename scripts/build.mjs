@@ -1,12 +1,14 @@
 import { build } from 'esbuild';
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = join(root, 'dist');
-const staging = await mkdtemp(join(root, '.bundle-'));
+const portable = process.argv[2] === '--portable';
+if (portable && (!process.argv[3] || process.argv.length !== 4)) throw new Error('Usage: npm run portable -- <new-folder>');
+const output = portable ? resolve(process.argv[3]) : join(root, 'dist');
+const staging = await mkdtemp(join(dirname(output), '.bundle-'));
 const previous = `${staging}.previous`;
 const builtins = new Set(builtinModules.flatMap(name => [name, `node:${name}`]));
 let oldOutput = false;
@@ -15,9 +17,13 @@ try {
     .filter(file => file.endsWith('-native.ts')).map(file => 'src/providers/' + file);
   const result = await build({
     absWorkingDir: root,
-    entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/viewer.ts', ...nativeDrivers],
+    entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/viewer.ts', 'src/interact.ts', ...nativeDrivers],
     outdir: staging,
     bundle: true,
+    define: { __PORTABLE__: JSON.stringify(portable) },
+    // Keep shared manager/validation code in one local chunk. Entry points,
+    // including the opt-in operator, stay independently loadable.
+    splitting: true,
     platform: 'node',
     target: 'node22',
     format: 'esm',
@@ -62,11 +68,18 @@ try {
   }
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
+  await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
+  await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));
   // Publish only after all entry points and notices have been generated successfully.
-  try { await rename(output, previous); oldOutput = true; }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  try { await rename(staging, output); }
-  catch (error) { if (oldOutput) { await rename(previous, output); oldOutput = false; } throw error; }
+  if (portable) {
+    const { packageRuntime } = await import('./package-runtime.mjs');
+    await packageRuntime(root, staging, output);
+  } else {
+    try { await rename(output, previous); oldOutput = true; }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try { await rename(staging, output); }
+    catch (error) { if (oldOutput) { await rename(previous, output); oldOutput = false; } throw error; }
+  }
   console.log(`Bundled server and worker with ${packageRoots.size} dependency notices; runtime needs Node.js only.`);
 } finally {
   await rm(staging, { recursive: true, force: true });

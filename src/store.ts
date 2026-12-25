@@ -3,10 +3,13 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { active, type Task } from './types.js';
+import { assertConversation } from './routing.js';
+import { restoreMaterial, saveMaterial, ToolPayloads } from './task-details.js';
 import { Records } from './records.js';
 
 const taskIdPattern = /^[a-f0-9-]{36}$/;
 const recoveryReadBatchSize = 8;
+const duplicateRequest = 'This request ID is already reserved. Check get_task with that ID instead of resending.';
 const closedRow = /^([a-f0-9-]{36}) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)$/;
 
 function hasCode(error: unknown, ...codes: string[]): boolean {
@@ -25,6 +28,7 @@ export function workerExited(task: Task): boolean {
 
 export class Store {
   readonly records: Records;
+  private readonly payloads = new WeakMap<Task, ToolPayloads | null>();
   private readonly recorded = new Map<string, Task['status']>();
   constructor(readonly dir: string, conversationsDir = join(dir, 'conversations')) { this.records = new Records(conversationsDir); }
 
@@ -35,12 +39,12 @@ export class Store {
 
   async init(): Promise<void> { await mkdir(this.dir, { recursive: true, mode: 0o700 }); }
 
-  private async readIfPresent(id: string): Promise<Task | undefined> {
+  private async readIfPresent(id: string, material = true): Promise<Task | undefined> {
     try {
       const task = JSON.parse(await readFile(join(this.path(id), 'task.json'), 'utf8')) as Task;
       if (task?.id !== id || typeof task.createdAt !== 'string' ||
         !(active(task.status) || ['completed', 'failed', 'timed_out', 'cancelled'].includes(task.status))) throw new SyntaxError();
-      return task;
+      return material && task.storedMaterial ? await restoreMaterial(this.path(id), task) : task;
     }
     catch (error) {
       if (hasCode(error, 'ENOENT')) return undefined;
@@ -49,18 +53,83 @@ export class Store {
     }
   }
 
-  async read(id: string): Promise<Task> {
+  async read(id: string, conversationId?: string): Promise<Task> {
     const task = await this.readIfPresent(id);
     if (!task) throw new Error(`Task not found: ${id}`);
+    assertConversation(task, conversationId);
     return task;
   }
 
-  async write(task: Task, updateRecord = true): Promise<void> {
+  // A sparse, disposable hint. Publication follows a successful launch. It is
+  // never consulted for authorization, continuation, or the contents of a turn.
+  async checkpoint(task: Task) {
+    const path = join(this.path(task.rootId), '.tail-v1');
+    const temp = path + '.' + randomUUID();
+    try {
+      await writeFile(temp, task.id, { flag: 'wx', mode: 0o600 });
+      await rename(temp, path);
+    } catch { await rm(temp, { force: true }).catch(() => {}); }
+  }
+
+  async displayTail(anchor: Task) {
+    if (!anchor.continuedBy) return anchor;
+    const root = anchor.rootId;
+    const read = async (id: string) => {
+      const row = await this.readIfPresent(id, false);
+      if (!row || row.rootId !== root || !Number.isSafeInteger(row.round)) throw new Error('Invalid conversation link.');
+      return row;
+    };
+    let cursor = anchor;
+    try {
+      const hint = await readFile(join(this.path(root), '.tail-v1'), 'utf8');
+      if (!taskIdPattern.test(hint)) throw new Error('Invalid checkpoint.');
+      const candidate = await read(hint);
+      if (candidate.round > anchor.round && candidate.parentId) {
+        const parent = await read(candidate.parentId);
+        if (parent.continuedBy === hint && parent.round + 1 === candidate.round) cursor = candidate;
+      }
+    } catch { /* Missing, stale or foreign hints fall back to the selected chain. */ }
+    const start = cursor.round;
+    while (cursor.continuedBy) {
+      const next = await read(cursor.continuedBy);
+      if (next.parentId !== cursor.id || next.round !== cursor.round + 1) throw new Error('Invalid conversation link.');
+      cursor = next;
+    }
+    // Older installations have no hint. Pay for the walk only on first open.
+    if (cursor.round - start >= 8) await this.checkpoint(cursor);
+    return cursor;
+  }
+
+  async write(task: Task, mode: 'create' | 'update' | 'links' = 'update'): Promise<void> {
     const dir = this.path(task.id);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
+    // An existing path (including a symlink or interrupted creation) cannot
+    // be claimed by a new launch, even with a caller-supplied request ID.
+    try { await mkdir(dir, { recursive: mode !== 'create', mode: 0o700 }); }
+    catch (error) {
+      if (mode === 'create' && hasCode(error, 'EEXIST')) throw new Error(duplicateRequest);
+      throw error;
+    }
+    if (mode === 'create') await saveMaterial(dir, task);
+    // Snapshot before yielding. CLI events can still arrive during a progress write.
+    const snapshot = { ...task };
+    if (task.storedMaterial) {
+      snapshot.prompt = '';
+      delete snapshot.context;
+    }
+    if (task.captureDetails && task.trace?.tools?.length && mode === 'update' && !task.trace.tools.some(t => t.spans)) {
+      if (!this.payloads.has(task)) this.payloads.set(task, new ToolPayloads());
+      const writer = this.payloads.get(task);
+      if (writer) {
+        try { snapshot.trace = await writer.snapshot(dir, task); }
+        catch {
+          // A partial append is never referenced. Keep this and later writes inline.
+          this.payloads.set(task, null);
+        }
+      }
+    }
     const temp = join(dir, `task.${randomUUID()}.tmp`);
-    await writeFile(temp, JSON.stringify(task, null, 2) + '\n', { mode: 0o600 });
-    if (updateRecord && (task.status === 'starting' || !active(task.status)) && this.recorded.get(task.id) !== task.status) {
+    await writeFile(temp, JSON.stringify(snapshot) + '\n', { mode: 0o600 });
+    if (mode !== 'links' && (task.status === 'starting' || !active(task.status)) && this.recorded.get(task.id) !== task.status) {
       try {
         await this.records.write(task);
         if (this.recorded.size >= 128) this.recorded.delete(this.recorded.keys().next().value!);
@@ -162,7 +231,7 @@ export class Store {
   // A stopped UUID is never reused. Only remember its creation time, never trust
   // cached permissions, links or answers. Unknown IDs (including older clients'
   // tasks) are always inspected under the shared lock before admitting work.
-  async inventory(latest = 0) {
+  async inventory(latest = 0, requestId?: string) {
     const file = join(this.dir, '.closed-v1');
     const [ids, rows] = await Promise.all([this.taskIds(), readFile(file, 'utf8').catch(() => '')]);
     const dates = new Map<string, string>();
@@ -170,6 +239,9 @@ export class Store {
       const match = closedRow.exec(row);
       if (match) dates.set(match[1]!, match[2]!);
     }
+    // Checked under the same lock as the first write. Never reuse a retired
+    // ID, even if its directory was removed but the closed index still has it.
+    if (requestId && dates.has(requestId)) throw new Error(duplicateRequest);
     const running: Task[] = [];
     const unreadable = new Set<string>();
     const newlyClosed: string[] = [];
@@ -191,6 +263,33 @@ export class Store {
       offset += batch.length;
     }
     return { tasks, ...(unreadable.size ? { unreadable_count: unreadable.size, unreadable_ids: [...unreadable].slice(0, 5) } : {}) };
+  }
+
+  // Read under the launch lock. A queue belongs to a live process. Explicit
+  // takeover survives a crash until the user releases it, even after restart.
+  async owner(root: string) {
+    let value: string;
+    try { value = await readFile(join(this.path(root), 'operator'), 'utf8'); }
+    catch (error) { if (hasCode(error, 'ENOENT')) return; throw error; }
+    const { pid, held } = JSON.parse(value);
+    if (!Number.isSafeInteger(pid) || pid <= 0 || typeof held !== 'boolean') throw new Error('Invalid control record.');
+    if (held || alive(pid)) return { pid: Number(pid), held };
+  }
+
+  async checkControl(root: string, operator = false, reclaim = false) {
+    const owner = await this.owner(root);
+    if (owner && !(operator && (owner.pid === process.pid || (reclaim && !alive(owner.pid))))) {
+      throw new Error(owner.held ? '用户已在另一处接管会话。' : '用户已有排队消息，请等待或先撤回。');
+    }
+    return owner;
+  }
+
+  async setControl(root: string, mode: 'take' | 'queue' | 'release') {
+    const path = join(this.path(root), 'operator');
+    if (mode === 'release') return rm(path, { force: true });
+    const tmp = path + '.' + randomUUID();
+    await writeFile(tmp, JSON.stringify({ pid: process.pid, held: mode === 'take' }), { mode: 0o600 });
+    await rename(tmp, path);
   }
 
   async recoverTask(task: Task): Promise<Task> {

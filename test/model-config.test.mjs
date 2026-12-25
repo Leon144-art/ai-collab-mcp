@@ -43,6 +43,14 @@ test('model-only inheritance, explicit overrides and cached metadata exclude cre
   assert.ok(!JSON.stringify([codex, claude, description]).includes('SECRET_MUST_NOT_LEAK'));
 });
 
+test('unknown platforms never probe a different CLI for effort levels', async () => {
+  let probes = 0;
+  const config = new ModelConfiguration(async () => '{}', {}, '/tmp',
+    async () => { probes++; return []; }, async () => { probes++; return ''; });
+  await assert.rejects(config.efforts('other', 'same-model'), /not integrated/);
+  assert.equal(probes, 0);
+});
+
 test('format discovery performs no config reads unless explicitly requested', async () => {
   const { value, reads } = configuration();
   let observations = 0;

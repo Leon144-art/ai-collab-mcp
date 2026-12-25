@@ -142,10 +142,11 @@ async function run(taskId: string) {
         if (requestedStatus) return;
         const update = driver?.handle(line);
         const event = update?.event ?? parseEvent(task.provider, line);
-        if (event.sessionId && ((task.resumeSessionId && event.sessionId !== task.resumeSessionId)
+        if (event.sessionId && (event.sessionId === task.excludedSessionId || (task.resumeSessionId && event.sessionId !== task.resumeSessionId)
           || (task.sessionId && event.sessionId !== task.sessionId))) {
           task.continuationError = 'session_mismatch';
-          stop('failed', 'Provider returned a different session ID. The session change was rejected.');
+          stop('failed', event.sessionId === task.excludedSessionId ? 'Provider reused the original session ID for an independent request.'
+            : 'Provider returned a different session ID. The session change was rejected.');
           return;
         }
         if (event.model && event.model !== task.reportedModel) {

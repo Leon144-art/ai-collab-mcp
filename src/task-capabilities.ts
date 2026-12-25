@@ -1,5 +1,5 @@
 import { platformDescription } from './platforms.js';
-import type { Access, Provider, Task } from './types.js';
+import type { Provider } from './types.js';
 
 export const taskCapabilityIds = ['web_search', 'web_fetch', 'shell'] as const;
 export type TaskCapability = typeof taskCapabilityIds[number];
@@ -63,21 +63,4 @@ export function describeTaskCapability(provider: Provider, capability: TaskCapab
   const checked = capabilityLastChecked[provider];
   return { provider, capability, implementation: 'integrated', ...info,
     ...(checked ? { last_checked: checked } : {}) };
-}
-
-export function claudeTaskTools(task: Pick<Task, 'access' | 'capabilities'>) {
-  const tools = ['Read', 'Glob', 'Grep'];
-  if (task.access === 'workspace-write') tools.push('Edit', 'Write');
-  for (const capability of task.capabilities ?? []) tools.push({ web_search: 'WebSearch', web_fetch: 'WebFetch', shell: 'Bash' }[capability]);
-  return tools;
-}
-
-export function claudeShellSettings(access: Access, cwd: string, domains: string[]) {
-  return { sandbox: {
-    enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false,
-    excludedCommands: [],
-    // Native Bash writes its cwd marker after every command; denying all writes falsely fails successful commands.
-    filesystem: { disabled: false, ...(access === 'read-only' ? { denyWrite: [cwd] } : {}) },
-    network: { strictAllowlist: true, allowedDomains: domains, deniedDomains: domains.length ? [] : ['*'], allowAllUnixSockets: false, allowLocalBinding: false },
-  } };
 }

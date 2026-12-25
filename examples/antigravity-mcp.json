@@ -1,15 +1,11 @@
 {
   "mcpServers": {
     "ai-collab": {
-      "command": "/opt/homebrew/bin/node",
-      "args": ["/absolute/path/to/ai-collab-mcp/dist/server.js"],
-      "timeoutSeconds": 3660,
-      "env": {
-        "AI_COLLAB_CODEX_BIN": "/opt/homebrew/bin/codex",
-        "AI_COLLAB_CLAUDE_BIN": "/absolute/path/to/claude",
-        "AI_COLLAB_AGY_BIN": "/opt/homebrew/bin/agy",
-        "AI_COLLAB_MODEL_POLICY_FILE": "/absolute/path/to/model-policy.json"
-      }
+      "command": "node",
+      "args": [
+        "/absolute/path/to/ai-collab-mcp/dist/server.js"
+      ],
+      "timeoutSeconds": 3660
     }
   }
 }

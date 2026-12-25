@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { modelEnvironmentKeys, type Provider } from './types.js';
+import { cliBinary } from './settings.js';
 import { CliEfforts, effortPattern, type ReadHelp } from './effort.js';
 import { extractEffortSuffix, indexAgyModels, listAgyModels, type AgyModelListEntry } from './providers/antigravity.js';
 
@@ -204,7 +205,7 @@ export class ModelConfiguration {
     const now = performance.now();
     if (this.agyModelsCache && this.agyModelsCache.expiresAt > now) return this.agyModelsCache.value;
     const loader = this.discoverAgyModels
-      ?? (this.read === readText ? () => listAgyModels(this.env.AI_COLLAB_AGY_BIN ?? 'agy', this.env) : async () => []);
+      ?? (this.read === readText ? () => listAgyModels(cliBinary('antigravity', this.env), this.env) : async () => []);
     const value = loader();
     this.agyModelsCache = { expiresAt: now + 60_000, value };
     void value.catch(() => {
@@ -230,6 +231,10 @@ export class ModelConfiguration {
       return result(entry?.efforts, 'model', 'models_cache.json');
     }
     if (provider === 'claude') return result(await this.cliEfforts.get(provider), 'cli', 'claude --help');
+    if (provider !== 'antigravity') {
+      const unsupported: never = provider;
+      throw new Error('Effort discovery is not integrated for ' + unsupported);
+    }
     const { fixed, variants, levels } = await this.antigravityCatalog();
     const suffix = fixed.get(model);
     if (suffix) return result([suffix], 'model_id', 'agy models');

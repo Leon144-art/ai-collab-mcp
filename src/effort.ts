@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
+import { cliBinary } from './settings.js';
 
 export const effortPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 type Cli = 'claude' | 'antigravity';
@@ -40,7 +41,7 @@ export class CliEfforts {
   constructor(private readonly env: NodeJS.ProcessEnv, private readonly read: ReadHelp = readHelp) {}
 
   async get(provider: Cli): Promise<string[] | undefined> {
-    const command = provider === 'claude' ? this.env.AI_COLLAB_CLAUDE_BIN ?? 'claude' : this.env.AI_COLLAB_AGY_BIN ?? 'agy';
+    const command = cliBinary(provider, this.env);
     let revision = command;
     if (isAbsolute(command)) {
       const file = await stat(command, { bigint: true }).catch(() => undefined);

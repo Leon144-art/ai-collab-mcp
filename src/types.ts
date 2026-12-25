@@ -10,11 +10,17 @@ export type Status = 'starting' | 'running' | 'completed' | 'failed' | 'cancelle
 export const active = (status: Status) => status === 'starting' || status === 'running';
 
 export interface Task {
+  source?: 'initiator' | 'user';
+  privateTurn?: true;
+  sharedAgain?: true;
+  notice?: string;
+  includesNotice?: true;
   id: string;
   provider: Provider;
   cwd: string;
   prompt: string;
   context?: string;
+  storedMaterial?: true;
   capabilities?: TaskCapability[];
   shellNetworkDomains?: string[];
   operation?: 'compact';
@@ -44,6 +50,7 @@ export interface Task {
   parentId?: string;
   continuedBy?: string;
   resumeSessionId?: string;
+  excludedSessionId?: string;
   sessionId?: string;
   continuationError?: 'session_mismatch' | 'launch_failed';
   status: Status;
@@ -127,6 +134,7 @@ export interface ToolRecord extends ToolUpdate {
   output?: string;
   atMs: number;
   finishedMs?: number;
+  spans?: Partial<Record<'input' | 'output', [number, number]>>;
   truncated?: boolean;
 }
 

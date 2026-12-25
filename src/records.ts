@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { publicTurn, sourceLabel } from './routing.js';
+export { settingsFromEnv } from './settings.js';
+export { restoreMaterial } from './task-details.js';
 import type { Task } from './types.js';
 
 const idPattern = /^[a-f0-9-]{36}$/;
@@ -36,7 +39,8 @@ export class Records {
     if (!previous.includes(marker)) await this.save(path, previous + line + '\n');
   }
 
-  async write(task: Task) {
+  async write(original: Task) {
+    const task = publicTurn(original);
     const path = this.path(task);
     const filename = `${String(task.round).padStart(4, '0')}-${task.id}.md`;
     const name = task.sessionName && escapeLabel(task.sessionName);
@@ -44,12 +48,12 @@ export class Records {
     const sections = [
       `# ${name || round}`,
       ...(name ? [round] : []),
-      `${task.provider}${task.model ? ` / ${task.model}` : ''} · ${task.createdAt}\n\n状态：${task.status}`,
+      `${task.provider}${task.model ? ` / ${task.model}` : ''} · ${task.createdAt}\n\n状态：${task.status} · ${sourceLabel(task)}`,
       `任务 ID：${task.id}${task.sessionId ? `\n\n原生 session：${task.sessionId}` : ''}`,
       task.operation ? '## 原生会话操作\n\n' + quote(JSON.stringify({ operation: task.operation, options: task.controlOptions ?? {}, session_id: task.resumeSessionId }, null, 2))
         : '## 发给对方的任务\n\n' + quote(task.prompt),
       ...(task.context ? ['## 补充材料\n\n' + quote(task.context)] : []),
-      '## 对方的回答\n\n' + (task.result !== undefined ? quote(task.result) : '尚无返回。'),
+      '## 对方的回答\n\n' + (task.privateTurn ? '私聊内容已隐藏。' : task.result !== undefined ? quote(task.result) : '尚无返回。'),
       ...(task.error ? ['## 错误\n\n' + quote(task.error)] : []),
     ];
     await this.save(path, sections.join('\n\n') + '\n');

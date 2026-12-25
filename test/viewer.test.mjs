@@ -151,6 +151,7 @@ test('open disclosures persist across tool updates, font changes and full answer
   const selector = q('#sessions');
   Object.defineProperties(selector, { value: { value:'', writable:true }, length: { get() { return this.children.length; } } });
   let feed, clipboard;
+  const requests = [];
   class Source {
     constructor() { feed = this; this.handlers = {}; }
     addEventListener(event, fn) { this.handlers[event] = fn; }
@@ -158,6 +159,10 @@ test('open disclosures persist across tool updates, font changes and full answer
   }
   const script = q('script').textContent.replace("import('/view-markdown.js')", 'Promise.resolve({renderMessage})');
   runInNewContext(script, {
+    async fetch(url, options) {
+      requests.push([url,options.headers.Authorization]);
+      return {ok:true,json:async()=>({entries:[{action:'读取',path:'sample.md',tool:'Read',status:'completed'}]})};
+    },
     document, renderMessage, EventSource: Source, location: { hash: '#' + 'a'.repeat(32) },
     navigator: { clipboard: { writeText: async text => { clipboard = text; } } },
     requestAnimationFrame() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -221,4 +226,16 @@ test('open disclosures persist across tool updates, font changes and full answer
   selector.value='a'; selector.onchange();
   assert.equal(q('.title h1').textContent,'审稿');
   assert.ok(injection.open);
+
+  feed.send('turn',{...t,id:'d',root:'d',status:'completed',answer:'done',trace:{lazy:true,count:1,details:true}});
+  feed.send('focus','d');
+  const files = [...document.querySelectorAll('.actions button')].find(b=>b.textContent==='文件活动');
+  assert.deepEqual(requests,[]);
+  files.onclick();
+  await tick();
+  assert.ok(q('article').textContent.includes('sample.md'));
+  files.onclick();
+  files.onclick();
+  await tick();
+  assert.deepEqual(requests,[['/inspect/d/d/files','Bearer '+'a'.repeat(32)]]);
 });
