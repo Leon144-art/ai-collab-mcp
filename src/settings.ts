@@ -9,6 +9,12 @@ const cliNames = { codex: 'codex', claude: 'claude', antigravity: 'agy' } satisf
 type Binaries = Record<`${Provider}Bin`, string>;
 const variable = (provider: Provider) => 'AI_COLLAB_' + cliNames[provider].toUpperCase() + '_BIN';
 
+// Configuration probes and worker execution must resolve the same CLI.
+export function cliBinary(provider: Provider, env: NodeJS.ProcessEnv): string {
+  if (!Object.hasOwn(cliNames, provider)) throw new Error('No CLI registered for ' + provider);
+  return env[variable(provider)] ?? cliNames[provider];
+}
+
 export function workerBinaries(settings: Settings): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const provider of providerIds) {
@@ -27,7 +33,7 @@ export function settingsFromEnv(): Settings {
   const inlineResultChars = Number(process.env.AI_COLLAB_INLINE_RESULT_CHARS ?? 8000);
   if (!Number.isSafeInteger(inlineResultChars) || inlineResultChars < 1) throw new Error('AI_COLLAB_INLINE_RESULT_CHARS must be a positive safe integer.');
   const binaries = {} as Binaries;
-  for (const provider of providerIds) binaries[`${provider}Bin`] = process.env[variable(provider)] ?? cliNames[provider];
+  for (const provider of providerIds) binaries[`${provider}Bin`] = cliBinary(provider, process.env);
   return {
     ...binaries,
     stateDir,
