@@ -1,3 +1,4 @@
+import { diagnostic } from './diagnostics.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -46,13 +47,13 @@ export function registerInline(server: McpServer, manager: Manager) {
       const key = randomUUID();
       const task = await (await cards()).attach(key, input.task_id, input.allow_input === true);
       return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: { key, task: task.id, initiator: input.initiator_model } } };
-    } catch (e) { return reply((e as Error).message, true); }
+    } catch (e) { return reply(diagnostic(e), true); }
   });
   const handle = async (input: InlineEvent, extra: { signal: AbortSignal }) => {
     try {
       manager.checkChild();
       return reply(await (await cards()).handle(input, extra.signal));
-    } catch (e) { return reply((e as Error).message, true); }
+    } catch (e) { return reply(diagnostic(e), true); }
   };
   const appOnly = { ui: { visibility: ['app'] } };
   server.registerTool('inline_event', {

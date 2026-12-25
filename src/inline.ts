@@ -1,3 +1,4 @@
+import { diagnostic } from './diagnostics.js';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Manager } from './manager.js';
@@ -206,7 +207,7 @@ export class InlineCards {
       if (!('status' in result) || result.status !== 'completed') throw new Error('原轮未成功。');
       await this.apply(c, task, prompt, silent);
     } catch (e) {
-      if (!ticket.signal.aborted) this.notify(c, '排队已停止。' + (e as Error).message);
+      if (!ticket.signal.aborted) this.notify(c, '排队已停止。' + diagnostic(e));
     } finally {
       if (c.pending === ticket) c.pending = undefined;
       if (!ticket.signal.aborted) c.busy = false;

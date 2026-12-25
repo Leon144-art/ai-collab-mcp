@@ -1,3 +1,4 @@
+import { redactText } from './diagnostics.js';
 import type { Invocation, PromptEnvelope, RequestTrace, Task, ToolRecord, ToolUpdate } from './types.js';
 
 export function messageText(task: Pick<Task, 'prompt' | 'context'>, frame: PromptEnvelope): string {
@@ -23,10 +24,7 @@ function display(value: unknown, max: number): { text?: string; truncated: boole
   } catch { return { truncated: true }; }
   if (!text) return { truncated: false };
   const truncated = text.length > max;
-  text = text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')
-    .replace(/-----BEGIN [^-\n]*PRIVATE KEY-----[\s\S]*/g, hidden)
-    .replace(/((?:^|[^\w])(?:authorization|cookie|x-api-key|password|(?:access[_-]?|refresh[_-]?)?token|api[_-]?key|secret)["']?\s*[:=]\s*)[^\r\n]+/gi, '$1' + hidden)
-    .replace(/\b(?:bearer\s+[\w.+/=-]+|sk-[\w-]{12,}|gh[pousr]_[\w-]{20,})/gi, hidden);
+  text = redactText(text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ''));
   return { text, truncated };
 }
 

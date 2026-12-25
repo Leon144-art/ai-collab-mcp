@@ -1,3 +1,4 @@
+import { diagnostic } from './diagnostics.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { open, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises';
@@ -21,7 +22,7 @@ import { viewDefaults } from './view-defaults.js';
 
 const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
 const webOverride = z.boolean().optional()
-  .describe('This turn only. false disables web tools, true enables them. Next turn restores session settings. agy controls URL reads only.');
+  .describe('This turn only. Toggle supported web tools, not all network access. Next turn restores session settings. agy controls URL reads only.');
 const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
 // Validate on the server without repeating the full UUID regex in every tool declaration.
@@ -41,7 +42,7 @@ export const startSchema = z.object({
   capabilities: capabilitySchema.optional().describe('Omit for default web tools. An exact list replaces defaults for the session. [] clears extras. agy shell excludes URL reads.'),
   shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
-    .describe('clean skips native customizations; native may run hooks/external tools outside sandbox. Neither hides readable files.'),
+    .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads.'),
   model: z.string({ error: 'An explicit resolved model ID is required. Reuse a clear user choice in this chat or ask before starting.' })
     .trim().min(1).max(100).describe('Explicitly selected model ID.'),
   effort: z.string().regex(effortPattern).optional()
@@ -55,7 +56,7 @@ export const startSchema = z.object({
   session_policy: z.enum(['resumable', 'single-use']).default('resumable')
     .describe('single-use disables native history and resume. Local records remain.'),
   require_verified_read_boundary: z.boolean().default(false)
-    .describe('Reject unverified native read boundaries. No file allowlist.'),
+    .describe('Reject unless the CLI has a verified read boundary. Check topic=permissions. No file allowlist.'),
   timeout_seconds: z.number().int().min(5).max(3600).default(600),
 }).strict();
 export const continueSchema = z.object({
@@ -218,7 +219,7 @@ export class Manager {
     } catch (error) {
       task.status = 'failed';
       task.continuationError = 'launch_failed';
-      task.error = `Could not start worker: ${(error as Error).message}`;
+      task.error = `Could not start worker: ${diagnostic(error)}`;
       task.finishedAt = new Date().toISOString();
       await this.store.write(task);
       if (parent) {

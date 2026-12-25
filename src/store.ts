@@ -1,3 +1,4 @@
+import { diagnostic } from './diagnostics.js';
 import { appendFile, mkdir, mkdtemp, open, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -136,7 +137,7 @@ export class Store {
         this.recorded.set(task.id, task.status);
       } catch (error) {
         // A display copy must not fail model work or overwrite the canonical task.
-        console.error(`Readable record could not be updated for ${task.id}: ${(error as Error).message}`);
+        console.error(`Readable record could not be updated for ${task.id}: ${diagnostic(error)}`);
       }
     }
     await rename(temp, join(dir, 'task.json'));

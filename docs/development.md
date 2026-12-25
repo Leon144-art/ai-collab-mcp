@@ -16,6 +16,7 @@
 | 改动 | 先查实现 | 优先验证 |
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
+| 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
 | 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
 | 消息来源、目标、轮次与只读范围 | `routing.ts`、`Manager.followup`、`Store.read`、`viewer.ts` 的 `choose / send` | `manager`、`mcp`、`bundle`、`session-controls` |
