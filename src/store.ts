@@ -40,7 +40,7 @@ export class Store {
 
   async init(): Promise<void> { await mkdir(this.dir, { recursive: true, mode: 0o700 }); }
 
-  private async readIfPresent(id: string, material = true): Promise<Task | undefined> {
+  async readIfPresent(id: string, material = true): Promise<Task | undefined> {
     try {
       const task = JSON.parse(await readFile(join(this.path(id), 'task.json'), 'utf8')) as Task;
       if (task?.id !== id || typeof task.createdAt !== 'string' ||

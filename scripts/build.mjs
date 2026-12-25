@@ -17,7 +17,7 @@ try {
     .filter(file => file.endsWith('-native.ts')).map(file => 'src/providers/' + file);
   const result = await build({
     absWorkingDir: root,
-    entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/viewer.ts', 'src/interact.ts', ...nativeDrivers],
+    entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/history.ts', 'src/viewer.ts', 'src/interact.ts', ...nativeDrivers],
     outdir: staging,
     bundle: true,
     define: { __PORTABLE__: JSON.stringify(portable) },

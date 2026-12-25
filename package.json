@@ -19,6 +19,7 @@
     "test": "tsc && node scripts/build.mjs && node --test --test-concurrency=1 test/*.test.mjs",
     "check:runtime": "node --test test/bundle.test.mjs",
     "compact": "node scripts/compact.mjs",
+    "history": "node scripts/history.mjs",
     "records": "node scripts/export-records.mjs",
     "smoke": "node scripts/smoke.mjs"
   },

@@ -16,6 +16,8 @@
 | 改动 | 先查实现 | 优先验证 |
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
+| 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
+| 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
 | 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |

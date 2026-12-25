@@ -59,6 +59,7 @@ test('portable runtime installs cleanly, changes clients and directories without
     assert.deepEqual(Object.keys(result).sort(),['result','status','task_id']);
     id=result.task_id;
   });
+  const original=id;
   const state=join(home,'.local','state','ai-collab-mcp');
   assert.ok((await readdir(join(state,id))).includes('material.json'));
   assert.ok(!(await readdir(state)).some(name=>name.includes('viewer')));
@@ -83,6 +84,9 @@ test('portable runtime installs cleanly, changes clients and directories without
   });
   const exported=JSON.parse(run(home,join(second,'scripts/export-records.mjs')));
   assert.equal(exported.turns,2);
+  const preview=JSON.parse(run(home,join(second,'scripts/history.mjs'),original));
+  assert.equal(preview.turns,2);
+  assert.equal(preview.action,'preview');
   assert.equal((await readdir(state)).filter(entry=>/^[a-f0-9-]{36}$/.test(entry)).length,2);
   assert.ok(!(await readdir(second)).some(file=>['.state','node_modules','conversations'].includes(file)));
 });

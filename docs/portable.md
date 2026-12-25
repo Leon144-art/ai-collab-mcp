@@ -28,6 +28,12 @@ node scripts/client-config.mjs antigravity
 - 新协作默认开放已接入的网页工具，`web:false` 只关闭本轮，续聊自动恢复会话设置。agy 仅控制网页读取，无法保证禁用独立搜索。
 - 未设置显示偏好时默认后台运行。支持 MCP Apps 的客户端可将 `view-defaults.json` 的全局或平台默认值设为 `"inline"`。单次传入 `view` 优先，`view:true` 使用本机只读页。本人在运行包根目录运行 `node dist/viewer.js --interact <任务ID>` 可打开单独的操作入口，链接只供本人使用。只读权限限制写入，不能保证只读取指定文件。私聊在原生会话里保留历史。关闭页面不会取消已发送的任务。
 
+## 可选限制与会话清理
+
+- 升级所有共用许可的进程后，用户可在版本 1 模型策略中添加 `"limits":{"providers":{"antigravity":{"workspace_write":false,"shell":false}}}`，允许原先放行的型号继续只读讨论。还可在 `limits.global` 或 `limits.models.<平台>.<型号>` 设置限制。任意一层设为 `false` 即拒绝，不能用 `true` 覆盖。禁用 `shell` 时无法调用内置命令执行的 Codex。`web_tools` 只控制接入的网页工具，`native_context` 控制原生上下文。
+- 默认共用本地历史。宿主可设置 `AI_COLLAB_HISTORY_SCOPE=lab-a` 并重载服务，将状态和可读副本分开。原目录不迁移，移除该变量可恢复原视图。不同空间分别限制并发，不隔离系统账号或原生历史。
+- 在相同目录和空间设置下，运行 `node scripts/history.mjs <首轮任务ID>` 预览。确认目录和轮数后，追加 `--archive <confirmation>` 移入本机归档，或备份后追加 `--delete <confirmation>` 永久删除。整条会话包括私聊轮次。清理前结束任务、撤回排队和待同步消息、释放接管。清理不删除原生历史、其他副本或请求去重索引。
+
 ## 升级、回退和停用
 
 1. 先停止发起新任务，撤回排队消息，交还已接管的会话。等待活动任务结束或明确调用 `cancel_task`。停止本人入口，断开所有共用状态目录的旧 MCP 服务，关闭查看页。最后一个连接断开约 90 秒后查看进程退出。
