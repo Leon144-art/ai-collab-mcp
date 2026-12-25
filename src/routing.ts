@@ -40,12 +40,27 @@ export function messageRoute(task: Task) {
     round: task.round,
     sender,
     recipient: 'agent' as const,
-    visibility: 'conversation' as const,
+    visibility: task.privateTurn ? 'direct' as const : 'conversation' as const,
     reply_required: !task.operation,
+    ...(task.includesNotice ? { notice: { sender: 'user', recipient: 'agent', reply_required: false } } : {}),
     ...(answered ? { reply: {
       message_id: task.id + '/reply', in_reply_to: task.id, sender: 'agent' as const,
       recipient: sender, reply_required: false as const,
     } } : {}),
+  };
+}
+
+// The native context still contains the direct turn. Only local display
+// copies and bridge responses are filtered. Never feed this copy to the CLI.
+export function publicTurn(task: Task): Task {
+  if (!task.privateTurn) return task;
+  return {
+    id: task.id, rootId: task.rootId, round: task.round, parentId: task.parentId, continuedBy: task.continuedBy,
+    provider: task.provider, status: task.status, createdAt: task.createdAt, finishedAt: task.finishedAt,
+    cwd: task.cwd, access: task.access, contextMode: task.contextMode, timeoutSeconds: task.timeoutSeconds,
+    model: task.model, sessionPolicy: task.sessionPolicy, sessionId: task.sessionId, resumeSessionId: task.resumeSessionId,
+    privateTurn: true, sharedAgain: task.sharedAgain, source: 'user', prompt: '私聊内容已隐藏',
+    continuationError: task.continuationError, notice: task.notice,
   };
 }
 

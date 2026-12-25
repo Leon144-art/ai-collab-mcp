@@ -34,8 +34,12 @@
 
 未配置显示偏好时默认后台执行。`view: true` 复用本地只读总览。只想看一条会话时，用 `get_task` 的 [`view: "conversation"`](docs/reference.md#单页查看)。链接由宿主打开。`view: "native"` 目前支持 macOS 上的 Antigravity 终端旁看。可按平台设置默认值，也可单次覆盖。查看进度无需反复向模型请求状态。本机会保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 
+## 用户介入
+
+在项目目录手动运行 `npm run interact -- <任务ID>`，打开终端打印的本人专用链接。请用实际任务 ID 替换占位符。可以定向补充、明确排队、公开同步、私聊或接管后续操作。普通 MCP 链接仍只读。私聊沿用原生历史，详见[交互入口与可见范围](docs/reference.md#用户交互入口)。
+
 ## 按需查阅
 
 - [工具调用与示例](docs/reference.md#发起方准备与任务管理) · [会话与用量](docs/reference.md#会话历史与用量) · [显示与记录](docs/reference.md#查看问答记录) · [状态与恢复](docs/reference.md#状态并发与恢复)
 - [项目协作规则](AGENTS.md) · [开发规范与测试定位](docs/development.md) · [Git 工作流](docs/development.md#git-工作流)
-- [交互客户端开发计划](docs/interactive-collaboration-plan.md) 包含定向插话、私聊与接管的设计和验收条件。这些操作尚未上线。
+- [交互客户端开发计划](docs/interactive-collaboration-plan.md) 记录各阶段进度、原生能力和验收条件。

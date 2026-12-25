@@ -1,0 +1,197 @@
+<style>
+body{min-height:100dvh;display:flex;flex-direction:column}
+main{width:100%;flex:1;padding-bottom:18px}
+.readonly{color:var(--accent);background:var(--tint)}
+#compose{position:sticky;bottom:0;background:var(--paper);max-height:55dvh;overflow:auto;z-index:2}
+#compose .wrap{padding-top:10px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+#compose .box{background:var(--paper);border:1px solid color-mix(in srgb,var(--accent) 10%,var(--line));border-radius:18px;
+  padding:12px 14px;box-shadow:var(--shadow);transition:border-color .16s,box-shadow .16s}
+#compose .box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint),var(--shadow)}
+#compose small,#feedback,#destination{font-size:12px;line-height:1.55}
+#destination{font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#compose small{display:block;margin-top:3px;color:var(--dim)}
+#feedback{color:var(--accent);white-space:pre-line}
+#feedback:not(:empty){margin:0 4px 8px}
+#compose textarea{display:block;background:none;border:0;border-top:1px solid var(--line);border-radius:0;outline:none;color:inherit;
+  width:100%;font:inherit;resize:vertical;margin:9px 0 8px;padding:9px 0 4px;min-height:50px;max-height:20vh}
+#compose textarea::placeholder{color:var(--muted);opacity:1}
+#compose .tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:var(--dim)}
+#compose select,#compose button{font-size:12px;line-height:1.45;min-height:32px;padding:5px 8px;border-radius:9px;font-weight:550}
+#compose select{appearance:none;background:var(--tint);color:var(--accent);max-width:100%;padding-inline:10px}
+#compose select:has([value=direct]:checked){color:var(--private);background:color-mix(in srgb,var(--private) 12%,var(--paper))}
+#compose select:has([value=notify]:checked){color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--paper))}
+#compose select:hover{box-shadow:inset 0 0 0 1px currentColor}
+#compose #control{border:1px solid var(--line)}
+#compose #stop{color:var(--warn)}
+#compose #stop:before{content:"";width:8px;height:8px;background:currentColor;border-radius:2px}
+#compose button:disabled,#compose select:disabled{opacity:.58;cursor:default}
+#compose #submit{background:var(--primary);color:var(--on-primary);font-weight:600;padding-inline:12px;margin-left:auto}
+#compose #submit:enabled:hover{background:color-mix(in srgb,var(--primary) 86%,var(--ink))}
+#compose #submit:disabled{opacity:1;background:var(--tint);color:color-mix(in srgb,var(--accent) 65%,var(--dim))}
+#recipients{max-height:16dvh;overflow:auto;margin:7px 0}
+#recipients label{display:flex;align-items:center;gap:7px;padding:5px 7px;font-size:12px;border-radius:7px;cursor:pointer}
+#recipients input{flex:none}
+#recipients label:hover{background:var(--soft)}
+#recipients label:has(:checked){background:var(--tint);color:var(--accent)}
+#recipients label:has(:disabled){color:var(--muted);cursor:default}
+#jump{bottom:calc(var(--dock,190px) + 6px)}
+@media(max-width:395px){
+  #compose .box{padding:10px}
+  #compose select,#compose button,#compose #submit{padding-inline:6px}
+  #compose .tools{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){#compose .box{transition:none}}
+</style>
+<footer id="compose" aria-label="用户操作" hidden>
+ <div class="wrap">
+  <div id="feedback" role="status"></div>
+  <div class="box">
+   <div id="destination"></div>
+   <div id="recipients" hidden></div>
+   <small id="hint"></small>
+   <textarea id="draft" aria-label="用户补充" rows="2" placeholder="补充材料或纠正这一轮的理解…"></textarea>
+   <div class="tools">
+    <select id="mode" aria-label="发送方式">
+     <option value="send">定向补充 ▾</option>
+     <option value="direct">私聊 ▾</option>
+     <option value="notify">公开同步 ▾</option>
+    </select>
+    <button id="control">接管</button><button id="stop" hidden>停止生成</button>
+    <button id="clear" hidden>撤回同步</button><button id="withdraw" hidden>撤回排队</button>
+    <button id="submit">发送至下一轮</button>
+   </div>
+  </div>
+ </div>
+</footer>
+<script>
+const panel = el('#compose'), mode = el('#mode'), draft = el('#draft'), submit = el('#submit');
+const latest = new Map(), states = new Map(), drafts = new Map(), pending = new Set();
+const checked = new Map();
+let displayed;
+el('.readonly').textContent = '用户操作';
+const address = t => ({ conversationId:t.root, taskId:t.id, round:t.round });
+const label = t => (names[t.provider] || t.provider) + ' · ' + (t.model || '默认模型') + ' · ' + t.root.slice(0,8);
+const activeDraft = () => drafts.get(displayed);
+const stateFor = root => states.get(root) || {};
+const canSend = () => stream.readyState === 1 && !pending.has(displayed);
+new ResizeObserver(() => document.body.style.setProperty('--dock',panel.offsetHeight+'px')).observe(panel);
+
+function refreshPanel(typing = false) {
+  const t = latest.get(current);
+  if (!t) return;
+  panel.hidden = false;
+  if (displayed !== current) {
+    displayed = current;
+    if (!drafts.has(current)) drafts.set(current, {text:'',mode:'send'});
+    draft.value = activeDraft().text;
+    mode.value = activeDraft().mode;
+    checked.clear();
+  }
+  const d = activeDraft(), s = stateFor(current);
+  const running = t.status === 'running', sync = mode.value === 'notify', direct = mode.value === 'direct';
+  const stale = !!d.text && !!d.id && d.id !== t.id;
+  const options = el('#recipients');
+  options.hidden = !sync;
+  if (sync && typing !== true) {
+    options.replaceChildren();
+    for (const item of latest.values()) {
+      const row = node('label'), box = node('input');
+      box.type = 'checkbox';
+      box.disabled = item.status === 'running' || !!stateFor(item.root).restricted;
+      if (box.disabled || checked.get(item.root)?.taskId !== item.id) checked.delete(item.root);
+      box.checked = checked.has(item.root);
+      box.onchange = () => { if (box.checked) checked.set(item.root,address(item)); else checked.delete(item.root); refreshPanel(); };
+      row.append(box,document.createTextNode(' '+label(item)+' · 第 '+item.round+' 轮'));
+      options.append(row);
+    }
+  }
+  el('#destination').textContent = sync ? '你 → 已选 '+checked.size+' 个会话' : '你 → '+label(t)+' · 第 '+t.round+' 轮';
+  el('#destination').title = t.root+'\n'+t.meta.cwd;
+  el('#hint').textContent = sync ? '仅随勾选会话的下一次公开请求附送，不单独生成回复。'
+    : direct ? '仅向当前对方发送。共享页面隐藏正文，原生历史和本地任务仍保留。'
+    : s.restricted ? '私聊历史仍在。继续私聊或确认交还后再公开发送。'
+    : (running ? '不支持即时插话。排队后仅在本轮成功结束时发送。' : '继续原会话，提问和回复在该会话内可见。')
+       + (t.meta.access === 'workspace-write' ? ' 对方有写入权限。' : '');
+  el('#feedback').textContent = [d.feedback || s.status, s.notice ? '待同步 · '+s.notice.slice(0,100) : '',
+    stale ? '会话已推进，请先确认草稿适用的轮次。' : ''].filter(Boolean).join('\n');
+  el('#stop').hidden = !running;
+  el('#withdraw').hidden = !s.queued;
+  el('#clear').hidden = !s.notice;
+  el('#control').textContent = s.held || s.restricted ? '交还控制' : '接管';
+  draft.maxLength = sync ? 4000 : 100000;
+  draft.readOnly = pending.has(current);
+  mode.disabled = pending.has(current);
+  for (const button of panel.querySelectorAll('button')) button.disabled = !canSend();
+  submit.textContent = stale ? '改为当前轮' : sync ? '确认同步' : s.queued ? '已排队' : running ? '排队至下一轮' : '发送至下一轮';
+  submit.disabled = !canSend() || !draft.value.trim() || (!stale && (sync ? !checked.size || d.text.length > 4000
+    : !!s.queued || (!direct && s.restricted) || (direct && !!s.notice) || t.meta.sessionPolicy === 'single-use'));
+}
+async function act(action) {
+  const root = displayed, t = latest.get(root), d = activeDraft(), s = stateFor(root);
+  if (!canSend()) return;
+  const data = { action, target:address(t) };
+  if (action === 'release') {
+    data.acknowledgeHistory = !!s.restricted;
+    if (s.restricted && !confirm('交还后，对方的后续公开回复可能引用私聊历史。确认交还？')) return;
+  }
+  if (action === 'stop' && !confirm('停止本轮生成？已完成的文件改动会保留。')) return;
+  if (action === 'notify') {
+    delete data.target;
+    data.targets = [...checked.values()];
+    data.prompt = d.text;
+  } else if (action === 'send' || action === 'queue') {
+    data.prompt = d.text;
+    data.direct = d.mode === 'direct';
+  }
+  pending.add(root);
+  d.feedback = '正在提交…';
+  refreshPanel();
+  try {
+    const response = await fetch('/action', {method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const result = await response.json();
+    if (!response.ok) { d.feedback = result.error; return; }
+    if (result.results) {
+      d.feedback = result.results.map(row => row.root.slice(0,8)+' · '+(row.error || row.status)).join('\n');
+      for (const item of data.targets) if (checked.get(item.conversationId) === item) checked.delete(item.conversationId);
+      if (result.results.some(row => row.error)) return;
+    } else d.feedback = '';
+    if (data.prompt) { d.id = d.text = ''; if (root === displayed) draft.value = ''; }
+  } catch { d.feedback = '未收到确认。请先检查记录，避免重复发送。'; }
+  finally { pending.delete(root); refreshPanel(); }
+}
+draft.oninput = () => {
+  const d = activeDraft();
+  if (!d.text || !draft.value) d.id = latest.get(displayed).id;
+  d.text = draft.value;
+  d.feedback = '';
+  refreshPanel(true);
+};
+mode.onchange = () => { activeDraft().mode = mode.value; checked.clear(); refreshPanel(); };
+submit.onclick = () => {
+  const d = activeDraft(), t = latest.get(displayed);
+  if (d.id && d.id !== t.id) { d.id = t.id; refreshPanel(); return; }
+  act(mode.value === 'notify' ? 'notify' : t.status === 'running' ? 'queue' : 'send');
+};
+el('#stop').onclick = () => act('stop');
+el('#control').onclick = () => act(stateFor(displayed).held || stateFor(displayed).restricted ? 'release' : 'take');
+el('#withdraw').onclick = () => act('withdraw');
+el('#clear').onclick = () => act('clear');
+sessions.addEventListener('change',refreshPanel);
+stream.addEventListener('panel', event => {
+  const {root,state} = JSON.parse(event.data);
+  states.set(root,state);
+  if (state.restricted && !drafts.get(root)?.text) {
+    drafts.set(root, {text:'',mode:'direct'});
+    if (root === displayed) mode.value = 'direct';
+  }
+  refreshPanel();
+});
+onTurn = value => {
+  const old = latest.get(value.root);
+  if (!old || old.round <= value.round) latest.set(value.root,value);
+  const option = Array.from(sessions.options).find(o => o.value === value.root);
+  if (option) option.textContent = threads.get(value.root).title+' · '+value.root.slice(0,8);
+  refreshPanel();
+};
+for (const name of ['open','error','focus']) stream.addEventListener(name, refreshPanel);
+</script>

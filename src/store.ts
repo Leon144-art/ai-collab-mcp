@@ -205,6 +205,33 @@ export class Store {
     return { tasks, ...(unreadable.size ? { unreadable_count: unreadable.size, unreadable_ids: [...unreadable].slice(0, 5) } : {}) };
   }
 
+  // Read under the launch lock. A queue belongs to a live process. Explicit
+  // takeover survives a crash until the user releases it, even after restart.
+  async owner(root: string) {
+    let value: string;
+    try { value = await readFile(join(this.path(root), 'operator'), 'utf8'); }
+    catch (error) { if (hasCode(error, 'ENOENT')) return; throw error; }
+    const { pid, held } = JSON.parse(value);
+    if (!Number.isSafeInteger(pid) || pid <= 0 || typeof held !== 'boolean') throw new Error('Invalid control record.');
+    if (held || alive(pid)) return { pid: Number(pid), held };
+  }
+
+  async checkControl(root: string, operator = false, reclaim = false) {
+    const owner = await this.owner(root);
+    if (owner && !(operator && (owner.pid === process.pid || (reclaim && !alive(owner.pid))))) {
+      throw new Error(owner.held ? '用户已在另一处接管会话。' : '用户已有排队消息，请等待或先撤回。');
+    }
+    return owner;
+  }
+
+  async setControl(root: string, mode: 'take' | 'queue' | 'release') {
+    const path = join(this.path(root), 'operator');
+    if (mode === 'release') return rm(path, { force: true });
+    const tmp = path + '.' + randomUUID();
+    await writeFile(tmp, JSON.stringify({ pid: process.pid, held: mode === 'take' }), { mode: 0o600 });
+    await rename(tmp, path);
+  }
+
   async recoverTask(task: Task): Promise<Task> {
     if (workerExited(task)) {
       task.status = 'failed';

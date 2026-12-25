@@ -27,7 +27,8 @@ export function invocation(task: Task, settings: Settings): Invocation {
     heading: task.sessionName && !task.resumeSessionId && task.provider !== 'claude' && task.sessionPolicy !== 'single-use'
       ? `【${task.sessionName}】` : undefined,
     injection: `${instructions}${origin} ${access}`,
-    referenceLabel: task.context ? 'Reference material:\n' : undefined,
+    referenceLabel: task.includesNotice ? 'Direct notice from the user (no separate reply):\n'
+      : task.context ? 'Reference material:\n' : undefined,
   };
   const input = messageText(task, envelope);
   const env: NodeJS.ProcessEnv = { ...process.env, AI_COLLAB_CHILD: '1' };

@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { once } from 'node:events';
 import { watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -6,20 +8,31 @@ import { createServer, type ServerResponse } from 'node:http';
 import { createServer as createSocket } from 'node:net';
 import { Store } from './store.js';
 import { active, type Task } from './types.js';
-import { sourceLabel } from './routing.js';
+import { publicTurn, sourceLabel } from './routing.js';
 import { messageText } from './harness.js';
 import { followAppearance } from './view-appearance.js';
 
 const socket = process.argv[2];
-if (!socket || !process.send) throw new Error('Start the viewer through the bridge.');
+const interactive = socket === '--interact' && !process.send;
+if (!socket || (!process.send && !interactive)) throw new Error('Start the viewer through the bridge.');
 process.umask(0o077);
-const store = new Store(process.cwd());
-const page = await readFile(new URL('./viewer.html', import.meta.url));
+const operator: Awaited<ReturnType<typeof import('./interact.js').createInteraction>> | undefined = interactive
+  ? await (await import(new URL('./interact.js', import.meta.url).href)).createInteraction(process.argv.slice(3),
+    (root: string, state: unknown) => send('panel', { root, state }, 'dashboard'))
+  : undefined;
+const store = operator?.store ?? new Store(process.cwd());
+let page = await readFile(new URL('./viewer.html', import.meta.url), 'utf8');
+if (operator) {
+  const composer = await readFile(new URL('./composer.html', import.meta.url), 'utf8');
+  const [ui, code] = composer.split('<script>');
+  if (!ui || !code) throw new Error('Missing interaction panel.');
+  page = page.replace('<!-- operator -->', () => ui).replace('/* operator */', () => code.replace('</script>', ''));
+}
 const inline = page.toString().match(/<script>([\s\S]*?)<\/script>/)?.[1];
 if (!inline) throw new Error('Missing viewer script.');
 const scriptHash = createHash('sha256').update(inline.replace(/\r\n?/g, '\n')).digest('base64');
 // A local upgrade can preserve the open tab. The credential is transferred only over parent IPC.
-const restore = process.argv[3] === '--resume-view' ? (await once(process, 'message'))[0] : undefined;
+const restore = !operator && process.argv[3] === '--resume-view' ? (await once(process, 'message'))[0] : undefined;
 if (restore && (!/^[\w-]{32}$/.test(restore.key) || !Number.isInteger(restore.port) || restore.port < 1024 || restore.port > 65535)) {
   throw new Error('Invalid viewer endpoint.');
 }
@@ -33,7 +46,7 @@ let dashboards = 0;
 let selected: string | undefined;
 let origin: string;
 let opening = false;
-const appearance = followAppearance(process.env.CODEX_HOME!, prefs => send('appearance', prefs, 'all'));
+const appearance = followAppearance(process.env.CODEX_HOME ?? join(homedir(), '.codex'), prefs => send('appearance', prefs, 'all'));
 
 function send(event: string, data: unknown, source: Feed | 'dashboard' | 'all', target?: ServerResponse) {
   let frame: string | undefined;
@@ -69,12 +82,13 @@ function details(task: Task, incremental = false) {
 
 function turn(task: Task, feed: Feed, target?: ServerResponse) {
   // Only the selected conversation's public execution data. No raw task, environment or in-progress drafts.
+  if (!operator) task = publicTurn(task);
   const running = active(task.status);
   send('turn', {
     id: task.id, root: task.rootId, round: task.round, name: task.sessionName, sender: sourceLabel(task),
     provider: task.provider, model: task.reportedModel ?? task.model, time: task.createdAt,
-    question: task.prompt, status: running ? 'running' : task.status,
-    answer: running ? undefined : task.result, error: running ? undefined : task.error,
+    direct: task.privateTurn, question: task.prompt, status: running ? 'running' : task.status,
+    answer: running ? undefined : task.privateTurn && !operator ? '私聊内容已隐藏' : task.result, error: running ? undefined : task.error,
     meta: metadata(task), trace: details(task),
   }, feed, target);
 }
@@ -119,6 +133,7 @@ class Feed {
         }
         const task = await store.read(id, this.root);
         if (task.parentId !== this.previous) throw new Error('Invalid chain.');
+        if (!task.continuedBy) operator?.observe(task);
         const observed = this.subscribers || (this.onDashboard && dashboards);
         const revision = id + (active(task.status) ? 'running' : task.status);
         if (this.last !== revision) {
@@ -126,7 +141,7 @@ class Feed {
           this.last = revision;
           this.sentFrame = !!task.trace;
           if (observed) turn(task, this);
-        } else if (observed && active(task.status) && task.trace) {
+        } else if (observed && active(task.status) && task.trace && (!task.privateTurn || operator)) {
           send('trace', { id, meta: metadata(task), trace: details(task, this.sentFrame) }, this);
           this.sentFrame = true;
         }
@@ -205,7 +220,13 @@ const http = createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-${scriptHash}'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
   const denied = () => res.writeHead(404).end();
-  if (req.method !== 'GET' || 'http://' + req.headers.host !== origin || (req.headers.origin && req.headers.origin !== origin)) return denied();
+  if ('http://' + req.headers.host !== origin || (req.headers.origin && req.headers.origin !== origin)) return denied();
+  if (operator && req.method === 'POST' && req.url === '/action' && req.headers.origin === origin
+      && req.headers.authorization === 'Bearer ' + key && req.headers['content-type'] === 'application/json') {
+    void operator.handle(req, res);
+    return;
+  }
+  if (req.method !== 'GET') return denied();
   if (req.url === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page);
   if (req.url && /^\/view-(?:markdown\.js|style\.css|[\w-]+-[A-Z0-9]{8}\.js)$/.test(req.url)) {
     const mime = req.url.endsWith('.css') ? 'text/css' : 'text/javascript';
@@ -236,6 +257,7 @@ const http = createServer((req, res) => {
       try { await feed.replay(res); }
       catch { send('unavailable', feed.root, feed, res); }
     }
+    if (operator) for (const [root, state] of operator.panels) send('panel', { root, state }, 'dashboard', res);
     const focus = scope === 'dashboard' ? selected : scope.root;
     if (focus) send('focus', focus, scope, res);
   })();
@@ -252,7 +274,7 @@ const control = createSocket({ allowHalfOpen: true }, client => {
 });
 function stop() {
   clearTimeout(idle);
-  control.close();
+  if (control.listening) control.close();
   http.close();
   for (const feed of feeds.values()) feed.close();
   for (const client of clients.keys()) client.end();
@@ -266,11 +288,16 @@ function scheduleStop() {
   // must not keep the old process alive for a second idle grace period.
   idle = setTimeout(stop, 90_000).unref();
 }
+if (operator) {
+  for (const root of operator.panels.keys()) await choose(root);
+  selected = operator.panels.keys().next().value;
+}
 scheduleStop();
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, stop);
 http.listen(restore?.port ?? 0, '127.0.0.1', () => {
   const address = http.address();
   if (!address || typeof address === 'string') throw new Error('No local viewer address.');
   origin = 'http://127.0.0.1:' + address.port;
-  control.listen(socket, () => process.send?.('ready'));
+  if (operator) console.log('本机交互链接，仅供本人打开。关闭终端服务会撤销链接和未发送的排队消息。\n' + origin + '/#' + key);
+  else control.listen(socket, () => process.send?.('ready'));
 });

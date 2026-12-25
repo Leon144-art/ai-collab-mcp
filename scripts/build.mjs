@@ -15,9 +15,12 @@ try {
     .filter(file => file.endsWith('-native.ts')).map(file => 'src/providers/' + file);
   const result = await build({
     absWorkingDir: root,
-    entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/viewer.ts', ...nativeDrivers],
+    entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/viewer.ts', 'src/interact.ts', ...nativeDrivers],
     outdir: staging,
     bundle: true,
+    // Keep shared manager/validation code in one local chunk. Entry points,
+    // including the opt-in operator, stay independently loadable.
+    splitting: true,
     platform: 'node',
     target: 'node22',
     format: 'esm',
@@ -62,6 +65,7 @@ try {
   }
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
+  await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
   // Publish only after all entry points and notices have been generated successfully.
   try { await rename(output, previous); oldOutput = true; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }

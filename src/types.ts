@@ -11,6 +11,10 @@ export const active = (status: Status) => status === 'starting' || status === 'r
 
 export interface Task {
   source?: 'initiator' | 'user';
+  privateTurn?: true;
+  sharedAgain?: true;
+  notice?: string;
+  includesNotice?: true;
   id: string;
   provider: Provider;
   cwd: string;

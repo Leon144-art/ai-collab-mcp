@@ -4,7 +4,7 @@ import { open, realpath, stat, writeFile, type FileHandle } from 'node:fs/promis
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { assertTurn, messageRoute, type TurnTarget } from './routing.js';
+import { assertTurn, messageRoute, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
 import { active, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
@@ -89,8 +89,9 @@ function continuationBlock(task: Task): string | null {
   return null;
 }
 
-export function summary(task: Task) {
-  const blocked = continuationBlock(task);
+export function summary(original: Task) {
+  const task = publicTurn(original);
+  const blocked = continuationBlock(task) ?? (task.privateTurn && !task.sharedAgain ? 'private_context' : null);
   return {
     task_id: task.id, route: messageRoute(task), provider: task.provider, status: task.status, cwd: task.cwd,
     view: task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
@@ -272,11 +273,11 @@ export class Manager {
 
   // Internal only. A future authenticated UI must bind the target separately
   // from message text. Never register this method as an MCP tool.
-  async continueFromUser(target: TurnTarget, prompt: string) {
+  async continueFromUser(target: TurnTarget, prompt: string, direct = false) {
     this.checkChild();
     const selected = { ...target };
     const data = continueSchema.parse({ task_id: selected.taskId, conversation_id: selected.conversationId, prompt });
-    return this.followup(data, { userTarget: selected });
+    return this.followup(data, { userTarget: selected, direct });
   }
 
   async control(input: unknown) {
@@ -286,13 +287,16 @@ export class Manager {
       prompt: data.operation, timeout_seconds: data.timeout_seconds }, { control: data });
   }
 
-  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget }: {
-    control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget;
+  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct }: {
+    control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
     return this.store.locked(async () => {
       const tasks = await this.capacity();
       const parent = await this.store.read(data.task_id, data.conversation_id);
       if (userTarget) assertTurn(parent, userTarget);
+      await this.store.checkControl(parent.rootId, !!userTarget);
+      if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error('私聊上下文尚未交还。');
+      if (parent.notice && (direct || control)) throw new Error('请先处理待同步的公开消息。');
       assertReadBoundary(parent.provider, parent.requireVerifiedReadBoundary);
       assertSessionPolicy(parent.provider, parent.sessionPolicy);
       await this.modelPolicy.assertAllowed(parent.provider, parent.model);
@@ -318,7 +322,10 @@ export class Manager {
       const id = randomUUID();
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
-        cwd: parent.cwd, prompt: data.prompt, context: data.context, access: parent.access, contextMode: parent.contextMode,
+        cwd: parent.cwd, prompt: data.prompt, access: parent.access, contextMode: parent.contextMode,
+        ...(parent.notice ? { includesNotice: true,
+          context: parent.notice + (data.context ? '\n\nReference material:\n' + data.context : '') } : { context: data.context }),
+        ...(direct ? { privateTurn: true } : {}),
         ...(control ? { operation: control.operation, controlOptions: control.options } : { source: userTarget ? 'user' : 'initiator' }),
         ...taskCapabilities,
         model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
@@ -327,7 +334,7 @@ export class Manager {
         modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
         modelConfigSources: parent.modelConfigSources,
         sessionPolicy: parent.sessionPolicy ?? 'resumable', sessionName: parent.sessionName,
-        ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, view, parent)),
+        ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, direct ? false : view, parent)),
         requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
@@ -377,6 +384,7 @@ export class Manager {
     } else if (workerExited(task)) {
       task = await this.store.locked(async () => this.store.recoverTask(await this.store.read(id, waiting.conversationId)));
     }
+    task = publicTurn(task);
     return {
       ...(await this.currentSummaries([task]))[0]!, ...this.resultNavigator.view(task, offset, limit, includeResult, sections, indexOffset),
       usage_reports: task.usageReports ?? null,
@@ -384,11 +392,13 @@ export class Manager {
     };
   }
 
-  async cancel(id: string, conversationId?: string) {
+  async cancel(id: string, conversationId?: string, operator = false) {
     this.checkChild();
     return this.store.locked(async () => {
       const task = await this.store.recoverTask(await this.store.read(id, conversationId));
       if (!active(task.status)) return { ...summary(task), cancellation_requested: false };
+      await this.store.checkControl(task.rootId, operator);
+      if (task.privateTurn && !operator) throw new Error('私聊轮次只能由用户停止。');
       // The durable marker covers cancellation before the worker installs signal handlers.
       await writeFile(join(this.store.path(id), 'cancel.request'), '', { mode: 0o600 });
       // Workers poll the marker; avoiding a signal here closes the startup race.

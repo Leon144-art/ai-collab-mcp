@@ -157,6 +157,7 @@ dl+h2{border-top:1px solid var(--line);padding-top:10px}
   </div>
 </header>
 <main></main>
+<!-- operator -->
 <button id="jump" hidden><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="M8 2v11m-4-4 4 4 4-4"/></svg>查看新消息</button>
 <script>
 'use strict';
@@ -431,7 +432,7 @@ function createTurn(t,thread) {
   const view = {entry,sections:[],t};
   entry.dataset.round = t.round;
   const when = new Date(t.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
-  const line = node('div','line','第 ' + t.round + ' 轮' + (t.sender ? ' · ' + t.sender : ''));
+  const line = node('div','line','第 ' + t.round + ' 轮' + (t.sender ? ' · ' + t.sender : '') + (t.direct ? ' · 私聊' : ''));
   line.append(node('time','',when));
   const question = answerBody(t.question || '');
   question.classList.add('question');
@@ -540,7 +541,12 @@ if (/^[\w-]{32}$/.test(key)) {
   const stream = new EventSource('/events/' + key);
   stream.onopen = () => { statusLine.textContent = '已连接'; statusLine.className = 'live'; el('#warning').textContent = ''; };
   stream.onerror = () => { statusLine.textContent = '重新连接中'; statusLine.className = ''; };
-  stream.addEventListener('turn',event => receive(JSON.parse(event.data)));
+  let onTurn;
+  stream.addEventListener('turn',event => {
+    const t = JSON.parse(event.data);
+    receive(t);
+    onTurn?.(t);
+  });
   stream.addEventListener('trace',event => {
     const patch = JSON.parse(event.data), view = turns.get(patch.id);
     if (view) update(view,patch);
@@ -548,6 +554,7 @@ if (/^[\w-]{32}$/.test(key)) {
   stream.addEventListener('appearance',event => { appearance = JSON.parse(event.data) || {}; applyFonts(); });
   stream.addEventListener('refresh',() => location.reload());
   stream.addEventListener('focus',event => show(JSON.parse(event.data)));
+  /* operator */
   stream.addEventListener('unavailable',() => { el('#warning').textContent = '会话记录暂时不可用。'; });
 } else statusLine.textContent = '请从协作工具打开';
 </script>
