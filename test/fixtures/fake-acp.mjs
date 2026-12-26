@@ -9,7 +9,8 @@ const dir = flags.find(x => x.startsWith('--gemini-dir=')).split('=')[1];
 assert.ok(flags.includes('--sandbox'));
 const settings = JSON.parse(readFileSync(join(dir,'cli/settings.json')));
 for (const rule of ['command(*)','write_file(*)','mcp(*)']) assert.ok(settings.permissions.deny.includes(rule));
-let sessionId, promptId, mode;
+const models = ['fixture-model', 'fixture-model-low', 'fixture-model-high', 'gemini-4-hydrogen-low'];
+let sessionId, promptId, mode, model;
 const emit = value => console.log(JSON.stringify({jsonrpc:'2.0',...value}));
 const update = update => emit({method:'session/update',params:{sessionId,update}});
 for await (const line of createInterface({input:process.stdin})) {
@@ -18,13 +19,17 @@ for await (const line of createInterface({input:process.stdin})) {
   if (method === 'initialize') reply({protocolVersion:1,agentCapabilities:{sessionCapabilities:{resume:{}}}});
   else if (method === 'session/new' || method === 'session/resume') {
     sessionId=params.sessionId||randomUUID();
-    reply({sessionId,models:{availableModels:[{modelId:'fixture-model'}]},modes:{availableModes:['default','auto'].map(id=>({id}))}});
+    reply({sessionId,models:{availableModels:models.map(modelId=>({modelId}))},modes:{availableModes:['default','auto'].map(id=>({id}))}});
   } else if (method === 'session/set_model') {
-    assert.equal(params.modelId,'fixture-model');
+    assert.ok(models.includes(params.modelId));
+    model=params.modelId;
     reply({});
   } else if (method === 'session/set_config_option') {
     mode=params.value;
-    reply({configOptions:[{id:'model',currentValue:'fixture-model'},{id:'mode',currentValue:mode}]});
+    const options=[{id:'model',currentValue:model},{id:'mode',currentValue:mode}];
+    const level=model.match(/-(low|high)$/)?.[1];
+    if (level) options.push({id:'thought_level',currentValue:level});
+    reply({configOptions:options});
   } else if (method === 'session/prompt') {
     promptId=id;
     const rawInput={Path:join(process.cwd(),'example.txt')};

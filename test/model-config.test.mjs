@@ -138,9 +138,11 @@ test('effort overrides use the original session, cached metadata outside the loc
       maxConcurrent: 1, codexBin: fixture, claudeBin: fixture, antigravityBin: fixture };
     const prompt = 'ECHO_ARGS_FIXTURE';
     const initial = new Manager(settings, configuration({ CLAUDE_CODE_EFFORT_LEVEL: 'low' }).value);
+    // Check the actual CLI flags here. ACP negotiates the variant separately.
     const first = await finish(initial, await initial.start({ provider, cwd: home, prompt,
+      ...(provider === 'antigravity' ? { approval_mode: 'deny' } : {}),
       model: provider === 'claude' ? 'opus' : 'fixture-model', effort: provider === 'claude' ? undefined : 'low' }));
-    assert.equal(first.status, 'completed');
+    assert.equal(first.status, 'completed', first.error);
     assert.equal(first.model_parameters.effort, 'low');
     const probes = [];
     let locked = false;
@@ -176,7 +178,34 @@ test('effort overrides use the original session, cached metadata outside the loc
   }
 });
 
-test('an effort change cannot bypass policy or switch a fixed Antigravity variant', async () => {
+test('default ACP review changes effort on resume and retains the selected variant', async () => {
+  const home = await mkdtemp(join(root, 'acp-'));
+  const modelPolicyPath = join(home, 'model-policy.json');
+  // The worker checks both the requested base model and the variant reported by ACP.
+  await writeFile(modelPolicyPath, JSON.stringify({ version: 1, enabled: true, models: {
+    antigravity: { 'fixture-model': true, 'fixture-model-low': true, 'fixture-model-high': true },
+  } }));
+  const manager = new Manager({ stateDir: join(home, 'state'), modelPolicyPath, maxConcurrent: 1,
+    antigravityBin: fixture }, configuration().value);
+  const first = await finish(manager, await manager.start({ provider: 'antigravity', cwd: home,
+    model: 'fixture-model', effort: 'low', prompt: 'first' }));
+  assert.equal(first.status, 'completed', first.error);
+  assert.equal(first.transport, 'acp');
+  assert.equal(first.approval_mode, 'review');
+  assert.ok(first.session_id);
+  assert.equal(first.model_parameters.reported_model, 'fixture-model-low');
+  let task = first;
+  for (const turn of [{ prompt: 'change effort', effort: 'high' }, { prompt: 'keep effort' }]) {
+    task = await finish(manager, await manager.continue({ task_id: task.task_id, ...turn }));
+    assert.equal(task.status, 'completed', task.error);
+    assert.equal(task.session_id, first.session_id);
+    assert.equal(task.transport, 'acp');
+    assert.equal(task.model_parameters.effort, 'high');
+    assert.equal(task.model_parameters.reported_model, 'fixture-model-high');
+  }
+});
+
+for (const channel of ['headless', 'acp']) test(`Antigravity ${channel}: an effort change cannot bypass policy or switch a fixed variant`, async () => {
   const home = await mkdtemp(join(root, 'fixed-'));
   const modelPolicyPath = await fixturePolicy(home);
   let probes = 0;
@@ -184,7 +213,11 @@ test('an effort change cannot bypass policy or switch a fixed Antigravity varian
     async () => { probes++; return '--effort (low|high)'; });
   const manager = new Manager({ stateDir: join(home, 'state'), modelPolicyPath, maxConcurrent: 1, antigravityBin: fixture }, config);
   const first = await finish(manager, await manager.start({ provider: 'antigravity', cwd: home,
+    ...(channel === 'headless' ? { approval_mode: 'deny' } : {}),
     model: 'gemini-4-hydrogen-low', prompt: 'first', inherit_model_config: false }));
+  assert.equal(first.status, 'completed', first.error);
+  assert.equal(first.transport, channel === 'acp' ? 'acp' : undefined);
+  assert.equal(first.model_parameters.reported_model, 'gemini-4-hydrogen-low');
   const next = { task_id: first.task_id, effort: 'high', prompt: 'second' };
   await writeFile(modelPolicyPath, JSON.stringify({ version: 1, enabled: false, models: {} }));
   await assert.rejects(manager.continue(next), /Model access denied/);
