@@ -1,34 +1,36 @@
-# AI Collab MCP 开发约定
+# AI Collab MCP Development Conventions
 
-适用于本仓库的维护任务。运行中的协作双方按本次任务分配信息，勿把这份开发约定拼进委派提示。
+**English** | [简体中文](AGENTS.zh-CN.md)
 
-## 开始工作
+Applies to maintenance tasks in this repository. During live collaborations, share only task-specific materials—do not paste these maintainer conventions into delegated prompts.
 
-- 先分清讨论、检查、实施。讨论和评估保持只读。写入前确认仓库根目录、当前分支、工作树和已有改动，保护用户的暂存区及未提交工作。
-- 新一轮开发默认先 fetch 目标仓库并[核对基线](docs/development.md#核对基线)。同一任务复用已有检查。仅本地工作、无远端或离线时按可用基线推进。fetch 不包含合并、变基或推送授权。
-- 多人或多个 AI 并行时，先划分改动范围、共享接口和验证分工。写入前复查重叠处，集成时补测交界。
-- 日常客户端可能直接运行某个工作树的 `dist/server.js`。`npm test` 也会重建 `dist/`。在隔离的开发工作树构建，勿覆盖在用版本或指向日常任务目录。
-- 从下表选一个入口，按章节找定义和相邻测试。证据不足再扩大范围，避免通读 README、全部适配器、日志和历史会话。
+## Getting Started
 
-| 当前任务 | 首选入口 |
+- Distinguish discussion, inspection, and implementation. Keep discussions and assessments read-only. Before writing, check repository root, current branch, worktrees, and existing changes, and protect the user's staging area and uncommitted work.
+- At the start of a new development cycle, fetch the target remote and [verify the baseline](docs/development.md#verifying-the-baseline). Reuse recent checks within the same task. For local-only, remote-less, or offline work, proceed from the confirmed local baseline. Fetching does not grant merge, rebase, or push authorization.
+- When multiple people or AI agents work in parallel, agree on file ownership, shared interfaces, and verification responsibilities up front. Re-read overlapping areas before editing and test integration boundaries afterward.
+- Daily clients may run `dist/server.js` directly from a worktree, and `npm test` rebuilds `dist/`. Build in an isolated development worktree—never overwrite a live runtime or point dev builds at daily task directories.
+- Pick one entry point from the table below and follow headings to definitions and adjacent tests. Expand scope only when evidence is insufficient; avoid reading the entire README, all adapters, logs, or old sessions upfront.
+
+| Current Task | Primary Entry |
 | --- | --- |
-| 安装、工具参数、行为排查 | [快速开始](README.md) 或 [工具参考](docs/reference.md) 对应小节 |
-| 改代码、选测试、接平台 | [改动定位](docs/development.md#改动定位) 中对应的一行 |
-| 协作目的、角色、材料分发 | [信息边界](docs/collaboration-workflow.md) 对应阶段。仅校准平台观察时按需查本地 `guidance/` |
-| 交互客户端 | [交互计划](docs/interactive-collaboration-plan.md) 的当前阶段和验收条件，先核对已实现能力 |
+| Installation, tool parameters, troubleshooting | [Quick Start](README.md) or the relevant section of [Tool Reference](docs/reference.md) |
+| Editing code, choosing tests, adding a platform | The matching row in the [Change Map](docs/development.md#change-map) |
+| Collaboration goals, roles, material sharing | The matching stage in [Information Boundaries](docs/collaboration-workflow.md); check local `guidance/` only when calibrating platform observations |
+| Interactive client work | Current status and acceptance criteria in the [Interactive Collaboration Plan](docs/interactive-collaboration-plan.md); verify existing capabilities first |
 
-## 主动规划交付
+## Proactive Delivery Planning
 
-- 实施开始时就按可独立验证、回退的结果规划提交。多项改动简要说明分组、先后和各自的验证。单一小改动直接处理。需求追加时主动调整边界。
-- 在每个可交付节点核对差异和测试。已有本地提交授权时，按组检查暂存内容并提交，无需等用户再次提醒。尚未授权时保留改动，交付时列出建议分组和提交标题。不要把规划当作执行许可。
-- 功能可独立交付时，主动评估合入时机。独立功能分支默认用 `git merge --no-ff` 保留分支轨迹。其他场景按任务和分支关系判断，不固定分支名、数量或合并方式。未经明确授权不做 squash 或改写历史。
-- 不混入无关改动，不清空暂存区，不自动 stash。提交、合并、推送、发布和更换已安装版本分别按授权执行。详见 [Git 工作流](docs/development.md#git-工作流)。
-- 交付说明改动、验证结果和未验证范围。有提交时给出分支及短哈希。已推送时[核对远端和 CI](docs/development.md#推送与-ci)，已更新[日常运行包](docs/development.md#更新日常运行包)时说明客户端是否已加载。工作树、在用版本或下一阶段不同步时说明差异。
+- Plan commits around independently verifiable, revertible units before coding. For multi-part changes, briefly note groupings, order, and verification per group; handle single small changes directly and adjust boundaries when requirements expand.
+- Check diffs and tests at each deliverable milestone. When local commit authorization is granted, inspect staged changes by group and commit without waiting for reminders. Without authorization, leave edits unstaged and propose commit groupings and titles upon delivery. Never treat a plan as execution permission.
+- Evaluate merge timing once a feature is independently verifiable. Merge standalone feature branches with `git merge --no-ff` by default to preserve branch history; choose appropriate strategies for other cases without fixing branch names or counts. Never squash or rewrite history without explicit authorization.
+- Keep unrelated changes separate, never clear the staging area, and never auto-stash. Committing, merging, pushing, releasing, and replacing installed runtimes each require separate authorization. See [Git Workflow](docs/development.md#git-workflow).
+- Report changes, verification results, and unverified areas on delivery. Include branch and short hashes for commits. After pushing, [verify remote and CI](docs/development.md#pushing-and-ci); after updating a [daily runtime](docs/development.md#updating-the-daily-runtime), note whether clients have reloaded it. Call out any sync gaps between worktrees, live runtimes, or subsequent phases.
 
-## 实现与验证
+## Implementation & Verification
 
-- 共享逻辑面向能力，平台命令、事件解析和版本差异留在适配器。模型由用户选择，发现、许可和选择分开。不得替用户编辑、改指或绕过外部模型策略。
-- 只传本轮必要材料。区分提示约定、程序限制与已验证的原生权限。保留发送者、接收范围和会话归属，不把 AI 内容标成用户输入。
-- 查看记录、切换视图和进度更新不增加模型调用。新增读取、常驻进程、缓存或轮询要说明触发条件、上限和成本，检查未启用时的路径。
-- 默认按[影响范围选择测试](docs/development.md#选择测试范围)，跨模块时补相关集成用例。复用本轮和 CI 已覆盖的结果。仅在定向验证无法覆盖关键风险或有明确全量要求时运行 `npm test`，说明原因。默认用模拟 CLI 和临时状态。真实调用、账号操作和全局配置只在授权范围内进行。
-- 同步受影响的文档和测试。交付前按[文档与更新记录](docs/development.md#文档与更新记录)核对整批改动，用户可见的变化写入 `CHANGELOG.md` 的「尚未发布」。每个规则保留一处详细说明，其余入口用链接。
+- Keep shared logic capability-driven; isolate platform commands, event parsing, and version differences inside adapters. Models are chosen by the user—keep discovery, authorization, and selection separate. Never edit, redirect, or bypass external model policies on the user's behalf.
+- Pass only materials required for the current turn. Distinguish prompt conventions, programmatic enforcement, and verified native permissions. Preserve sender, recipient scope, and conversation ownership; never label AI output as user input.
+- Viewing records, switching views, and progress updates must not trigger extra model calls. Any new file reads, persistent processes, caches, or polling must document triggers, bounds, and costs, and verify behavior when disabled.
+- Choose tests by [impact scope](docs/development.md#choosing-test-scope) and add integration cases across modules. Reuse valid results from the current turn or CI. Run full `npm test` locally only when targeted tests cannot cover key risks or full verification is explicitly requested, and explain why. Default to mock CLIs and temporary state; real invocations, account operations, and global config changes require explicit authorization.
+- Sync affected docs and tests. Before delivery, audit the full change set against [Documentation and Changelog](docs/development.md#documentation-and-changelog), recording user-visible changes under `Unreleased` in `CHANGELOG.md` (and `CHANGELOG.zh-CN.md`). Keep detailed rules in one authoritative place and link from other entry points.

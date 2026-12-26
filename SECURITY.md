@@ -1,23 +1,25 @@
-# 安全报告
+# Security Policy
 
-如果其他会话能读到私聊、停用的模型仍能被调用，或接收方能越过已声明的权限边界，请私下报告。即使尚未确认原因，也请先保护受影响的数据。
+**English** | [简体中文](SECURITY.zh-CN.md)
 
-## 私下报告
+If another session can read a private turn, a disabled model can still be invoked, or a recipient bypasses a declared permission boundary, please report it privately. Protect affected data first even before confirming the root cause.
 
-在仓库的 **Security → Advisories** 页面选择 **Report a vulnerability**。如果该入口不可用，请通过已有的私密渠道联系维护者。没有私密渠道时，可在 Issue 中仅请求建立联系，不要公开漏洞细节、复现步骤或受影响的数据。
+## Reporting Privately
 
-请尽量提供以下信息，使用临时目录和虚构内容即可。
+Use **Security → Advisories → Report a vulnerability** in this repository. If that entry is unavailable, contact the maintainer through an existing private channel. If no private channel is available, open an issue solely requesting private contact—do not post vulnerability details, reproduction steps, or affected data publicly.
 
-- 受影响的版本或提交、操作系统、客户端和相关 CLI 版本。
-- 原本允许的操作、实际发生的操作，以及可能受影响的范围。
-- 最少复现步骤和已脱敏的结果。如果已经能说明问题，无需继续尝试读取其他人的数据。
+Please include as much of the following as possible using temporary directories and synthetic data:
 
-请勿提交登录文件、密钥、本人专用链接、完整的策略文件、会话目录或原始工具输出。若凭据已经泄露，请先在对应平台撤销或轮换，再处理公开副本。
+- Affected version or commit, operating system, MCP client, and relevant CLI version(s).
+- What was supposed to be allowed, what actually happened, and the potential impact scope.
+- Minimal reproduction steps and redacted output. Do not probe further or access others' data once the issue is demonstrated.
 
-## Beta 期间的安全边界
+Never attach login files, API keys, user-only interaction URLs, full policy files, conversation directories, or raw tool output. If credentials may have been exposed, revoke or rotate them on the affected platform before handling public copies.
 
-维护者以 `main` 当前代码为排查基线。旧版报告请注明版本，尤其是权限、会话接续或历史迁移相关的问题。
+## Security Boundaries During Beta
 
-- 模型许可由本机用户管理。共用同一系统账号的程序可能访问相同文件。历史空间用于划分记录，不能隔离系统账号或原生 CLI 历史。
-- `read-only` 约束写入。读取范围、网页工具和命令联网能力取决于具体 CLI。请查阅[上下文和权限](docs/reference.md#上下文和权限)。
-- 任务、回答和部分工具详情可能保存在本机。请妥善保管[本人交互入口](docs/reference.md#用户交互入口)的链接。清理本机记录的范围见[历史空间与单会话清理](docs/reference.md#历史空间与单会话清理)。
+Maintainers triage against current `main`. Specify the version for older reports, especially around permissions, session resumption, or history migration.
+
+- Model allowlists are managed locally by the user. Other programs running under the same OS user account can access the same files. History scopes partition records but do not isolate OS accounts or native CLI histories.
+- `read-only` restricts writes; file read scope, web tools, and shell network access depend on the underlying CLI. See [Context and Permissions](docs/reference.md#context-and-permissions).
+- Prompts, answers, and some tool details may be stored locally. Protect [user interaction entry](docs/reference.md#user-interaction-entry) URLs carefully. See [History Scopes and Per-Conversation Cleanup](docs/reference.md#history-scopes-and-per-conversation-cleanup) for local cleanup boundaries.

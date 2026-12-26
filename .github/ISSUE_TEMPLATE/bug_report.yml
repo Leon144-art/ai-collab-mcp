@@ -1,51 +1,54 @@
-name: 报告故障
-description: 反馈安装、协作、会话或显示异常
+name: Bug Report / 报告故障
+description: Report installation, collaboration, session, or display issues / 反馈安装、协作、会话或显示异常
 body:
   - type: markdown
     attributes:
       value: |
+        **Suspect a permission bypass, credential exposure, or private-turn leak?** Please use the [Security Policy](https://github.com/Leon144-art/ai-collab-mcp/security/policy) instead.
         **怀疑有越权、凭据泄露或私聊内容外泄？** 请改用[安全报告渠道](https://github.com/Leon144-art/ai-collab-mcp/security/policy)。
+
+        Please reproduce with synthetic data. Do not paste full configs, task records, user-only links, or screenshots containing account info.
         请用虚构材料复现。不要粘贴完整配置、任务记录、本人操作链接或含账号信息的截图。
   - type: input
     id: version
     attributes:
-      label: 项目版本与安装方式
-      description: 填写版本号或提交短哈希，注明源码构建或独立运行包。不清楚时可填未知。
-      placeholder: 独立运行包，版本见 package.json
+      label: Version & Install Method / 项目版本与安装方式
+      description: Version or short commit hash, and whether built from source or using the portable runtime bundle. Use "unknown" if unsure. / 填写版本号或提交短哈希，注明源码构建或独立运行包。
+      placeholder: Portable bundle (version in package.json) / 独立运行包
     validations:
       required: true
   - type: textarea
     id: environment
     attributes:
-      label: 运行环境
-      description: 只填写相关项。模型名不能代替客户端或 CLI 版本。
+      label: Environment / 运行环境
+      description: Include relevant details only. Model names do not replace client or CLI versions. / 只填写相关项，模型名不能代替客户端或 CLI 版本。
       placeholder: |
-        系统与架构、Node.js 版本
-        发起方客户端与版本
-        接收方 CLI 与版本、模型（如适用）
-        显示方式（后台、网页、内嵌卡片、原生终端）
+        OS & arch, Node.js version / 系统与架构、Node.js 版本
+        Initiating MCP client & version / 发起方客户端与版本
+        Recipient CLI & version, model (if applicable) / 接收方 CLI 与版本、模型
+        Display mode (background, web, inline card, native terminal) / 显示方式
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: 最小复现步骤
-      description: 写明首次启动还是续聊、涉及的工具和必要选项。无需为提交问题再次付费调用模型。
+      label: Minimal Reproduction Steps / 最小复现步骤
+      description: Note whether this was a new start or resume, tools involved, and key options. No need to spend extra model quota just to file a bug. / 写明首次启动还是续聊、涉及的工具和必要选项。
       placeholder: |
-        1. 新建一个空目录……
-        2. 调用……
+        1. Create an empty directory...
+        2. Call...
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
-      label: 预期和实际结果
-      description: 说明原本期待的行为、实际停在哪一步，以及是否每次都出现。
+      label: Expected vs. Actual Result / 预期和实际结果
+      description: Describe expected behavior, where execution stopped, and whether it happens consistently. / 说明原本期待的行为、实际停在哪一步，以及是否稳定复现。
     validations:
       required: true
   - type: textarea
     id: diagnostic
     attributes:
-      label: 已脱敏的报错片段（可选）
-      description: 仅保留定位所需的几行，替换路径、任务 ID、会话 ID 和令牌。无法确认时请留空。
+      label: Redacted Error Output (optional) / 已脱敏的报错片段（可选）
+      description: Keep only the lines needed to diagnose; redact paths, task IDs, session IDs, and tokens. Leave blank if unsure. / 仅保留定位所需的几行，替换路径、任务 ID、会话 ID 和令牌。
       render: text

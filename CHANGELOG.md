@@ -1,43 +1,46 @@
-# 更新记录
+# Changelog
 
-## 尚未发布
+**English** | [简体中文](CHANGELOG.zh-CN.md)
 
-以下变化已合入 `main`，供 Beta 用户试用。正式版本和发布日期以 GitHub Releases 为准。
+## Unreleased
 
-### 协作与会话
+These changes are in development for the beta. Formal version numbers and release dates are tracked in GitHub Releases.
 
-- 新增 [DeepSeek Harness](docs/reference.md#deepseek-harness) 接入，支持只读任务、续聊和用量显示。
-- macOS 上可以在本机确认后[指定已有会话](docs/reference.md#指定已有会话)，支持 Codex、Antigravity 和 DSH。首次接入需核对原生会话 ID 才显示回复，未确认便结束的任务可重新申请接入。
-- 支持通过 Codex、Claude Code 和 Antigravity（`agy`）发起协作、续聊和获取结果。长回答可先看索引，再按需读取。
-- `continue_task` 可在同一原生会话内调整 `effort`。后续轮次沿用新档位，省略时不额外查询档位。
-- 新建可续聊的 [Codex 原生会话](docs/reference.md#codex-原生协作)时，`context_mode:"native"` 启用 App Server。新线程会设置标题并尝试归入桌面侧栏的「协作」分组。默认的 `clean`、单次任务和既有 `exec` 会话仍走原路径。
-- 可用 `initiator_model` 标明发起模型。接收方能区分发起 AI、本人入口和卡片输入。插话时可分别选择收件人和回答方，也可仅同步。
+### Collaboration & Sessions
 
-### 插话与撤销
+- Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.
+- On macOS, [attach an existing Codex, Antigravity or DSH session](docs/reference.md#attach-an-existing-session) after local confirmation. The first reply stays private until the CLI confirms the session ID. An unconfirmed attempt can be retried after it stops.
+- Support initiating collaborations, resuming sessions, and retrieving answers through native **Codex**, **Claude Code**, and **Antigravity (`agy`)** CLIs. Long replies return a section index first for selective retrieval.
+- Allow `continue_task` to adjust `effort` within the same native session. Subsequent turns inherit the new level; omitting `effort` adds no extra lookup overhead.
+- Use [Codex App Server](docs/reference.md#codex-native-collaboration) when starting new resumable Codex sessions with `context_mode: "native"`, titling the thread and attempting to organize it into a desktop sidebar group. The default `clean` mode, `single-use` tasks, and existing `exec` sessions remain unchanged.
+- Support `initiator_model` to identify the initiating model. Recipients receive clear source framing distinguishing initiating AI, direct user entry, and card input; card interjections allow selecting recipients and responder independently or syncing context silently.
 
-- [可输入卡片](docs/reference.md#卡片插话与撤销)和[本人入口](docs/reference.md#用户交互入口)发送消息前预留 5 秒。点「立即发送」可跳过等待，按 Esc 可撤销并保留草稿。
-- 公开的 Codex App Server 轮次显示「本轮插话」时，可在生成中补充要求。插话和原提问共用本轮回答，可能增加推理用量。投递未确认时不会自动重试或改发下一轮。
-- 可预览下一轮权限，撤回排队消息和未随请求发出的卡片补充。运行信息区分请求型号、调用型号与 CLI 回报。
+### Interjections & Undo
 
-### 查看与回放
+- Add a 5-second undo window before sending in [writable cards](docs/reference.md#card-interjections-and-undo) and the [user interaction entry](docs/reference.md#user-interaction-entry), with **Send now** to skip waiting and `Esc` to cancel while preserving the draft.
+- Support live mid-turn corrections on active public Codex App Server turns. In-turn interjections share the current turn's answer and may increase reasoning usage; unconfirmed deliveries never auto-retry or silently convert into a next turn.
+- Add next-turn permission previews, queued message withdrawal, and withdrawal of unsent silent card notices. Runtime details distinguish requested model, invoked model, and CLI-reported model.
 
-- [内嵌卡片](docs/reference.md#内嵌协作卡片)可滚动翻阅历史，按轮展开请求、工具结果、文件活动和用量。生成期间直接排版平台已传回的 Markdown 和完整公式，进度和错误提示保留纯文本。长回答展开后重新排版，全文加载前禁用外链跳转。
-- 卡片默认使用明暗灰阶，可从右上角调色盘选择「跟随客户端」或打开「默认展开提问」。普通提问初始折叠，私聊正文和详情始终在卡片与回看中隐藏。
-- 卡片空闲暂停时显示「恢复」。原卡片找不到时，可用已有任务 ID 重新挂载，无需重发任务。
-- Codex 桌面端和 Antigravity App 共用[侧栏「协作回看」](docs/reference.md#侧栏协作回看)。谁发起都能查到同一历史空间的公开协作，支持按会话或任务 ID 打开。列表标题使用常规字重，底色标示当前会话。页面只读，手动刷新，空闲时不轮询。入口位置和固定方式由客户端决定。
-- 卡片、回看和独立网页将本地文件引用显示为短文件名和行号，可查看或复制位置。受信任的本机客户端可按目录[启用 VS Code 定位](docs/reference.md#文件引用)，默认关闭。
-- 修复内嵌卡片和回看页将 LaTeX 公式显示为代码的问题。重新打开历史回答即可排版，无需迁移记录或重发任务。公式采用 Latin Modern Math 字形，随正文字号缩放。普通代码保留原样，公式无法解析时显示原文。
+### Viewing & Replay
 
-### 权限与隐私
+- Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
+- Default cards to light/dark grayscale, with palette options for **Follow client** theme colors and **Expand prompts by default**. Standard prompts start collapsed; private turn bodies and details stay hidden in cards and replay.
+- Show a **Resume** control when an inline card pauses after idle timeout, and allow reattaching an existing `task_id` without resending tasks.
+- Share [Sidebar Collaboration Replay](docs/reference.md#sidebar-collaboration-replay) across Codex Desktop and Antigravity App to read public collaborations from the same history scope regardless of initiator, with session selection, full ID lookup, manual refresh, and zero idle polling. Entry placement and pinning depend on the client.
+- Show compact [file references](docs/reference.md#file-references) in cards, replay and the standalone viewer. Click to inspect or copy a location. Local VS Code navigation is optional and off by default.
+- Render LaTeX math natively with bundled Temml and a Latin Modern Math font subset in inline cards and sidebar replay (scaling with body font size). Historical answers render on reopen without migration; code blocks stay verbatim and unparseable math falls back to source text.
 
-- 可在用户策略中限制工作区写入、原生上下文、网页工具和命令执行。发起和续聊时核对许可。
-- 将临时网页权限与会话默认值分开。续聊时恢复会话设置，并应用当前用户策略。
-- 按接收平台传递认证环境，减少诊断中的敏感信息。个人协作观察仅保存在本地。
-- 支持独立运行包、本机会话归档和按项目或客户端划分的历史空间。
+### Permissions & Privacy
 
-### 升级注意事项
+- Support user-configured policy `limits` restricting workspace writes, native context, web tools, and shell execution, verified before launch and during execution.
+- Separate per-turn `web` overrides from persistent session `capabilities` defaults; continuations restore session settings under the active user policy.
+- Filter subprocess environment variables per recipient platform and redact common credentials from diagnostics. Personal collaboration observations stay local only.
+- Add standalone portable runtime bundles, local conversation archiving/deletion, and isolated history scopes per project or client.
+- The portable bundle includes both `README.md` and `README.zh-CN.md`. The language links work offline.
 
-本次更新了内嵌卡片和回看页面资源。重新加载 MCP 后打开新页面，已打开的旧页面不会自动换版。需要跨客户端回看时，检查两个服务指向的状态目录和历史空间是否一致。
+### Upgrade Notes
 
-- **源码安装**　等活动任务结束，先处理待发送的消息。更新源码后按[快速开始](README.md#快速开始)重新构建，逐个重新加载使用该目录的 MCP 服务。重启服务会丢失未投递的排队消息。旧卡片可用原任务 ID 重新挂载。
-- **独立运行包**　切换安装目录或历史空间前，先核对状态与会话副本目录。参阅[升级和回退说明](docs/portable.md#升级回退和停用)。
+This update changes inline card and replay page resources. Reload your MCP server and reopen views to load the new assets; already-open views do not hot-swap. For cross-client sidebar replay, confirm both clients point to the same state directory and history scope.
+
+- **Source installs**: Wait for active tasks to finish and resolve pending messages. After updating source, rebuild per [Quick Start](README.md#quick-start) and reload each MCP server using that directory. Restarting loses undelivered queued messages; reattach old cards with the existing `task_id`.
+- **Portable bundles**: Verify state and readable record paths before switching install directories or history scopes. See [Upgrade, Rollback, and Disable](docs/portable.md#upgrade-rollback-and-disable).

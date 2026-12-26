@@ -1,27 +1,28 @@
-name: 功能建议
-description: 说明协作场景、当前困难和希望得到的结果
+name: Feature Request / 功能建议
+description: Propose a collaboration workflow, capability, or usability improvement / 说明协作场景、当前困难和希望得到的结果
 body:
   - type: markdown
     attributes:
       value: |
+        Describe your use case with a short synthetic example; omit real chats, private files, accounts, and login details.
         请用简短的虚构示例描述任务，省略真实聊天、文件、账号和登录信息。
   - type: textarea
     id: scenario
     attributes:
-      label: 使用场景和当前困难
-      description: 说明发起方、接收方和任务目标，以及目前卡在哪一步。只在相关时注明平台。
-      placeholder: 两个模型分别审查同一份材料时，我希望……
+      label: Use Case & Current Pain Point / 使用场景和当前困难
+      description: Describe the initiator, recipient, goal, and where you currently get stuck. Mention specific platforms only when relevant. / 说明发起方、接收方、任务目标以及目前卡在哪一步。
+      placeholder: When having two models independently review the same document, I want... / 两个模型分别审查同一份材料时，我希望……
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
-      label: 期望结果
-      description: 给出一个具体例子，说明完成后可以观察到的变化。
+      label: Desired Outcome / 期望结果
+      description: Give a concrete example of the observable behavior you expect once implemented. / 给出一个具体例子，说明完成后可以观察到的变化。
     validations:
       required: true
   - type: textarea
     id: constraints
     attributes:
-      label: 约束或替代方案（可选）
-      description: 例如谁可以看到哪些材料、是否允许额外调用模型，以及当前临时做法。
+      label: Constraints or Workarounds (optional) / 约束或替代方案（可选）
+      description: E.g. visibility boundaries, whether extra model calls are acceptable, and any current workaround. / 例如谁可以看到哪些材料、是否允许额外调用模型，以及当前临时做法。

@@ -1,58 +1,62 @@
-# AI Collab MCP 运行包
+# AI Collab MCP Portable Runtime
 
-需要 Node.js 22 或更高版本。解压到固定目录，保留整个文件夹。无需安装 npm 依赖。只需安装并登录本次要调用的接收方 CLI，真实调用沿用它的账号与计费方式。
+**English** | [简体中文](zh-CN/portable.md)
 
-## 接入
+Requires Node.js 22 or newer. Extract into a stable directory and keep the folder intact—no npm install is required. Install and sign in only to the recipient CLI(s) you plan to invoke; real runs use each CLI's own account and billing.
 
-在运行包根目录按客户端选择一条命令。脚本只打印包含当前 Node 和服务绝对路径的配置片段，不读取或修改客户端配置。
+## Connecting
+
+Run one of the following commands from the portable bundle root. The script only prints a config snippet with absolute paths to your current Node binary and server entry; it never reads or modifies client config files.
 
 ```sh
 node scripts/client-config.mjs codex
-node scripts/client-config.mjs dsh
 node scripts/client-config.mjs claude
 node scripts/client-config.mjs antigravity
+node scripts/client-config.mjs dsh
 ```
 
-只合并输出中的 `ai-collab` 条目，保留其他服务。兼容 stdio 的其他客户端可直接用 Node 启动包内的 `dist/server.js`，以单个参数传递完整路径。插件宿主需要支持 `mcp.json` 中的 `${PLUGIN_ROOT}`。桌面客户端找不到接收方命令时，在该条目的环境中按需指定 `AI_COLLAB_CODEX_BIN`、`AI_COLLAB_CLAUDE_BIN` 或 `AI_COLLAB_AGY_BIN` 的绝对路径。
+For DSH, merge `servers.ai-collab` into `mcp-manager.config.servers`. As a recipient, DSH uses `deepseek-official/deepseek-flash` in read-only, resumable sessions. Keep `dist/dsh-readonly.yml`. Save credentials in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment.
 
-Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` 或 `mcp_config.json`，两者指向同一服务。已手动配置服务的用户不必重复注册。支持 `global` 的 Antigravity App 可从左栏 **Plugins → 协作回看** 手动查看公开记录，CLI 不显示页面。
+Merge only the `ai-collab` entry into your client config while preserving existing servers. Other stdio-compatible MCP hosts can launch `dist/server.js` directly with Node using a single absolute path argument. Plugin hosts must support `${PLUGIN_ROOT}` in `mcp.json`. If a desktop client cannot locate a recipient CLI on `PATH`, set `AI_COLLAB_CODEX_BIN`, `AI_COLLAB_CLAUDE_BIN`, `AI_COLLAB_AGY_BIN`, or `AI_COLLAB_DSH_BIN` to the CLI's absolute path in the server's `env`.
 
-在客户端重新加载服务，核对七个对话工具。服务另提供两个卡片工具，接入 Codex 或支持全局入口的 Antigravity App 时再提供两个回看工具。宿主可能隐藏这些页面工具。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
+Antigravity's plugin loader selects either `mcp.json` or `mcp_config.json` depending on Agent Plugins compatibility mode; both point to the same server. If you already registered the server manually, do not add a duplicate. Antigravity App versions supporting `global` entrypoints expose read-only public history under **Plugins → 协作回看** (Collaboration Replay) in the left sidebar; the CLI does not render that page.
 
-## 登录与自定义网关
+Reload the MCP server in your client and confirm the seven conversation tools are discovered. The server also defines two internal card tools, plus two replay tools when connected to Codex or a `global`-capable Antigravity App; hosts may hide these app-only tools. Call `get_collaboration_guidance` with `{"topic":"targets"}` to verify connectivity and local policy without calling a model. Calls must be rejected when the policy file is missing. Copy `examples/model-policy.json` to `~/.config/ai-collab-mcp/model-policy.json` and enable only the models you authorize (example IDs do not imply local availability). Neither clients nor scripts edit this policy for you.
 
-服务沿用原生登录目录、系统代理和证书设置，按平台筛选传给 CLI 的环境变量。自定义网关需要额外变量时，在 MCP 宿主的服务环境中设置 `AI_COLLAB_CODEX_ENV_PASS`、`AI_COLLAB_CLAUDE_ENV_PASS` 或 `AI_COLLAB_AGY_ENV_PASS`。填写逗号分隔的变量名，例如 `MY_GATEWAY_KEY,MY_GATEWAY_URL`。变量值由宿主原有环境提供。请勿把密钥填入名单或任务文本。重新加载服务后生效。
+## Login & Custom Gateways
 
-## 记录和权限
+The server preserves native login directories, system proxies, and CA certificates, filtering subprocess environment variables per platform. If a custom gateway requires additional variables, set `AI_COLLAB_CODEX_ENV_PASS`, `AI_COLLAB_CLAUDE_ENV_PASS`, or `AI_COLLAB_AGY_ENV_PASS` in the MCP server's `env` as a comma-separated list of variable names (for example `MY_GATEWAY_KEY,MY_GATEWAY_URL`). Values come from the host's existing environment—never paste secrets into the allowlist or prompts. Reload the server for changes to take effect.
 
-- 各版本运行包默认共用当前用户的 `~/.local/state/ai-collab-mcp`。原始记录以任务目录为单位，可读副本在其 `conversations` 子目录。目录可能含提问、文件路径和工具输出。备份时复制完整状态目录，请勿随程序分发。
-- 自定义状态和可读副本目录可分别设置 `AI_COLLAB_STATE_DIR`、`AI_COLLAB_CONVERSATIONS_DIR`。从源码版切换且要保留历史时，明确指向原来的 `.state` 和 `conversations`。所有客户端、本人入口和导出命令应使用一致的绝对路径。运行包不附带个人观察，可按需在包内的 `guidance/` 下加入本人维护的平台文件。
-- `clean` 按平台减少自定义配置，agy 仍可能加载规则和 hooks。错误和工具详情中会遮盖部分常见凭据，正常问答与材料会保留原文。反馈问题前请检查日志和截图。
-- 新协作默认开放已接入的网页工具，`web:false` 只关闭本轮，续聊自动恢复会话设置。agy 仅控制网页读取，无法保证禁用独立搜索。
-- 未设置显示偏好时默认后台运行。支持 MCP Apps 的客户端可将 `view-defaults.json` 的全局或平台默认值设为 `"inline"`。单次传入 `view` 优先，`view:true` 使用本机只读页。本人在运行包根目录运行 `node dist/viewer.js --interact <任务ID>` 可打开单独的操作入口，链接只供本人使用。只读权限限制写入，不能保证只读取指定文件。私聊在原生会话里保留历史。关闭页面不会取消已发送的任务。
-- 新建可续聊的 Codex 任务使用 `context_mode:"native"` 时，App Server 会尝试将新线程放入桌面侧栏的「协作」分组。分组失败不影响问答，原有 `exec` 会话仍沿用原路径。可用 `initiator_model` 标明已知的发起模型。原生模式可能加载额外工具与规则，默认的 `clean` 仍使用 `exec`。
-- 可输入卡片和本人消息编辑器发送前可在 5 秒内撤销或立即发送。公开 Codex App Server 轮次显示「本轮插话」时，提交会沿用当前轮次和权限，可能增加推理用量。投递未确认时请查原生记录，不自动重试。
-- 在支持全局入口的 Codex 桌面端，可在侧栏应用中查找「协作回看」。它与 Antigravity App 的回看共用同一套读取规则。状态目录、可读副本目录和历史空间一致时，两个方向的公开协作都可查看。列表手动刷新，旧记录可输入完整任务 ID 打开。原生「协作」线程分组只显示符合条件的 Codex 线程。
-- 卡片在收到回答片段时就地排版 Markdown 和完整公式。卡片和回看页中的文件引用可展开查看和复制位置，默认不启动编辑器。升级后重开页面即可查看旧回答中的公式，无需重发。代码片段和无法解析的公式保留原文。
-- 在聊天卡片和协作回看中，右上角调色盘可切换配色或开启「默认展开提问」。普通提问初始折叠，私聊正文和详情保持隐藏。允许本地存储时会记住选择。
-- 卡片显示「已暂停同步」时点「恢复」。重启服务后，用已有任务 ID 调用 `show_collaboration` 重新挂载，无需重新发起任务。
-- 在内嵌卡片里请接收方作答前，可展开「下轮权限」查看临时限制到期后的工具范围。关闭卡片不会撤回排队消息，重启 MCP 会丢失尚未投递的队列。卡片已保存的静默补充在下轮公开请求发出前仍能撤回。
+## Records & Permissions
 
-## 可选限制与会话清理
+- Portable bundles share `~/.local/state/ai-collab-mcp` by default across versions. Raw records live in per-task directories and readable Markdown copies live in its `conversations` subdirectory. These directories may contain prompts, file paths, and tool output—copy the entire state directory when backing up, and never redistribute it with the bundle.
+- To customize locations, set `AI_COLLAB_STATE_DIR` and `AI_COLLAB_CONVERSATIONS_DIR`. When migrating from a source install while keeping history, point them explicitly at the original `.state` and `conversations` directories. Keep absolute paths identical across all clients, user interaction sessions, and export scripts. Portable bundles ship without personal observations; add your own files under `guidance/` if needed.
+- `clean` reduces native customizations per platform, though `agy` may still load rules and hooks. Common credential patterns are redacted in errors and tool details, while normal Q&A and context remain verbatim. Inspect logs and screenshots before sharing bug reports.
+- New collaborations enable integrated web tools by default; `web: false` disables them for the current turn only and continuations restore session defaults. On `agy`, this controls URL reading only and cannot guarantee standalone search is disabled.
+- Without view defaults, tasks run in the background. MCP Apps clients can set `default` or per-provider entries to `"inline"` in `view-defaults.json`. Per-call `view` overrides defaults; `view: true` opens the local read-only web viewer. Run `node dist/viewer.js --interact <task-id>` from the bundle root to open the user-only interaction page (do not share its URL). `read-only` restricts writes, not file reads. Private turns remain in native CLI history. Closing a page never cancels a submitted task.
+- New resumable Codex tasks with `context_mode: "native"` use Codex App Server and attempt to place the thread into a desktop sidebar group; grouping failures do not affect task execution, and existing `exec` sessions continue using `exec`. Pass `initiator_model` when the initiating model is known. Native context may load extra tools and hooks; the default `clean` mode stays on `exec`.
+- Writable cards and the user interaction composer hold sends for 5 seconds so you can undo or click **Send now**. When a public Codex App Server turn shows mid-turn steering, submissions apply to the active turn under its current permissions and may increase reasoning usage; unconfirmed deliveries never auto-retry—verify native history first.
+- In Codex Desktop versions supporting global entrypoints, look for Collaboration Replay under sidebar apps. It shares the same read-only logic as Antigravity App replay: when both servers share the same state directory, conversations directory, and history scope, public collaborations from either direction are visible. Refresh manually, or open older records by full task ID. The native Codex sidebar group shows only qualifying Codex threads.
+- Cards format Markdown and complete equations as text arrives. Reopen earlier answers to see the formatting. Click a file reference to view or copy its location. Editor launch is off by default. Code and unparsed math retain their original text.
+- The top-right palette in cards and replay lets you change themes or enable **Expand prompts by default**. Regular prompts start collapsed; private turn bodies and details stay hidden. Preferences persist when the host allows `localStorage`.
+- Click **Resume** when a card displays an idle pause state. After restarting the MCP server, reattach with `show_collaboration` using the existing `task_id`—no need to restart the task.
+- Before asking the recipient to reply from an inline card, expand **Next-turn permissions** to check whether per-turn overrides have expired. Closing a card does not cancel a queued message, whereas restarting MCP drops undelivered queues. Unsent silent card notices can still be withdrawn before the next public turn.
 
-- 升级所有共用许可的进程后，用户可在版本 1 模型策略中添加 `"limits":{"providers":{"antigravity":{"workspace_write":false,"shell":false}}}`，允许原先放行的型号继续只读讨论。还可在 `limits.global` 或 `limits.models.<平台>.<型号>` 设置限制。任意一层设为 `false` 即拒绝，不能用 `true` 覆盖。禁用 `shell` 时无法调用内置命令执行的 Codex。`web_tools` 只控制接入的网页工具，`native_context` 控制原生上下文。
-- 默认共用本地历史。宿主可设置 `AI_COLLAB_HISTORY_SCOPE=lab-a` 并重载服务，将状态和可读副本分开。原目录不迁移，移除该变量可恢复原视图。不同空间分别限制并发，不隔离系统账号或原生历史。
-- 在相同目录和空间设置下，运行 `node scripts/history.mjs <首轮任务ID>` 预览。确认目录和轮数后，追加 `--archive <confirmation>` 移入本机归档，或备份后追加 `--delete <confirmation>` 永久删除。整条会话包括私聊轮次。清理前结束任务、撤回排队和待同步消息、释放接管。清理不删除原生历史、其他副本或请求去重索引。
+## Optional Limits & Conversation Cleanup
 
-## 升级、回退和停用
+- After upgrading all processes sharing the policy file, you may add `"limits":{"providers":{"antigravity":{"workspace_write":false,"shell":false}}}` to version 1 `model-policy.json` to keep allowed models read-only. Limits can also be set under `limits.global` or `limits.models.<provider>.<model>`. Any `false` takes precedence and cannot be overridden with `true`. Disabling `shell` blocks Codex runs because Codex's built-in shell cannot be disabled individually by this bridge. `web_tools` governs bridged web tools and `native_context` governs `context_mode: "native"`.
+- Local history is shared by default. Set `AI_COLLAB_HISTORY_SCOPE=lab-a` in a host's MCP env and reload to isolate state and readable copies without moving existing data; unset it to return. Scopes track concurrency independently but do not isolate OS accounts or native CLI histories.
+- With matching directory and scope env vars, preview cleanup with `node scripts/history.mjs <root-task-id>`. After verifying paths and turn counts, add `--archive <confirmation>` to move the thread into local archive directories, or `--delete <confirmation>` after backing up to delete permanently. Cleanup covers the entire thread (including private turns) and requires active tasks, queues, pending notices, and takeovers to be cleared first. Native CLI history, external copies, and request deduplication indexes are unaffected.
 
-1. 先停止发起新任务，撤回排队消息，交还已接管的会话。等待活动任务结束或明确调用 `cancel_task`。停止本人入口，断开所有共用状态目录的旧 MCP 服务，关闭查看页。最后一个连接断开约 90 秒后查看进程退出。
-2. 备份完整状态和自定义记录目录。新版本解压到另一个目录，保留旧版。重新生成配置并替换服务条目中的程序路径，保留原有环境变量。逐个重新加载客户端，检查工具和许可，再用 `get_task` 取一条历史任务。不要同时运行新旧版本。
-3. 回退时停止新版，保留新版数据快照。若旧版不识别新记录格式，将升级前的备份恢复到单独目录，让旧版指向它，避免覆盖新版记录。原生平台上的会话变更无法通过本机备份撤销。
-4. 仅暂停模型调用时由用户将外部策略的 `enabled` 改为 `false`。在途任务也会停止，历史查询仍可用。彻底停用时完成第 1 步，然后移除各客户端的 `ai-collab` 条目并重新加载。程序文件、外部策略和历史可分别保留。源码版若把数据放在项目内，先备份再移动程序。
+## Upgrade, Rollback, and Disable
 
-## 许可证
+1. Stop starting new tasks, withdraw queued messages, and release any active takeovers. Wait for running tasks to finish or call `cancel_task`. Stop user interaction processes, disconnect all old MCP servers sharing the state directory, and close viewer pages (the viewer process exits ~90 seconds after the last disconnect).
+2. Back up the full state directory and any custom conversations directory. Extract the new bundle into a fresh directory while keeping the old one. Regenerate client config snippets and update only the server path while keeping your existing `env`. Reload each client, verify tools and policy, and fetch a historical turn with `get_task`. Never run old and new versions simultaneously against the same state directory.
+3. To roll back, stop the new version and keep a snapshot of its data. If the older version cannot read a newer record format, restore your pre-upgrade backup to a separate directory and point the older version there so you do not overwrite newer records. Native provider-side session changes cannot be undone via local backups.
+4. To pause model invocations without removing the server, set `enabled: false` in `model-policy.json` (in-flight workers stop while history queries keep working). To disable completely, complete Step 1, remove the `ai-collab` entry from each client config, and reload. Program files, policy files, and history can be kept or deleted independently; for source installs storing data inside the repo, back up data before moving or removing the directory.
+
+## License
 
 Copyright 2026 Luxuan Sun
 
-本项目采用 Apache License 2.0，全文和版权声明分别见运行包根目录的 `LICENSE` 和 `NOTICE`。第三方组件的许可见 `dist/THIRD_PARTY_NOTICES.txt`。
+Licensed under the Apache License 2.0. See `LICENSE` and `NOTICE` in the bundle root, and `dist/THIRD_PARTY_NOTICES.txt` for bundled third-party licenses.

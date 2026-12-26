@@ -1,139 +1,141 @@
-# 合作方式与信息边界
+# Collaboration Workflow and Information Boundaries
 
-本文的主要边界是角色之间的信息分工：**发起方按需参考自己和目标的相关观察来安排合作，接收方默认获得本次任务及具体执行要求。双方的特点评价、观察确定性和选人理由不随任务整份转发。**
+**English** | [简体中文](zh-CN/collaboration-workflow.md)
 
-每次协作先明确合作目的、内容和责任，再决定具体提供哪些信息、何时补充。文件按这些用途组织；访问权限是后续实现条件。
+The core boundary of this design is the division of information between roles: **the initiator consults relevant observations about itself and the target as needed to organize the collaboration, while the recipient receives by default only the current task and concrete execution instructions. Trait notes, confidence labels, and selection rationale are not forwarded wholesale with tasks.**
 
-本文是协作设计依据。当前程序已实现的加载方式和待补部分见最后一节。
+For each collaboration, clarify the goal, scope, and responsibilities first, then decide what information to share and when. Files are structured around these roles; access permissions are enforced separately.
 
-## 选择协作对象
+This document defines the collaboration design. The final section summarizes what is currently implemented in code versus what remains an initiator judgment call.
 
-发起前先看用户在当前聊天里明确选择的平台和模型。选择仍适用时直接沿用，用户只指定了一次任务时按该范围执行。没有说清、提到多个候选或仅用作举例时，只询问未确定的部分。用户明确要求采用当前默认值时，先查本机配置并核对许可。模型更新、已安装、已放行都不代表用户选过它。续接使用原会话和原模型，换模型另开任务。
+## Choosing a Collaborator
 
-## 角色的信息分工
+Check whether the user already explicitly selected a platform and model in the current chat. Reuse a clear, still-applicable choice; if the user specified scope for a single task only, stay within it. When the choice is ambiguous, lists multiple candidates, or uses an example, ask only for the missing piece. If the user explicitly asks to use their current local default, read local config and verify policy first. Being newly released, installed, or allowed in policy never means the user chose that model. Continuations keep the original session and model; switching models starts a new task.
 
-发起方负责组织本次合作，接收方负责完成交给自己的部分。双方可以交换角色，同一平台在另一轮作为发起方时，也可以参考自己和当前目标的相关观察。
+## Information Division by Role
 
-| 信息 | 发起方何时看 | 接收方默认看到什么 | 何时可以改变 |
+The initiator organizes the handoff; the recipient completes its assigned work. Roles are symmetric and can swap—any platform acting as initiator on another turn may consult observations relevant to itself and the current target.
+
+| Information | When the initiator reads it | What the recipient sees by default | When sharing may change |
 | --- | --- | --- | --- |
-| 当前目标、要求和授权 | 准备合作时，核对当前有效要求 | 与本次工作有关的目标、要求和授权范围 | 目标或授权变化时同步相关内容 |
-| 发起方自己的相关特点与使用观察 | 对安排合作有帮助时看，用于补充自己的盲点；保留来源和确定性 | 不默认转发这些评价 | 本次确实需要讨论协作习惯或校准观察时，分享相关条目 |
-| 目标的相关特点与使用观察 | 组织任务和选择交代方式时按需看，并核对适用条件 | 不默认收到对自己或其他模型的特点评价、标签和原始观察记录 | 校准表现或解释协作安排确有需要时，分享相关条目 |
-| 选择目标的理由、私下准备和策略判断 | 需要作取舍时看 | 获得自己的职责和任务必要背景，不默认收到全部选人理由或准备过程 | 某项理由本身构成任务必要背景时，转述相关部分 |
-| 从观察转化出的具体安排 | 准备任务时选择和编写 | 与当前目标相关的提醒重点、责任、探索范围和输出要求 | 依据实际表现调整表达、提醒重点或合作安排 |
-| 原始材料、来源、约束和证据的不确定性 | 了解任务并筛选相关部分时看 | 足以直接工作的原材料、必要来源、约束和证据条件 | 发现具体缺口时补充；不能为盲审省略真实要求或必要条件 |
-| 第一方答案和论证 | 发起方已掌握的内容按需要使用 | 独立第二意见起初暂缓提供；审查现有论证时提供被审论证 | 独立判断形成后比较；工作目的变化时重新判断 |
-| 已定决定、理由和关键历史 | 判断当前状态与依赖时看 | 对执行或接手必要的决定、理由和历史；标清已定与待定 | 交接、依赖变化或争议需要追溯时补充 |
-| 回传结果和关键证据 | 接收、比较、整合或核验时看 | 与自己的工作有关的反馈；不默认转发另一方的全部评价 | 比较分歧、共同讨论或修订需要时，提供相关证据和论证 |
-| 完整会话、日志及无关历史 | 有具体追溯、排错或核验需要时展开 | 不默认展开全部记录 | 相关部分确实成为完成工作所需材料时提供 |
+| Current goal, requirements, and authorization | While planning, to verify active constraints | Goal, requirements, and authorization relevant to this task | Sync updates if goals or permissions change |
+| Initiator's own traits and observations | When helpful to cover blind spots; keep source and confidence | Not forwarded by default | Share specific items if calibrating collaboration habits |
+| Target's traits and observations | While structuring the task and framing; check applicability | Does not receive evaluations, labels, or raw observation logs by default | Share specific items when calibrating behavior or explaining framing |
+| Selection rationale, private prep, and strategy | When weighing tradeoffs | Receives its responsibilities and essential task context, not full selection rationale | Paraphrase a rationale point only if it is necessary task context |
+| Concrete arrangements derived from observations | Chosen and written during task prep | Relevant reminders, responsibilities, exploration scope, and output requirements | Adjust framing, focus, or collaboration structure based on live performance |
+| Raw materials, sources, constraints, and evidence uncertainty | While understanding the task and selecting relevant portions | Raw materials, required sources, constraints, and evidence conditions sufficient to work | Supplement when specific gaps appear; never omit real requirements for "blind" review |
+| First-party answers and arguments | Used as needed by the initiator | Withheld initially for independent second opinions; provided when reviewing an existing argument | Compare after independent judgment forms; re-evaluate when task goal changes |
+| Decisions, rationale, and key history | While assessing current state and dependencies | Decisions, rationale, and history needed to execute or take over; distinguish settled vs. open | Supplement on handoff, dependency shifts, or disputed history |
+| Returned results and key evidence | While receiving, comparing, integrating, or verifying | Feedback relevant to its own work; not the other party's full critique by default | Share relevant evidence and arguments when reconciling disagreements or revising |
+| Full chats, logs, and unrelated history | Opened only for specific tracing, debugging, or verification | Not expanded by default | Share specific slices only when needed to complete the task |
 
-发起方也只需要相关观察；任务简单或已掌握足够信息时，可以跳过额外查阅。平台特点帮助安排合作，不替代任务依据。
+The initiator only needs relevant observations and can skip extra lookups for simple tasks or when sufficient context is already known. Platform traits inform collaboration setup—they never override task evidence.
 
-发起方可以因对象调整表达、提醒重点或合作安排；新增工作须有本次任务的具体依据。例如审查任务需要考虑替代解释时，可以明确强调这一点；不能仅因某平台的标签，就额外要求所有任务执行一套无关检查。
+The initiator may tailor framing, focus points, or structure for the target, provided any added work is grounded in the current task. For instance, asking a reviewer to consider alternative explanations makes sense for a review task, whereas adding unrelated checklists solely because of a platform label does not.
 
-接收方的任务说明应能独立看懂，无需阅读这些评价和准备记录才能执行。对模型特点的确定性标签留给使用该观察作判断的一方；对任务材料本身的不确定性，则需要随必要证据提供。
+Task prompts must be self-contained so the recipient can execute without reading private observations or prep notes. Keep confidence labels about model tendencies with the planner; include uncertainty about task materials alongside the relevant evidence.
 
-## 开始前：确定这次怎样合作
+## Before Starting: Define How to Collaborate
 
-发起方结合当前任务判断以下问题，用自然语言交代即可：
+Determine the following from the current task and communicate it in plain language:
 
-- **合作目的**：希望获得独立判断、审查现有论证、补充探索、分担工作，还是接手继续？这些目的可以组合，也可以在过程中改变。
-- **协作内容**：具体问题或成果是什么？哪些原始材料、要求、版本、已有决定与它直接相关？
-- **责任和自主范围**：另一方要返回什么，可以自行探索到哪里，能否修改文件，哪些决定仍待讨论？范围内必要步骤应主动完成。
-- **结果用途**：回答用于参考、比较、合并、修改，还是直接交接？据此选择核验方式。
+- **Goal**: Independent judgment, reviewing an existing argument, additional exploration, splitting work, or taking over? Goals can combine and evolve across turns.
+- **Scope**: What exact question or artifact is in play? Which raw materials, requirements, versions, and prior decisions directly apply?
+- **Responsibility & autonomy**: What should the recipient return, how far may it explore, can it edit files, and which decisions remain open? Necessary steps within scope should be completed proactively.
+- **Intended use**: Reference, comparison, merging, editing, or direct handoff? Match verification rigor accordingly.
 
-会改变结果或操作的歧义先澄清。其他缺口可说明假设并继续；需要更多材料时提出具体请求。
+Clarify ambiguities that change outcomes or actions up front. For minor gaps, state assumptions and proceed, requesting specific missing material when needed.
 
-“发起方”和“接收方”描述当前这一次交接。双方可以交换角色，不按平台名固定规划、实现或审查职责。
+"Initiator" and "recipient" describe the current handoff only—do not hard-code planning, coding, or reviewing roles to specific platforms.
 
-## 进行中：按目的和阶段提供信息
+## During Execution: Match Information to Goal and Stage
 
-以下是常见情况，用来说明判断方法；实际任务可以混合使用。
+Common patterns (real tasks often combine them):
 
-| 当前目的 | 接收方起初需要的信息 | 后续补充信息的时机 | 发起方主要核验什么 |
+| Goal | Initial information for recipient | When to share follow-up context | What the initiator verifies |
 | --- | --- | --- | --- |
-| 独立第二意见 | 原始问题、材料、实际要求和评价标准 | 独立判断形成后，提供第一方结论与论证，比较分歧 | 原始要求是否保真；差异来自证据、假设还是偏好 |
-| 审查现有成果或论证 | 被审成果、相关依据、约束；必要的决策理由 | 出现疑点或缺口时补充背景和历史 | 问题是否成立、影响多大、建议是否符合目标 |
-| 补充探索 | 当前问题、已有资源、确定的约束；按需要提供已尝试方向 | 候选路径出现后，补充会改变取舍的证据 | 新路径的价值、成本、适用条件与验证方式 |
-| 并行分工 | 总目标、各自任务、接口约定、依赖与材料版本 | 接口变化、共享材料更新或任务冲突时交换相关进展 | 内容能否衔接；修改是否冲突；各部分是否满足要求 |
-| 交接接手 | 当前状态、已确定的决定及理由、未完成项、关键材料和验证结果 | 接手方遇到具体缺口时查阅原始记录 | 必要状态是否保留；旧结论与当前状态是否一致 |
+| Independent second opinion | Original question, raw materials, real constraints, and evaluation criteria | After independent judgment forms, share first-party conclusions and arguments to compare | Fidelity to original requirements; whether differences stem from evidence, assumptions, or preference |
+| Review existing work or argument | Artifact under review, supporting evidence, constraints, and necessary decision rationale | Supply background/history when doubts or gaps appear | Whether findings hold, severity, and alignment with goals |
+| Additional exploration | Current problem, available resources, hard constraints, and optionally already-tried paths | Once candidate paths emerge, share evidence that shifts tradeoffs | Value, cost, applicability, and verification plan for new paths |
+| Parallel division of labor | Overall goal, individual scopes, interface contracts, dependencies, and material versions | Exchange updates when interfaces change, shared materials move, or conflicts appear | Interface compatibility, absence of conflicting edits, requirement coverage |
+| Handoff / takeover | Current state, settled decisions and rationale, remaining work, key materials, and test results | Consult raw records if specific gaps arise | Whether required state carried over and prior conclusions still match current state |
 
-普通讨论直接提问，保留用户明确的限制和格式要求。文件只读、独立评审都不意味着禁止联网。默认沿用平台工具设置，发起方无需额外叮嘱对方查网或离线，也不用给每次回答套上核验模板。用户只要求本轮关闭网页工具时用 `web: false`，不要改会话工具清单。桥接层保留任务范围、禁止转委派、文件权限、材料边界和适用的发送者及回复要求。
+For ordinary discussions, ask directly while preserving explicit user constraints and format requests. Read-only file access and independent reviews do not imply offline execution. Keep default platform web tools unless the user requests otherwise—do not add unrequested web/offline rules or rigid report templates. When the user wants web tools off for a single turn only, pass `web: false` rather than rewriting session `capabilities`. The bridge itself adds scope framing, no-delegation rules, file permission summary, data-vs-instruction boundaries, and sender/reply metadata.
 
-独立判断暂缓提供的是会引导答案的第一方立场，真实要求和必要约束仍需提供。审查论证则通常需要看到被审论证；交接接手也需要保留关键决定。
+Withholding first-party answers during an independent review means withholding leading conclusions—not hiding real requirements or constraints. Reviewing an argument requires showing the argument; handoffs require preserving settled decisions.
 
-同一任务可以先独立判断，再公开论证讨论，最后委派修改。改变合作目的时，应重新检查责任、材料和权限。交换角色不会清除已见内容；已看过某结论的会话不能再被当作对该结论的盲判。
+A single task can move from independent review to open debate to delegated edits. Re-evaluate responsibilities, materials, and permissions whenever the goal changes. Swapping roles never erases already-seen context—a session that has seen a conclusion can no longer act as a blind judge of it.
 
-## 文件怎样承接上述分工
+## How Files Map to This Division
 
-| 内容或文件 | 主要读者 | 何时读取 | 默认不分发给谁 |
+| Content or file | Primary reader | When read | Not forwarded by default to |
 | --- | --- | --- | --- |
-| MCP 工具短描述 | 发起方 | 宿主提供工具信息时，了解入口和基本限制 | 无需转发给接收方 |
-| `get_collaboration_guidance` 返回的平台能力、规则和双方简短观察 | 发起方 | 可先查能力而不读取观察；组织合作需要参考时再提供双方平台；已有足够信息可跳过 | 不自动传给接收方；需要的调整转写为本次要求 |
-| 本文的相关部分 | 发起方；维护协作方式的人或 AI | 准备合作、改变目的、遇到信息边界问题时 | 执行方通常只需要本次安排，不需要整篇设计说明 |
-| 本地可选的 `guidance/<平台>.md` | 发起方；维护观察记录的人或 AI | 有需要时查阅自己和目标的相关条目，连同来源及确定性 | 不默认把整份记录或模型评价传给接收方 |
-| 本次任务说明和具体执行提醒 | 对应接收方 | 开始执行及相关要求发生变化时 | 不混入发起方的全部准备记录或其他平台档案 |
-| 本次问题、材料、要求与依赖 | 当前承担相应工作的双方 | 启动时提供必要部分，发现缺口时补充 | 未参与该部分且不需要它的协作方 |
-| 回传结果与关键证据 | 发起方；负责整合或核验的一方 | 接收、比较和采用成果时 | 未形成独立意见的另一审查方暂缓接收 |
-| [工具参考](reference.md)、开发文档、完整会话、日志、源码和测试 | 维护者；确实需要追溯、排错或核验的一方 | 相关问题需要它们时 | 日常协作不默认展开全部内容 |
+| Short MCP tool descriptions | Initiator | When the host exposes tool schemas | Recipient |
+| Capabilities, short rules, and observations from `get_collaboration_guidance` | Initiator | Query capabilities alone, or pass both platforms when planning needs observations; skip if unnecessary | Recipient (translate relevant adjustments into concrete task instructions) |
+| Relevant sections of this document | Initiator; workflow maintainers | When preparing collaborations, shifting goals, or resolving boundary questions | Recipient (usually needs only the current arrangement) |
+| Optional local `guidance/<platform>.md` | Initiator; observation maintainers | On demand for self/target notes with source and confidence | Recipient (never forward raw notes or trait evaluations wholesale) |
+| Current task prompt and concrete reminders | Recipient | At start and when requirements change | Unrelated prep logs or other platform profiles |
+| Current question, materials, constraints, and dependencies | Both participants on that work | Minimal necessary slice at start; supplement on gaps | Uninvolved collaborators |
+| Returned answers and key evidence | Initiator; integrator/verifier | When receiving, comparing, or adopting work | Another reviewer who has not yet formed an independent opinion |
+| [Tool Reference](reference.md), dev docs, full chats, logs, source, and tests | Maintainers; parties tracing or debugging | Only when relevant to the task | Routine collaborations |
 
-文件的可见性随用途变化。例如审查本项目 README 时，它就是任务材料；排查任务启动失败时，相关日志也需要提供。发起方同样按问题展开资料，不能因为负责整合就默认需要全部历史。
+Visibility follows purpose: if the task is to review this repository's README, the README is task material; if debugging a launch failure, relevant logs are needed. Even the initiator expands history selectively rather than loading everything by default.
 
-## 使用观察：提供倾向，随任务校准
+## Observations: Guiding Tendencies, Calibrated per Task
 
-使用感受用于选择交代方式，不直接决定角色分工，也不推定某模型在当前任务中一定有某种特点。记录时保留来源、例子和适用条件。
+Usage notes help choose how to frame a task—they never dictate fixed roles or guarantee a model behaves a certain way on the current task. Always record source, examples, and applicability conditions.
 
-当前明确要求决定目标和授权；当前材料和实际表现用于判断；既有观察提供起始参考。观察与实际表现不符时，调整或停用对应提醒。更换模型、版本或使用环境后重新观察。
+Explicit user instructions govern goals and permissions; current materials and observed behavior govern judgment; prior notes are only a starting hint. Adjust or retire notes that stop matching live behavior, and re-observe after model, CLI, or environment changes.
 
-任务结束时只记录有助于后续判断的实际例子，例如“这一轮自行补齐了必要步骤”或“遗漏了要求中的一项”。可以同时保留支持与反例，避免把一次印象升级为固定标签。
+At the end of a task, record only concrete, reusable observations (e.g., "completed missing verification steps unprompted" or "missed one requirement"), keeping both supporting examples and counterexamples rather than turning a single impression into a permanent label.
 
-## 回收结果与结束
+## Collecting Results & Finishing
 
-结果按用途核验。双方可以通过原文、计算、测试或反例解决事实分歧；目标、偏好、授权冲突或仍会改变决定的不确定性，再交由用户判断。
+Verify outputs against their intended use. Resolve factual disagreements with primary sources, calculations, tests, or counterexamples; escalate goal conflicts, preferences, authorization boundaries, or decision-changing uncertainties to the user.
 
-明确要求的输出格式优先。依据、验证和不确定性按需要说明，不固定填满所有栏目。目的已达到就结束；继续讨论应针对具体缺口，并重新考虑额外时间和额度是否值得。
+Honor explicit output formats first. Include rationale, verification, and uncertainties as needed without padding unused sections. Stop once the goal is met; continue only for concrete gaps where extra time and quota are worthwhile.
 
-## 文件阅读情况
+## Sharing File-Read Coverage
 
-双方可以按任务需要互告阅读范围，各自判断需要复核的证据。同一文件可重复阅读。独立判断阶段如果路径会透露结论，可在初步判断完成后再交换。
+Participants may share which files they read so each side can decide what to verify independently; reading the same file twice is fine. During blind second opinions, defer sharing paths that would reveal conclusions until initial judgment completes.
 
-只需分享与任务相关的相对路径和必要行段，区分已经读取、尝试失败、仅搜索命中和对方明确说没读过的文件。没有记录时标为未知。读过一段不代表读完整个文件，也不代表已核验结论。
+Share only task-relevant relative paths and line ranges, distinguishing read, failed read, search hit only, and explicitly unread files; mark unrecorded files as unknown. Reading a slice does not prove the full file was read or verified.
 
-当前由发起方用 `context` 传递已知范围，接收方按需要随答案说明本轮查阅的证据。MCP 不自动监听宿主的其他工具，也不从聊天记录推断双方的阅读情况。
+Currently the initiator passes known coverage in `context` and the recipient notes consulted evidence in its answer as needed. The MCP server does not watch other host tools or infer file reads from host chat history.
 
-## 会话与材料体积的选择
+## Session & Material Sizing
 
-按一次合作目标组织会话，不按平台名长期混用同一个聊天。同一工作且历史仍有用时续接；独立意见、无关工作或需排除已见信息时新开。明确只做一轮时，可选择 `single-use`；可恢复模式也允许回答后直接结束，不要求一定追问。
+Scope sessions to a collaboration goal rather than reusing one endless thread per platform. Continue when history remains useful; start a new session for independent opinions, unrelated tasks, or when excluding prior context. Use `single-use` for guaranteed one-offs; `resumable` sessions may also stop after one turn without follow-up.
 
-材料较大时先判断完成本次工作需要哪些部分。能读取工作区时，优先引用相关文件路径、符号和约束；发起方能自行判断的范围不另请模型筛选。续接只补新增指令或证据，避免重复粘贴原会话已有材料。摘要也按实际需要提供，不自动增加一次模型调用。
+For large materials, decide what this turn actually needs. When the workspace is readable, prefer referencing file paths, symbols, and constraints rather than pasting large dumps, and do not add an extra model call just to filter context the initiator can scope directly. Continuations send only incremental instructions and new evidence.
 
-短回答直接读取全文；长回答先看体积和原文结构索引，由接收方判断读取全文、指定章节或范围。需要逐字审阅时应取得完整相关部分，不能把内容索引当作回答摘要。缓存复用只是性能因素，不能为了可能的缓存收益保留已经不适合带入的历史。
+Read short answers in full; for long answers, inspect size and the local structure index first, then fetch full text, selected sections, or ranges as needed. Never treat the section index as a summary when verbatim review is required. Prompt cache reuse is a performance optimization only—never keep stale or biasing history just to chase a cache hit.
 
-具体参数、用量来源和当前限制见[会话、历史与用量](reference.md#会话历史与用量)。
+See [Sessions, History, and Usage](reference.md#sessions-history-and-usage) for exact parameters, usage semantics, and limits.
 
-## 当前实现与后续边界
+## Current Implementation & Boundaries
 
-平台能力与使用观察分别管理。发起方可以先查已接入列表或某个平台的能力：区分给模型的指示、原生工具／sandbox 约束，以及已验证、未实测和未接入状态。清单记录上次核对环境，不在每次协作前启动 CLI 或联网探测。
+Platform capabilities and usage observations are managed separately. The initiator can query the catalog or a single platform's capabilities—distinguishing prompt instructions, native tool/sandbox limits, and `tested` / `configured_not_tested` / `not_integrated` status—without spawning CLIs or making network calls on every check (`last_checked` notes the last verified environment).
 
-必须强制限制读取时，应核对所需的具体范围和验证状态。当前 `require_verified_read_boundary` 会在没有已验证原生读取边界时拒绝启动；不能通过改写提示词声称满足了该条件。文件级白名单仍未实现，相关未知参数会明确报错。
+When hard read boundaries are required, check exact scope and verification status. `require_verified_read_boundary` rejects launches if no verified native read boundary exists—prompt wording never substitutes for it. Per-file allowlists are not implemented and unknown parameters are rejected strictly.
 
-| 事项 | 当前程序 | 由发起方继续判断的部分 |
+| Area | Current code | Remaining initiator judgment |
 | --- | --- | --- |
-| 发起方查询平台及相关观察 | 同一入口可只查能力，也可按双方平台返回短规则和相关观察；同平台只返回一份 | 判断所需能力是否满足、是否需核实版本，以及哪些观察适用；简单任务可以跳过 |
-| 接收方的提示 | 标明消息来源和回答对象，提供共用短执行规则、权限摘要和显式任务材料，不附带平台观察或准备结果 | 把适用的调整转化为具体要求；当前任务确需讨论观察时再提供相关条目 |
-| 本次材料和历史 | 传入 `prompt`、可选 `context`；父聊天不自动传入；追问保留当前任务链历史 | 由发起方按目的和阶段选择必要部分 |
-| 工具参考、本文和完整观察记录 | 不自动注入接收方 | 按角色和具体用途查阅，不默认全量展开 |
+| Querying platforms and observations | One endpoint queries capabilities alone or returns short rules + self/target observations (deduplicated when both match) | Decide whether capabilities fit, whether versions need checking, and which notes apply; skip for simple tasks |
+| Recipient prompt framing | Adds sender/reply metadata, short execution rules, permission summary, and explicit task materials without platform observations or prep notes | Translate relevant adjustments into concrete requirements; share specific observation items only when explicitly discussing them |
+| Materials and history | Passes `prompt` and optional `context`; never forwards parent chat; follow-ups retain the current task chain's native history | Select the right slice per goal and stage |
+| Reference docs, this doc, and raw observations | Never auto-injected into recipients | Consult by role and need rather than expanding wholesale |
 
-**收到补充与负责回答分开处理。** 用户可以把同一条补充发给双方，只指定一方回答，也可以选择仅同步。卡片标明输入来源，不验证本人身份。`initiator_model` 用于说明发起模型，不授予额外权限。具体投递时机见[卡片插话与撤销](reference.md#卡片插话与撤销)。
+**Receiving context and owning the reply are separate.** Users can send an interjection to both sides while choosing only one responder, or sync context silently. Cards record input origin without verifying human identity; `initiator_model` labels the initiating model without granting permissions. See [Card Interjections and Undo](reference.md#card-interjections-and-undo) for delivery timing.
 
-发起方参考入口在服务进程内按需读取并缓存 `guidance`，每个平台首次请求读取一次；执行任务和普通查询不读取这些文件。修改观察后重启 MCP 服务生效。由本服务启动的 worker 不能调用该入口。
+Guidance files under `guidance/` are read lazily and cached once per platform inside the MCP server process; task execution and ordinary queries never read them. Restart MCP after editing observation files. Spawned workers cannot call the guidance endpoint.
 
-程序已分开参考信息与执行输入，具体选择仍由发起方完成。发起方显式把观察写进任务时，程序不会按词过滤或代替其判断；补充材料和阶段变化也按本次目的处理。
+The bridge separates reference material from execution input, while concrete selection stays with the initiator. If the initiator explicitly writes observations into a prompt, the server does not filter them out.
 
-访问控制另作实现检查：不自动传入某文件，不等于该文件不可读取。涉及独立材料目录、访问权限或保密要求时，需要验证相应控制；当前没有文件访问白名单或自动材料快照。
+Access control is verified separately: omitting a file from a prompt does not prevent a CLI from reading it. Verify real directory isolation or permissions when confidentiality matters; per-file allowlists and automatic material snapshots are not implemented.
 
-后续实现围绕已确认的使用缺口展开：
+Future improvements follow confirmed user gaps:
 
-- 优先利用现有 MCP 调用和自然语言任务交代，按需加载短内容。
-- 新增文件读取、历史扫描、锁、进程或缓存时，同时检查其开销与收益；不让普通查询重新扫描完整历史。
-- 在同一轮修改中完成相应逻辑和性能检查，保留证据；已有验证充分时收敛，不再安排一轮相同审计。
+- Prefer existing MCP calls and natural-language framing with lazy short loads.
+- Evaluate cost vs. benefit for every new file read, history scan, lock, process, or cache; never re-scan full history on routine queries.
+- Complete logic and performance checks within the same change cycle with recorded evidence, avoiding redundant re-audits once verification is sufficient.
