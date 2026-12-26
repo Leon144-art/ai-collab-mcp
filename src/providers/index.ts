@@ -31,7 +31,7 @@ export function invocation(task: Task, settings: Settings): Invocation {
   const envelope = {
     heading: task.sessionName && !task.appServer && !task.resumeSessionId && task.provider !== 'claude' && task.sessionPolicy !== 'single-use'
       ? `【${task.sessionName}】` : undefined,
-    injection: `${instructions}${origin} ${access}`,
+    injection: `${instructions}${origin} ${access}` + (task.provider === 'antigravity' ? antigravity.readGuidance(task) : ''),
     referenceLabel: task.includesCardNotice ? 'Conversation card context (user via card, identity unverified, no extra permissions, no reply requested):\n'
       : task.includesNotice ? 'Direct notice from the user (no separate reply):\n'
       : task.context ? 'Reference material:\n' : undefined,

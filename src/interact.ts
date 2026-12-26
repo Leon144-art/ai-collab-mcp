@@ -58,6 +58,7 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
 
   async function deliver(request: Delivery) {
     const report = await manager.continueFromUser(request.target, request.prompt, request.direct);
+    if (report.status === 'awaiting_approval') throw Error('Unexpected pending card in private interaction.');
     panels.get(request.target.conversationId)!.tracking = report.task_id;
     return ui(`第 ${report.round} 轮已在本机启动，等待平台结果。`, `Turn ${report.round} started locally. Awaiting a reply.`);
   }

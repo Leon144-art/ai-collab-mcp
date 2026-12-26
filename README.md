@@ -11,7 +11,7 @@ Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGEL
 ## Why AI Collab MCP
 
 - **CLI credentials.** Register the server in your [initiating client](docs/reference.md#connecting-clients) and choose a [recipient](docs/reference.md#recipient-platforms) for each task. Each recipient uses its local CLI credentials and billing.
-- **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. On macOS you can also [attach an existing session](docs/reference.md#attach-an-existing-session) after local confirmation.
+- **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. You can also [attach an existing session](docs/reference.md#attach-an-existing-session) after confirmation.
 - **Conversation views.** Follow progress and tool calls in an inline card, open **Collaboration history** in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
 - **User controls.** Set model and tool limits in `model-policy.json`. Workspace access defaults to read-only. Undo a send within five seconds, steer an active public Codex App Server turn, or take over with `npm run interact`.
 
@@ -56,7 +56,7 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
 | Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
 
-Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Increases need macOS confirmation. Antigravity can request specific files or directories for one turn. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
+Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Confirm increases in the live card. Only supported, trusted clients can show approval controls. Requests expire after 90 seconds. Antigravity can request specific files or directories for one turn. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 

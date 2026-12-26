@@ -1,6 +1,7 @@
 import { ui } from './locale.js';
-import { readTargets } from './local-dialog.js';
-import { approveAttach } from './attach.js';
+import type { CardApprovals } from './card-approvals.js';
+import { readTargets, verifyTargets } from './local-dialog.js';
+import { approveAttach, attachmentMessage } from './attach.js';
 import { diagnostic } from './diagnostics.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -17,7 +18,7 @@ import { effortPattern } from './effort.js';
 import { limitsFor, ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
-import { approvePermissions, expansion, launchPermissions, permissionFields, sessionAccess,
+import { approvePermissions, expansion, launchPermissions, cardDetails, permissionFields, sessionAccess,
   type Launch, type PermissionRequest } from './permissions.js';
 import { cliEnvironment } from './cli-environment.js';
 import { workerBinaries } from './settings.js';
@@ -142,6 +143,7 @@ export function summary(original: Task, parent?: Task) {
 }
 
 export class Manager {
+  approvals?: CardApprovals;
   readonly store: Store;
   readonly modelPolicy: ModelPolicy;
   readonly resultNavigator: ResultNavigator;
@@ -213,17 +215,21 @@ export class Manager {
         await this.store.write(parent, 'links');
       }
       log = await open(join(this.store.path(task.id), 'worker.log'), 'a', 0o600);
+      const review = this.approvals && task.approvalMode === 'review' && !task.operation;
+      const pipe = review && this.approvals?.enabled && !task.privateTurn;
       const child = spawn(process.execPath, [fileURLToPath(new URL('./worker.js', import.meta.url)), task.id], {
         detached: true,
-        stdio: ['ignore', log.fd, log.fd],
+        stdio: pipe ? ['ignore', log.fd, log.fd, 'ipc'] : ['ignore', log.fd, log.fd],
         env: {
           ...cliEnvironment(task.provider, process.env, true),
+          ...(review ? { AI_COLLAB_CARD_REVIEW: '1' } : {}),
           AI_COLLAB_STATE_DIR: this.settings.stateDir,
           AI_COLLAB_CONVERSATIONS_DIR: this.store.records.dir,
           ...workerBinaries(this.settings, task.provider),
           AI_COLLAB_MODEL_POLICY_FILE: this.modelPolicy.path,
         },
       });
+      if (pipe) this.approvals!.connect(child, task);
       await new Promise<void>((resolve, reject) => {
         child.once('spawn', resolve);
         child.once('error', reject);
@@ -310,17 +316,24 @@ export class Manager {
     if (data.read_paths) permissions.readPaths = await readTargets(data.read_paths);
     const identity = { provider: data.provider, model: modelParameters.model ?? data.model, contextMode: data.context_mode, cwd };
     const extra = !from && !attach && expansion(identity, permissions);
-    if (extra) await this.approvePermissions(identity, extra, permissions, data.permission_scope, signal);
+    let message: { text: string } | undefined;
+    if (extra) {
+      if (this.approvals) message = cardDetails(identity, extra, permissions, data.permission_scope);
+      else await this.approvePermissions(identity, extra, permissions, data.permission_scope, signal);
+    }
     if (attach) {
       if (mode === 'native' || /[\p{Cc}\p{Bidi_Control}]/u.test(cwd + modelParameters.model))
         throw new Error('Invalid attachment display or target.');
       signal?.throwIfAborted();
-      await this.approveAttach({
+      const target = {
         id: attach, provider: data.provider, model: modelParameters.model ?? data.model, cwd, prompt: data.prompt,
         initiatorModel: data.initiator_model, capabilities: permissions.capabilities,
-      }, signal);
+      };
+      if (this.approvals) message = { text: attachmentMessage(target) };
+      else await this.approveAttach(target, signal);
     }
-    return this.store.locked(async () => {
+    const id = data.request_id ?? randomUUID();
+    const launch = () => this.store.locked(async () => {
       let excludedSessionId: string | undefined;
       if (from) {
         const current = await this.store.read(from.taskId, from.conversationId);
@@ -351,7 +364,8 @@ export class Manager {
       signal?.throwIfAborted();
       // Concurrent writers must never share a directory or an ancestor directory.
       this.checkWriter(tasks, cwd, data.access);
-      const id = data.request_id ?? randomUUID();
+      if (message && await realpath(cwd) !== cwd) throw Error('Workspace changed.');
+      if (permissions.readPaths) await verifyTargets(permissions.readPaths);
       return summary(await this.launch({
         id, rootId: id, resumeSessionId: attach, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
         contextMode: data.context_mode, model: data.model,
@@ -365,6 +379,12 @@ export class Manager {
         status: 'starting', createdAt: new Date().toISOString(),
       }));
     });
+    if (data.request_id && this.approvals) {
+      if (this.approvals.has(id)) throw Error('Request ID already used.');
+      if (message) await this.store.inventory(0, id);
+    }
+    signal?.throwIfAborted();
+    return message ? this.approvals!.offer({ id, root: id, anchor: id }, message, launch) : launch();
   }
 
   private checkWriter(tasks: Task[], cwd: string, access: Task['access']) {
@@ -489,6 +509,7 @@ export class Manager {
     // Never wait for a person while holding the store lock. Pin the resolved scope
     // and session, then re-check the live policy and continuation under the lock.
     let requested: Launch | undefined;
+    let message: { text: string } | undefined;
     if (checked && changing) {
       if (card) assertTurn(checked, card);
       if (checked.continuedBy || active(checked.status) || checked.sessionPolicy === 'single-use' || !(checked.sessionId ?? checked.resumeSessionId)
@@ -501,10 +522,14 @@ export class Manager {
       requested = launchPermissions(checked.provider, data, checked, limitsFor(policy, checked.provider, checked.model), checked.appServer);
       if (data.read_paths) requested.readPaths = await readTargets(data.read_paths);
       const extra = expansion(checked, requested, checked);
-      if (extra) await this.approvePermissions(checked, extra, requested, data.permission_scope, signal);
+      if (extra) {
+        if (this.approvals) message = cardDetails(checked, extra, requested, data.permission_scope);
+        else await this.approvePermissions(checked, extra, requested, data.permission_scope, signal);
+      }
     }
     signal?.throwIfAborted();
-    return this.store.locked(async () => {
+    const id = randomUUID();
+    const launch = () => this.store.locked(async () => {
       const tasks = await this.capacity();
       // Links and authorization need only metadata. Recheck the target and policy after the probe.
       const parent = await this.store.read(data.task_id, data.conversation_id, false);
@@ -556,7 +581,7 @@ export class Manager {
       }
       signal?.throwIfAborted();
       this.checkWriter(tasks, parent.cwd, taskCapabilities.access);
-      const id = randomUUID();
+      if (requested?.readPaths) await verifyTargets(requested.readPaths);
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
         cwd: parent.cwd, prompt: data.prompt, contextMode: parent.contextMode,
@@ -579,6 +604,7 @@ export class Manager {
       };
       return summary(await this.launch(task, parent), parent);
     });
+    return message && checked ? this.approvals!.offer({ id, root: checked.rootId, anchor: checked.id }, message, launch) : launch();
   }
 
   async get(id?: string, offset?: number, limit?: number, waitSeconds = 0, includeResult?: boolean, sections?: string[], indexOffset?: number,

@@ -8,9 +8,10 @@
 
 ### 协作与会话
 
-- 实时卡片与发起方 AI 都能申请[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。扩大权限需本人在 macOS 确认。Antigravity 可按文件或目录申请本轮读取，Claude Code 和 Codex App Server 支持部分实时审批。
+- 实时卡片与发起方 AI 都能申请[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。扩大权限默认在卡片内确认，90 秒超时拒绝。可手动切回 macOS 弹窗。Antigravity 可按文件或目录申请本轮读取，Claude Code 和 Codex App Server 支持部分实时审批。
+- 工具列表区分路径不存在、把目录当文件读取和权限被拒。向 Antigravity 传递本轮获准路径，关闭 Shell 时提示它遇到缺失文件先索取准确路径。
 - 新增 [DeepSeek Harness](docs/zh-CN/reference.md#deepseek-harness) 接入，支持只读任务、续聊和用量显示。
-- macOS 上可以在本机确认后[指定已有会话](docs/zh-CN/reference.md#指定已有会话)，支持 Codex、Antigravity 和 DSH。首次接入需核对原生会话 ID 才显示回复，未确认便结束的任务可重新申请接入。
+- 确认后可[指定已有会话](docs/zh-CN/reference.md#指定已有会话)，支持 Codex、Antigravity 和 DSH。首次接入需核对原生会话 ID 才显示回复，未确认便结束的任务可重新申请接入。
 - 支持通过 Codex、Claude Code 和 Antigravity（`agy`）发起协作、续聊和获取结果。长回答可先看索引，再按需读取。
 - `continue_task` 可在同一原生会话内调整 `effort`。后续轮次沿用新档位，省略时不额外查询档位。
 - 新建可续聊的 [Codex 原生会话](docs/zh-CN/reference.md#codex-原生协作)时，`context_mode:"native"` 启用 App Server。新线程会设置标题并尝试归入桌面侧栏的「协作」分组。默认的 `clean`、单次任务和既有 `exec` 会话仍走原路径。

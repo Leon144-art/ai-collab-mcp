@@ -2,7 +2,7 @@ import { cliEnvironment } from '../cli-environment.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { count, object, string, type Adapter } from './protocol.js';
-import type { UsageReport } from '../types.js';
+import type { Task, UsageReport } from '../types.js';
 
 const execFileAsync = promisify(execFile);
 const modelSlugPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,99}$/;
@@ -84,6 +84,15 @@ function agyUsage(value: unknown, metadata: Pick<UsageReport, 'source' | 'scope'
   };
   if (Object.values(tokens).every(item => item === undefined)) return;
   return { ...metadata, ...tokens };
+}
+
+// The CLI receives read grants in settings, but the model cannot infer their
+// resolved paths or use shell-based discovery when commands are disabled.
+export function readGuidance(task: Task) {
+  if (!task.readPaths?.length) return '';
+  const paths = task.readPaths.map(t => t.path + (t.directory ? '/' : ''));
+  return ' Extra reads this turn: ' + JSON.stringify(paths) + '.' + (task.capabilities?.includes('shell') ? ''
+    : ' Shell is off. Use known file paths. If a path is missing, ask for the exact path instead of guessing variants.');
 }
 
 export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {

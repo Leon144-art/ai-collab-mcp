@@ -1,5 +1,5 @@
 import { ui } from './locale.js';
-import { messageText } from './harness.js';
+import { messageText, toolIssue } from './harness.js';
 import { active, type Task, type ToolRecord } from './types.js';
 
 // Project only event data the bridge already kept. Never stat a reported
@@ -48,10 +48,22 @@ export function traceSummary(task: Task) {
   };
 }
 
+export function failureLabel(event: ToolRecord) {
+  if (event.status !== 'failed') return;
+  switch (event.issue ?? toolIssue(event.output)) {
+    case 'missing': return ui('路径不存在', 'Path not found');
+    case 'directory': return ui('目标是目录', 'Is a directory');
+    case 'denied': return ui('权限被拒', 'Permission denied');
+  }
+}
+
 export function inspectTurn(task: Task, part: string) {
   const trace = task.trace;
   if (part === 'files') return fileActivity(trace?.tools);
-  if (part === 'tools') return { tools: trace?.tools ?? [] };
+  if (part === 'tools') return { tools: (trace?.tools ?? []).map(event => {
+    const reason = failureLabel(event);
+    return reason ? { ...event, reason } : event;
+  }) };
   if (part !== 'request') throw new Error('Unknown section.');
   if (!trace) return { context: task.context };
   const { heading, injection, input, command, args } = trace;

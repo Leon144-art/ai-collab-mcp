@@ -37,7 +37,7 @@ export function compactCard(html, auto = false) {
   return html.replace(/<script>([\s\S]*?)<\/script>/, (_, source) => {
     const input = source.replace(/\/\* (inline-[\w-]+|replay-client) \*\//g, '/*! $1 */');
     const { code } = transformSync(input, { target: 'es2022', charset: 'utf8', legalComments: 'inline',
-      minifyWhitespace: true, minifyIdentifiers: auto, minifySyntax: auto, sourcefile: 'card.js' });
+      minifyWhitespace: true, minifyIdentifiers: auto, minifySyntax: true, sourcefile: 'card.js' });
     const script = code.replace(/\/\*! (inline-[\w-]+|replay-client) \*\//g, '/* $1 */');
     return '<script>' + script + '</script>';
   });

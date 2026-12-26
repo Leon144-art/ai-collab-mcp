@@ -49,7 +49,7 @@ Call `get_collaboration_guidance` with `{"topic":"targets"}` to check connectivi
 - Cards format Markdown and complete equations as text arrives. Reopen earlier answers to see the formatting. Click a file reference to view or copy its location. Editor launch is off by default. Code and unparsed math retain their original text.
 - The top-right palette in cards and replay lets you change themes or enable **Expand prompts by default**. Regular prompts start collapsed; private turn bodies and details stay hidden. Preferences persist when the host allows `localStorage`.
 - Click **Resume** when a card displays an idle pause state. After restarting the MCP server, reattach with `show_collaboration` using the existing `task_id`—no need to restart the task.
-- Before asking the recipient to reply from an inline card, expand **Next turn permissions** to inspect or [change permissions](reference.md#permission-changes-and-live-approval). Increases require a local macOS dialog. Closing a card does not cancel a queued message, whereas restarting MCP drops undelivered queues. Unsent silent card notices can still be withdrawn before the next public turn.
+- Before asking the recipient to reply from an inline card, expand **Next turn permissions** to inspect or [change permissions](reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. If the client cannot isolate card data, use the optional macOS dialog by setting `AI_COLLAB_APPROVAL=system` in the MCP server environment. Closing a card does not cancel a queued message, whereas restarting MCP drops undelivered queues. Unsent silent card notices can still be withdrawn before the next public turn.
 
 ## Optional Limits & Conversation Cleanup
 

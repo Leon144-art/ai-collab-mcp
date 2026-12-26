@@ -9,7 +9,7 @@ import type { InlineEvent } from './inline-server.js';
 import { modelReport, publicTurn, sourceLabel, sourceOf } from './routing.js';
 import { actionTitle } from './inline-format.js';
 import { restoreTools } from './task-details.js';
-import { inspectTurn, traceSummary } from './view-data.js';
+import { failureLabel, inspectTurn, traceSummary } from './view-data.js';
 import { TaskChanges } from './task-wait.js';
 import { active, type Task } from './types.js';
 import { hasBaselineShell } from './task-capabilities.js';
@@ -37,7 +37,19 @@ const target = (t: Task) => ({ conversationId: t.rootId, taskId: t.id, round: t.
 // card to one conversation, never authenticates a human or grants operator rights.
 export class InlineCards {
   private readonly cards = new Map<string, Card>();
-  constructor(private readonly manager: Manager) {}
+  constructor(private readonly manager: Manager, live = false) {
+    if (live && manager.approvals) manager.approvals.changed = (root, anchor, message) => {
+      for (const c of this.cards.values()) if (c.input && c.root === root) {
+        if (message) this.notify(c, anchor, message);
+        else { c.version++; c.waiting?.abort(); }
+      }
+    };
+  }
+
+  approval(key: string, id: string) {
+    const c = this.cards.get(key);
+    if (c?.input) return this.manager.approvals?.metadata(c.root, id, key);
+  }
 
   async openReference(key: string, id: string, href: string, root: string, signal: AbortSignal) {
     const card = this.cards.get(key);
@@ -50,17 +62,26 @@ export class InlineCards {
 
   async attach(key: string, id: string, input: boolean | 'replay') {
     const { store } = this.manager;
-    const anchor = await store.read(id, undefined, false);
+    const pending = input !== 'replay' && this.manager.approvals?.start(id);
+    if (pending && pending.anchor === id) {
+      this.bind(key, id, input === true);
+      return { id, rootId: id, round: 1, status: 'awaiting_approval', initiatorModel: undefined };
+    }
+    const anchor = await store.read(pending ? pending.anchor : id, undefined, false);
     if (input === 'replay' && anchor.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
     const t = await store.displayTail(anchor, input !== 'replay');
     if (t.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
+    this.bind(key, t.rootId, input === true);
+    return t;
+  }
+
+  private bind(key: string, root: string, input: boolean) {
     if (this.cards.size >= limit) {
       const old = [...this.cards].find(([, c]) => !c.busy && !c.pending && !c.waiting);
       if (!old) throw new Error(ui('打开的卡片过多。', 'Too many open cards.'));
       this.cards.delete(old[0]);
     }
-    this.cards.set(key, { root: t.rootId, input: input === true, version: 0 });
-    return t;
+    this.cards.set(key, { root, input, version: 0 });
   }
 
   private async revision(task: string, c: Card) {
@@ -153,20 +174,27 @@ export class InlineCards {
       return inspectTurn(t, part);
     }
     const tools = t.trace?.tools ?? [];
-    if (part === 'tools') return { tools: tools.map(({ name, status, atMs, finishedMs, truncated, input }) =>
-      ({ name, status, atMs, finishedMs, truncated, title: input && input.length < 512 ? actionTitle(name,input) : undefined })) };
+    if (part === 'tools') return { tools: tools.map(event => {
+      const { name, status, atMs, finishedMs, truncated, input } = event;
+      return { name, status, atMs, finishedMs, truncated, reason: failureLabel(event),
+        title: input && input.length < 512 ? actionTitle(name,input) : undefined };
+    }) };
     const tool = index === undefined ? undefined : tools[index];
     if (part !== 'tool' || !tool || !t.trace) throw new Error(ui('工具记录不存在。', 'Tool record unavailable.'));
     // Restore only the selected event, never transfer the whole payload log.
     t.trace.tools = [tool];
     await restoreTools(store.path(id), t);
-    return { input: tool.input, output: tool.output, truncated: tool.truncated };
+    return { input: tool.input, output: tool.output, truncated: tool.truncated, reason: failureLabel(tool) };
   }
 
   async handle(e: InlineEvent, signal: AbortSignal) {
     const c = this.cards.get(e.key);
     if (!c) throw new Error(ui('卡片已断开，请重新打开协作卡片。', 'Card disconnected. Reopen the collaboration card.'));
     signal.throwIfAborted();
+    if (e.action === 'allow' || e.action === 'deny') {
+      if (!c.input || !e.token || !this.manager.approvals) throw Error('Invalid approval.');
+      return this.manager.approvals.decide(c.root, e.task, e.key, e.token, e.action === 'allow');
+    }
     if (e.action === 'send' || e.action === 'withdraw' || e.action === 'clear') {
       if (e.permissions && (e.action !== 'send' || e.steer || e.silent)) throw Error('Only a new recipient turn can request permissions.');
       if (!c.input || c.busy) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
@@ -204,6 +232,12 @@ export class InlineCards {
       return this.snapshot(c, e.task, rev, e.offset);
     }
     if (e.action !== 'sync') return this.inspect(c, e.task, e.action, 'index' in e ? e.index : undefined);
+    // A first turn awaiting permission has no directory, transcript or worker yet.
+    if (c.root === e.task && this.manager.approvals?.has(e.task)) {
+      const status = await this.manager.approvals.status(e.task, e.revision === 'approval' ? 12 : 0, signal);
+      if (status) return { waiting: true, error: 'error' in status ? status.error : undefined };
+    }
+    if (e.revision === 'approval') e = { ...e, revision: undefined };
     // History and detail reads must not interrupt the live subscription.
 
     const controller = new AbortController();
@@ -240,6 +274,10 @@ export class InlineCards {
       this.notify(c, t.id, ''); // Derive saved state from the turn, including changes on other cards.
     } else {
       const next = await this.manager.continueFromCard(target(t), prompt, preview, preview.request, signal);
+      if (next.status === 'awaiting_approval') {
+        this.notify(c, t.id, ui('等待卡片确认。','Waiting for card approval.'));
+        return;
+      }
       this.notify(c, next.task_id, ui(`已启动第 ${t.round + 1} 轮。`, `Started turn ${t.round + 1}.`), true);
     }
   }

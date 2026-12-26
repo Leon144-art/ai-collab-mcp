@@ -18,6 +18,7 @@
 | 改动 | 先查实现 | 优先验证 |
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
+| 卡片申请、一次性确认与运行中审批 | `card-approvals.ts`、`worker-approval.ts`、`inline-server.ts`、`inline.ts`、`inline.html` | `card-approvals`、`permissions`、`inline` |
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
@@ -145,6 +146,8 @@ Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist
 - **与 CI 分工**　[GitHub Actions](../../.github/workflows/ci.yml) 在推送到 `main` 或提交 PR 时用 Ubuntu 和 Node.js 22 执行 `npm test`，也可手动启动。普通 Markdown 和 Issue 表单改动通常跳过，`docs/portable.md` 会随独立包分发，仍触发 CI。计划推送时优先让 CI 承担通用全量回归，待运行的检查标为待验证。macOS 专属行为和桌面显示另做对应的定向验证。
 
 ### 定向测试命令
+
+审批相关改动按需选择。`npm run test:permissions` 测卡片协议，`npm run test:permissions -- ui` 只测弹窗，`npm run test:permissions -- policy` 测权限范围和平台规则。可按用例名缩小范围，例如 `npm run test:permissions -- card preflight`。界面用例直接读取源码，后端用例在 `.test-dist/` 增量编译，使用临时状态和模拟 CLI，结束后清理测试数据。命令不重建 `dist/`。改动打包逻辑或页面体积时再单独核对成品。
 
 首次开发、锁文件更新或精简后需要恢复依赖时使用 `npm ci --ignore-scripts`。用例所需的产物已与当前源码一致时，直接执行表中的 `node --test` 部分。同一批验证只构建一次。
 

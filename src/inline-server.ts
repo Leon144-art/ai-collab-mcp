@@ -2,13 +2,14 @@ import { automatic, ui, withLocale } from './locale.js';
 import { diagnostic } from './diagnostics.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
+import { CardApprovals } from './card-approvals.js';
 import { cardResource } from './card-resource.js';
 import { z } from 'zod';
 import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v12' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v13' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -16,7 +17,7 @@ const eventSchema = z.strictObject({
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear']),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny']), token: uuid.optional(),
   notice_id: uuid.optional(),
   permissions: permissionSchema.optional(),
   silent: z.boolean().optional(), steer: z.boolean().optional(),
@@ -27,8 +28,10 @@ export type InlineEvent = z.infer<typeof eventSchema> | z.infer<typeof sendSchem
 
 export function registerInline(server: McpServer, manager: Manager) {
   let editorRoot: string | undefined;
+  // Fail closed before initialization and on hosts without isolated app metadata.
+  if (process.env.AI_COLLAB_APPROVAL !== 'system') manager.approvals = new CardApprovals(false);
   let inbox: Promise<import('./inline.js').InlineCards> | undefined;
-  const cards = () => inbox ??= import('./inline.js').then(({ InlineCards }) => new InlineCards(manager));
+  const cards = () => inbox ??= import('./inline.js').then(({ InlineCards }) => new InlineCards(manager, true));
   const reply = (value: unknown, isError = false) => ({
     content: [{ type: 'text' as const, text: isError ? String(value) : JSON.stringify(value) }], isError,
   });
@@ -60,7 +63,13 @@ export function registerInline(server: McpServer, manager: Manager) {
   const handle = (input: InlineEvent, extra: { signal: AbortSignal; _meta?: Record<string, unknown> }) => withLocale(extra._meta, async () => {
     try {
       manager.checkChild();
-      return reply(await (await cards()).handle(input, extra.signal));
+      const live = await cards();
+      const value = await live.handle(input, extra.signal);
+      if (input.action === 'sync' && !('unchanged' in value)) {
+        const approval = live.approval(input.key, input.task);
+        if (approval) return { ...reply(value), _meta: { approval } };
+      }
+      return reply(value);
     } catch (e) { return reply(diagnostic(e), true); }
   });
   const appOnly = { ui: { visibility: ['app'] } };
@@ -78,7 +87,7 @@ export function registerInline(server: McpServer, manager: Manager) {
   server.server.oninitialized = () => {
     server.server.oninitialized = undefined;
     // Codex discovers global views from tool metadata, without advertising an
-    // MCP Apps extension. Client identity selects presentation, never access.
+    // MCP Apps extension. Client identity is a compatibility hint, not authentication.
     const codex = server.server.getClientVersion()?.name === 'codex-mcp-client';
     const extensions = server.server.getClientCapabilities()?.extensions;
     const agy = extensions?.['com.google.antigravity/ui'];
@@ -86,6 +95,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     const agyGlobal = extensions?.['io.modelcontextprotocol/ui'] && agy && 'entrypoints' in agy &&
       Array.isArray(agy.entrypoints) && agy.entrypoints.includes('global');
     if (!codex && !agyGlobal) return;
+    if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
     const resourceUri = 'ui://ai-collab/replay-v5' + suffix + '.html';
     const title = ui('协作回看', 'Collaboration history');

@@ -376,13 +376,13 @@ function renderRows(panel,hint,rows) {
     }
     const old = item.row;
     item.row = row;
-    if (!old || old.label !== row.label || old.status !== row.status || old.timing !== row.timing) {
+    if (!old || old.label !== row.label || old.status !== row.status || old.reason !== row.reason || old.timing !== row.timing) {
       item.className = row.status || '';
       item.summary.replaceChildren();
       if (row.status) item.summary.append(node('span','dot'));
       item.summary.append(node('strong','ellipsis',row.label));
       item.summary.title = row.label;
-      const state = {running:ui('运行中','Running'),completed:ui('完成','Completed'),failed:ui('失败','Failed'),reported:ui('已报告','Reported')}[row.status];
+      const state = row.reason || {running:ui('运行中','Running'),completed:ui('完成','Completed'),failed:ui('失败','Failed'),reported:ui('已报告','Reported')}[row.status];
       if (state) item.summary.append(node('span','status',[state,row.timing].filter(Boolean).join(' · ')));
       item.summary.append(icon('chevron'));
     }
@@ -431,7 +431,7 @@ function renderTools(panel,t) {
     if (!blocks.length && (trace.details || !note.length)) note.push(ui('未留存参数或输出','No arguments or output saved'));
     if (event.truncated) note.push(ui('内容已截断','Content truncated'));
     const timing = Number.isFinite(event.finishedMs) && Number.isFinite(event.atMs) ? duration(event.finishedMs - event.atMs) : '';
-    return {key:event.id ?? index,label:event.name || ui('工具','Tool'),status:event.status,
+    return {key:event.id ?? index,label:event.name || ui('工具','Tool'),status:event.status,reason:event.reason,
       timing,blocks,note:note.join(' · ')};
   }));
 }

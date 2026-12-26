@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { initializeLocale, ui, withLocale } from './locale.js';
+import type { ApprovalTicket } from './card-approvals.js';
 import { diagnostic } from './diagnostics.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -49,9 +50,12 @@ const launchView = viewMode.optional()
 const validWait = (input: { wait_seconds?: number; wait_until_done?: boolean }) => !input.wait_until_done || input.wait_seconds === undefined;
 const waitConflict = { message: 'Choose wait_until_done or wait_seconds, not both.' };
 
-async function startedResponse(report: ReturnType<typeof summary>, seconds: number | undefined, untilDone: boolean, signal: AbortSignal, display?: boolean) {
+async function startedResponse(report: ReturnType<typeof summary> | ApprovalTicket, seconds: number | undefined, untilDone: boolean, signal: AbortSignal, display?: boolean) {
   signal.throwIfAborted();
-  const waiting = !!seconds || untilDone;
+  if (report.status === 'awaiting_approval') return report;
+  // Return the ID before a native prompt can block an unmounted live card.
+  const review = manager.approvals?.enabled && 'approval_mode' in report && report.approval_mode === 'review';
+  const waiting = !review && (!!seconds || untilDone);
   const inline = report.view === 'inline' ? {
     view: 'inline', view_hint: !report.parent_id ? 'Call show_collaboration once with task_id.'
       : report.inlineMayBePaused
@@ -60,7 +64,8 @@ async function startedResponse(report: ReturnType<typeof summary>, seconds: numb
   } : undefined;
   // An open page can follow immediately. Otherwise issue a fresh URL only when we can return it.
   const shown = display ? await showTask(manager.store, report.task_id, waiting ? 'connected' : 'dashboard') : undefined;
-  if (!waiting) return { ...taskResponse(report), ...shown, ...inline };
+  if (!waiting) return { ...taskResponse(report), ...shown, ...inline,
+    ...(review && !inline ? { approval_hint: 'For live approval, open an interactive card with show_collaboration before waiting with get_task.' } : {}) };
   // Wait after releasing the launch lock; the worker and other clients must remain free to run.
   const result = await manager.get(report.task_id, undefined, undefined, seconds, undefined, undefined, undefined, { untilDone, signal });
   if ('tasks' in result) throw new Error('Expected a single task.');
@@ -135,7 +140,14 @@ const getTool = server.registerTool('get_task', {
     && !selector && input.index_offset === undefined && !input.details && !input.view);
   const viewOnly = input.view && !untilDone && !input.wait_seconds && !selector && input.index_offset === undefined;
   const include = input.include_result ?? (viewOnly ? false : undefined);
-  const report = await manager.get(input.task_id, input.output_offset, input.output_limit, input.wait_seconds, include, input.sections, input.index_offset,
+  let seconds = input.wait_seconds;
+  if (input.task_id && manager.approvals?.has(input.task_id)) {
+    const before = Date.now();
+    const approval = await manager.approvals.status(input.task_id, untilDone ? 95 : seconds ?? 0, extra.signal);
+    if (approval) return approval;
+    if (seconds) seconds = Math.max(0, seconds - (Date.now()-before)/1000);
+  }
+  const report = await manager.get(input.task_id, input.output_offset, input.output_limit, seconds, include, input.sections, input.index_offset,
     { untilDone, signal: extra.signal, conversationId: input.conversation_id });
   if ('tasks' in report) return input.details ? report : { ...report, tasks: report.tasks.map(task => taskResponse(task, true)) };
   const response = input.details ? report : taskResponse(report, false, input.include_result === true || selector);
@@ -156,7 +168,8 @@ const cancelTool = server.registerTool('cancel_task', {
   description: 'Cancel active execution; confirm stopped status with get_task. Finished tasks stay unchanged. Completed file edits are not undone.',
   inputSchema: z.object({ task_id: z.string(), conversation_id: conversationId }).strict(),
   annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
-}, (input, extra) => call(extra._meta, async () => taskResponse(await manager.cancel(input.task_id, input.conversation_id))));
+}, (input, extra) => call(extra._meta, async () =>
+  await manager.approvals?.cancel(input.task_id, input.conversation_id) ?? taskResponse(await manager.cancel(input.task_id, input.conversation_id))));
 
 const controlTool = server.registerTool('control_session', {
   description: 'Request native, verified compaction on the latest stopped resumable turn. May consume quota. Check operation guidance for options. Returns a task ID or waits for completion.',

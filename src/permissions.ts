@@ -9,9 +9,9 @@ export const permissionFields = {
   access: z.enum(['read-only', 'workspace-write']).optional(),
   capabilities: z.array(z.enum(taskCapabilityIds)).max(3).optional(),
   shell_network_domains: z.array(z.string().trim().min(1).max(253)).max(64).optional(),
-  permission_scope: z.enum(['turn','session']).optional().describe('Access, tools and approval mode. Default session. Expansion requires local confirmation.'),
+  permission_scope: z.enum(['turn','session']).optional().describe('Access, tools and approval mode. Default session. Expansion requires user approval.'),
   read_paths: z.array(z.string().min(1).max(1024)).min(1).max(8).optional()
-    .describe('agy only. Existing absolute files or recursive directories for this turn only.'),
+    .describe('agy only. Existing absolute files or recursive directories for this turn. With shell off, supply verified file paths for the recipient.'),
   approval_mode: z.enum(['review','deny']).optional()
     .describe('Native prompts only. review for Claude or Codex App Server scoped reads. Default deny.'),
 };
@@ -81,6 +81,11 @@ export function permissionMessage(extra: string[], next: Launch, scope: Permissi
   for (const t of next.readPaths ?? []) lines.push((t.directory ? ui('本轮递归读取目录 ', 'Read directory recursively this turn ')
     : ui('本轮读取文件 ', 'Read file this turn ')) + t.path);
   return lines.join('\n');
+}
+
+export function cardDetails(target: Identity, extra: string[], next: Launch, scope: PermissionRequest['permission_scope']) {
+  return { recipient: target.provider + ' / ' + target.model, cwd: target.cwd, paths: next.readPaths,
+    text: permissionMessage(extra, { ...next, readPaths: undefined }, scope) };
 }
 
 export async function approvePermissions(target: Identity, extra: string[], next: Launch, scope: PermissionRequest['permission_scope'], signal?: AbortSignal) {

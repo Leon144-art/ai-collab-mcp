@@ -76,7 +76,7 @@ The `provider` field selects the native CLI. Install and sign in to the CLIs you
 
 ### Codex
 
-Use `provider: "codex"`. The default path uses `codex exec`. Select `single-use` for an ephemeral session. On macOS you can also [attach an idle session](#attach-an-existing-session).
+Use `provider: "codex"`. The default path uses `codex exec`. Select `single-use` for an ephemeral session. You can also [attach an idle session](#attach-an-existing-session).
 
 #### Codex Native Collaboration
 
@@ -224,7 +224,7 @@ Use `include_model_config: true` with `targets`, `models` or a full query to ins
 
 ### start_task
 
-Starts a turn and returns `task_id` immediately by default. Choose a [recipient](#recipient-platforms) and [model parameters](#model-parameters). On macOS, read [Attach an Existing Session](#attach-an-existing-session) before using `resume_session_id`.
+Starts a turn and returns `task_id` immediately by default. Choose a [recipient](#recipient-platforms) and [model parameters](#model-parameters). Read [Attach an Existing Session](#attach-an-existing-session) before using `resume_session_id`.
 
 ```json
 {
@@ -245,9 +245,9 @@ Start and continue responses return only `task_id` and `status` by default (plus
 
 #### Attach an Existing Session
 
-On macOS, pass `resume_session_id` to `start_task` for an idle Codex or Antigravity session (UUID) or a DSH session (`session-UUID`). Verify the working directory and make sure no other client is writing to that session. Use clean, read-only, resumable mode and a plain first prompt of up to 600 UTF-16 code units. Omit `context` and `session_name` and avoid `view: "native"`.
+Pass `resume_session_id` to `start_task` for an idle Codex or Antigravity session (UUID) or a DSH session (`session-UUID`). Verify the working directory and make sure no other client is writing to that session. Use clean, read-only, resumable mode and a plain first prompt of up to 600 UTF-16 code units. Omit `context` and `session_name` and avoid `view: "native"`.
 
-Review the destination, sender model if supplied, tools and first message in the local dialog. DSH applies the selected model and read-only settings. Replies and tool records appear only after the CLI confirms the requested ID. If the attempt ends without confirmation, check whether the native session received the message before retrying `start_task` with fresh approval. If you use `request_id`, generate a new one.
+Review the destination, sender model if supplied, tools and first message in the [approval card](#permission-changes-and-live-approval). DSH applies the selected model and read-only settings. Replies and tool records appear only after the CLI confirms the requested ID. If the attempt ends without confirmation, check whether the native session received the message before retrying `start_task` with fresh approval. If you use `request_id`, generate a new one.
 
 After attachment, pass the latest `task_id` to `continue_task`. Prior native history can influence the answer. The bridge records new turns from attachment onward. Desktop synchronization depends on the client. The bridge cannot prevent other clients from writing to the same native session.
 
@@ -442,12 +442,14 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 ### Permission changes and live approval
 
-On a live card, choose the recipient as the responder and expand **Next turn permissions**. Changes apply to one turn unless **Keep for later turns** is checked. The initiating AI can request the same changes on `start_task` or `continue_task`. Cards and models cannot approve requests. History, silent notes and mid-turn steering never change permissions.
+On a live card, choose the recipient as the responder and expand **Next turn permissions**. Changes apply to one turn unless **Keep for later turns** is checked. The initiating AI can request the same changes on `start_task` or `continue_task`. The model can request changes. You decide in the interactive card. History, silent notes and mid-turn steering never change permissions.
 
 - `access`, `capabilities`, `shell_network_domains` and `approval_mode` use `permission_scope`. For tool calls the default is `session`. Pass `"turn"` to restore the previous settings on the following turn. `web` and `read_paths` always last one turn. A session's context mode stays fixed.
-- The baseline is a clean, read-only workspace with the provider's default tools, narrowed by the user policy. Starting in native context, enabling writes, adding tools or shell domains, and requesting extra paths require a local macOS dialog. The dialog shows the recipient, working directory and requested changes. Cancellation, a 90-second timeout or unavailable confirmation denies the request. Policy denials always win. A failed start is never retried automatically.
+- The initial scope is a clean, read-only workspace with the provider's default tools, subject to the owner’s policy. Confirm native context, workspace writes, additional tools, shell domains and extra read paths. Check the recipient, directory and scope, then choose **Allow** or **Decline**. Ordinary reads and narrower permissions need no extra click. The policy and native sandbox still apply. There is no automatic retry.
+- When `start_task` or `continue_task` returns `awaiting_approval`, use its `task_id` with `show_collaboration` if an interactive card is missing or paused. Reuse a syncing card. Use `get_task` once to wait or `cancel_task` to withdraw. The worker starts only after approval. With live `review` on a supported card host, the start or continuation returns the ID even if a wait was requested. Keep the interactive card visible and use `get_task` for the answer. Pending requests belong to that MCP connection. Opening a card late does not extend the 90-second deadline. Outstanding requests expire on disconnect or timeout. A declined start creates no turn.
+- Card approval relies on a trusted Codex or Antigravity Desktop host keeping app-only calls and `_meta` separate from the model. Each card gets a one-use token for that request. The first decision invalidates every copy. This does not authenticate a person against a malicious host. Read-only cards and history have no approval controls. Other hosts deny requests requiring confirmation by default. To use the macOS system dialog instead, explicitly set `AI_COLLAB_APPROVAL=system` in the MCP server environment and reload it. There is no automatic fallback.
 - `approval_mode` defaults to `"deny"` for native prompts. Tools already allowed by the CLI may still run. `"review"` forwards supported prompts to the local user. It does not make every operation interactive. To default new supported sessions to review, the owner can add `"approval_defaults": {"claude":"review","codex":"review"}` to `model-policy.json` after updating every client that shares the file. Omitted settings keep existing defaults. Unsupported transports reject explicit `review`.
-- **Antigravity** uses [headless execution](https://antigravity.google/docs/cli/headless/) with the existing task restrictions. For a new or resumed turn, specify up to eight existing absolute paths, for example `"read_paths":["/path/to/feedback.pdf"]`. On a card enter one path per line. Confirm the resolved paths, including recursive access for directories. The bridge adds only those [native read rules](https://antigravity.google/docs/permissions/) and keeps general outside-workspace access off. This grants additional reads without restricting other native reads. A denied turn cannot wait for approval. Submit a new follow-up explicitly if a resumable session remains. An external session must be attached before requesting extra paths.
+- **Antigravity** uses [headless execution](https://antigravity.google/docs/cli/headless/) with the existing task restrictions. For a new or resumed turn, specify up to eight existing absolute paths, for example `"read_paths":["/path/to/feedback.pdf"]`. On a card enter one path per line. The model receives the resolved paths. Without shell access, provide verified filenames wherever possible. A directory grant alone does not list its contents. Confirm the resolved paths, including recursive access for directories. The bridge adds only those [native read rules](https://antigravity.google/docs/permissions/) and keeps general outside-workspace access off. This grants additional reads without restricting other native reads. A denied turn cannot wait for approval. Submit a new follow-up explicitly if a resumable session remains. An external session must be attached before requesting extra paths.
 - **Claude Code** uses the [stdio host](https://code.claude.com/docs/en/cli-reference) for individual enabled tool requests while retaining `--restricted`, the configured sandbox and MCP restrictions. Direct native denials stay denied. A write request still requires `workspace-write`. Approval grants only the displayed tool input.
 - **Codex** requires a native resumable [App Server](https://learn.chatgpt.com/docs/app-server#approvals) session. Review enables the experimental `request_permissions_tool` for that thread, with the user as reviewer. Only explicit local read paths can be approved for the current turn. Unsandboxed commands, network grants, broader writes and session grants are declined. `codex exec` and **DeepSeek Harness** keep noninteractive execution.
 

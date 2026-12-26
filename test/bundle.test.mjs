@@ -85,7 +85,7 @@ test('bundled runtime works outside the project without installed dependencies',
     };
     syncBuiltinESMExports();
   `);
-  const client = await connect(join(root, 'dist/server.js'), env, ['--import', dialog]);
+  const client = await connect(join(root, 'dist/server.js'), {...env, AI_COLLAB_APPROVAL:'system'}, ['--import', dialog]);
   const tool = (name, args) => client.request('tools/call', { name, arguments: args });
   const call = async (name, args) => {
     const response = await tool(name, args);

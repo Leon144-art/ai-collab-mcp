@@ -18,6 +18,7 @@ Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/
 | Change Area | Start In | Prioritize Tests |
 | --- | --- | --- |
 | MCP schemas, parameters, responses | `server.ts` registrations, `manager.ts` schemas, `types.ts`, `responses.ts` | `mcp`, `manager` |
+| Card requests, one-time decisions and worker review | `card-approvals.ts`, `worker-approval.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
 | User permission limits, pre-launch & runtime checks | `model-policy.ts`, `task-capabilities.ts`, `manager.ts`, `worker.ts`, native drivers | `model-policy`, `task-capabilities`, `native-view` |
 | History scopes, archiving, cleanup | `settings.ts`, `history.ts`, `store.ts`, `scripts/history.mjs` | `history`, `records`, `portable` (temp state only) |
 | Codex App Server, native sidebar, live steering | `providers/codex-app.ts`, `providers/codex-sidebar.ts`, `steer.ts`, `worker.ts` | `codex-app`, `session-controls` |
@@ -143,6 +144,8 @@ Default to the smallest test set from the [Change Map](#change-map) that covers 
 - **Division with CI**: [GitHub Actions](../.github/workflows/ci.yml) runs `npm test` on Ubuntu + Node.js 22 on pushes to `main`, PRs, and manual dispatch. Plain Markdown and issue-form changes skip CI, while `docs/portable.md` still triggers CI because it ships in portable bundles. Let CI carry general full regression when pushing; run targeted local verification for macOS-specific and desktop UI behavior.
 
 ### Targeted Test Commands
+
+For permission changes use `npm run test:permissions` for the card protocol, `npm run test:permissions -- ui` for just the dialog, or `npm run test:permissions -- policy` for scope and provider rules. Narrow a group by test name, e.g. `npm run test:permissions -- card preflight`. The UI case reads source directly. Backend cases compile incrementally in `.test-dist/`, use temporary state and mock providers, then remove the fixtures. None rebuilds `dist/`. Check the packaged card separately when changing its build or size.
 
 Run `npm ci --ignore-scripts` for initial setup, lockfile changes, or after compacting. When build artifacts already match current source, run only the `node --test` portion; build at most once per verification batch.
 

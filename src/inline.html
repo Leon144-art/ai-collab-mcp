@@ -38,7 +38,7 @@ button,summary,select{cursor:pointer}button:disabled{opacity:.46;cursor:default}
 header,.tools,summary,form,footer,#route,label,.choice,#state{display:flex;align-items:center}
 header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #model{display:grid;align-items:center;grid-template-columns:fit-content(48%) auto minmax(0,1fr);font-size:14px;line-height:1.5;font-weight:550;gap:9px;letter-spacing:-.15px;min-width:0;overflow-wrap:anywhere}
-#sender,#receiver{min-width:0}#model svg{color:var(--muted)}#receiver{color:var(--accent)}
+#model:has(#receiver:empty){display:block}#model:has(#receiver:empty) svg{display:none}\n#sender,#receiver{min-width:0}#model svg{color:var(--muted)}#receiver{color:var(--accent)}
 .tools{min-width:0;gap:4px;color:var(--muted);margin:-3px -5px -3px auto}
 #state{font-size:12px;gap:6px;margin-right:7px;min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
 #state:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--muted)}
@@ -197,9 +197,29 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
   @keyframes enter{from{opacity:.35;transform:translateY(3px)}}
   @keyframes pulse{50%{opacity:.45}}
 }
+#approval{width:min(460px,92vw);padding:clamp(16px,4.6vw,24px);border:0;border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 12px 48px #0002,0 0 0 1px var(--hair)}
+#approval::backdrop{background:#10111842}
+#approval strong{font-size:16px;font-weight:600;letter-spacing:-.3px}
+#approval-detail{max-height:52vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;scrollbar-width:thin}
+#approval-detail p{margin:14px 0 0;font-weight:500}
+#approval-detail small{font-size:12px;color:var(--muted)}
+#approval-detail code{display:block;font:12px/1.6 var(--mono);margin-top:3px}
+#approval div{display:flex;align-items:center;justify-content:end;gap:10px;margin-top:20px}
+#approval time{margin-right:auto;font-size:12px;color:var(--muted)}
+#approval button{padding:7px 17px;border-radius:9px;font-weight:500}
+#deny:focus-visible{outline:1px solid var(--muted);outline-offset:0}
+#deny:hover{background:var(--hair)}
+#allow{background:var(--accent);color:var(--paper)}
+#allow:hover{opacity:.86}
+@media(prefers-reduced-motion:no-preference){#approval[open]{animation:enter .15s ease-out}#approval button{transition:background .12s,opacity .12s}}
 </style>
 <!-- replay-navigation -->
 <div id="card">
+<dialog id="approval" aria-labelledby="approval-title" aria-describedby="approval-detail">
+  <strong id="approval-title">{{权限申请|Permission request}}</strong>
+  <section id="approval-detail"></section>
+  <div><time></time><button id="deny" autofocus>{{拒绝|Decline}}</button><button id="allow">{{允许|Allow}}</button></div>
+</dialog>
 <header>
   <div id="model"><span id="sender">{{协作对话|Collaboration}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-5-5 5 5-5 5"/></svg><span id="receiver"></span></div>
   <div class="tools">
@@ -395,11 +415,59 @@ let replay;
 /* replay-client */
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
-  const name=['send','withdraw','clear'].includes(action)?'inline_message':'inline_event';
+  const name=['send','withdraw','clear','allow','deny'].includes(action)?'inline_message':'inline_event';
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   const text=r.content?.[0]?.text;
   if(r.isError || !text) throw Error(text||ui('客户端未返回数据。','The client returned no data.'));
-  return JSON.parse(text);
+  const data=JSON.parse(text);
+  if(action==='sync'&&!data.unchanged&&!closed)showApproval(r._meta?.approval,args.task||card.task);
+  return data;
+}
+const dialog=$('#approval'),allow=$('#allow'),deny=$('#deny');
+let approval,expiry;
+function showApproval(next,task){
+  if(next?.token===approval?.token)return;
+  clearTimeout(expiry);
+  approval=next;
+  if(!next){
+    dialog.close();
+    allow.onclick=deny.onclick=dialog.oncancel=null;
+    $('#approval-detail').textContent='';
+    return;
+  }
+  grace?.cancel();
+  idleAt=0;
+  const detail=$('#approval-detail');
+  detail.replaceChildren();
+  if(next.recipient){
+    node(detail,'p',next.recipient);
+    node(detail,'small',next.cwd);
+  }
+  if(next.text)node(detail,'p',next.text);
+  for(const path of next.paths||[]){
+    const item=node(detail,'p',path.directory?ui('本轮读取目录及子目录','Read directory recursively this turn'):ui('本轮读取文件','Read file this turn'));
+    node(item,'code',path.path);
+  }
+  detail.scrollTop=0;
+  const until=new Date(next.expires);
+  const time=until.getHours()+':'+String(until.getMinutes()).padStart(2,'0')+':'+String(until.getSeconds()).padStart(2,'0');
+  dialog.querySelector('time').textContent=ui(`${time} 前确认`,`Until ${time}`);
+  deny.disabled=allow.disabled=false;
+  if(!dialog.open)dialog.showModal();
+  deny.focus({preventScroll:true});
+  expiry=setTimeout(()=>{showApproval();wake()},Math.max(0,next.expires-Date.now()));
+  async function decide(e,action){
+    if(!e.isTrusted||allow.disabled||approval!==next||closed||document.hidden)return;
+    allow.disabled=deny.disabled=true;
+    try{
+      const response=await eventCall(action,{task,token:next.token});
+      if(response.error)note.textContent=response.error;
+    }catch(error){note.textContent=error.message}
+    finally{if(approval===next)showApproval();wake()}
+  }
+  allow.onclick=e=>decide(e,'allow');
+  deny.onclick=e=>decide(e,'deny');
+  dialog.oncancel=e=>{e.preventDefault();decide(e,'deny')};
 }
 function node(parent,tag,text,cls) {
   const child=document.createElement(tag);
@@ -568,7 +636,7 @@ function paint(panel,part,data,row){
     if(tr.omitted)hint(ui(`另有 ${tr.omitted} 条工具事件已省略`,`Tool events omitted · ${tr.omitted}`));
     data.tools.forEach((tool,index)=>{
       const ms=tool.finishedMs>tool.atMs?' · '+(tool.finishedMs-tool.atMs)+' ms':'';
-      const status=(tool.status==='running'?ui('执行中','Running'):labels[tool.status]||tool.status)+ms;
+      const status=(tool.status==='running'?ui('执行中','Running'):tool.reason||labels[tool.status]||tool.status)+ms;
       const prior=existing[index];
       if(prior){
         const state=prior.querySelector('small');
@@ -594,6 +662,7 @@ function paint(panel,part,data,row){
         try{
           const item=await eventCall('tool',{task:row.id,index});
           if(rev!==revision||!d.isConnected)return;
+          if(item.reason&&!tool.reason)summary.querySelector('small').textContent=item.reason+ms;
           title.textContent=presentation.actionTitle(tool.name,item.input);
           showTool(body,tool,item,title.textContent);
           if(d.open){appear(body);revealSection(d)}
@@ -900,6 +969,13 @@ async function sync(){
     urgent=false;
     const t=await eventCall('sync',{revision});
     if(closed)return;
+    if(t.waiting){
+      state.textContent=t.error?ui('未启动','Not started'):ui('等待确认','Awaiting approval');
+      note.textContent=t.error||(approval?'':ui('请打开交互卡片确认。','Open an interactive card to review.'));
+      current={revision:'approval'};
+      again=!t.error;
+      return;
+    }
     if(!t.unchanged){
       // During a rolling upgrade a v2 server has no reverse links. If
       // the host supplied the immediately preceding anchor, recover that turn.
@@ -913,7 +989,7 @@ async function sync(){
       current=t;render(t);
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
-    if(idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
+    if(!approval&&idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
       again=false;
       state.textContent+=ui(' · 已暂停同步',' · Sync paused');
       state.className='paused';
@@ -955,7 +1031,7 @@ function permissionEditor(p,names){
     }
     adjust();
   };
-  node(choices,'span',ui('扩大权限需要本机确认。','Increases require local confirmation.'));
+  node(choices,'span',ui('仅扩大权限时需要确认。','Confirm only increases in access.'));
   const list=el=>el.value.split('\n').map(s=>s.trim()).filter(Boolean);
   permissionChange=()=>{
     const change={}, mode=access.checked?'workspace-write':'read-only';
@@ -1189,6 +1265,7 @@ function applyHostContext(ctx) {
   }
 }
 onTeardown=()=>{
+  clearTimeout(expiry);
   grace?.reset();
   clearTimeout(timer);
   stopMotion();
