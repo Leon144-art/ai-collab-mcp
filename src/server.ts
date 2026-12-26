@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { ui } from './locale.js';
+import { initializeLocale, ui, withLocale } from './locale.js';
 import { diagnostic } from './diagnostics.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -26,14 +26,16 @@ const server = new McpServer({ name: 'ai-collab', version: '0.1.0' }, {
     + 'For answers, wait once with wait_until_done:true after display setup. Do not poll. Tasks survive disconnects. Save IDs and cancel unwanted work explicitly.',
 });
 
-async function call(action: () => Promise<unknown>) {
-  try {
-    manager.checkChild();
-    const data = await action();
-    return { content: [{ type: 'text' as const, text: JSON.stringify(data) }] };
-  } catch (error) {
-    return { isError: true, content: [{ type: 'text' as const, text: diagnostic(error) }] };
-  }
+function call(meta: Record<string, unknown> | undefined, action: () => Promise<unknown>) {
+  return withLocale(meta, async () => {
+    try {
+      manager.checkChild();
+      const data = await action();
+      return { content: [{ type: 'text' as const, text: JSON.stringify(data) }] };
+    } catch (error) {
+      return { isError: true, content: [{ type: 'text' as const, text: diagnostic(error) }] };
+    }
+  });
 }
 
 const responseWait = z.number().int().min(0).max(45).optional()
@@ -65,8 +67,7 @@ async function startedResponse(report: ReturnType<typeof summary>, seconds: numb
   return display ? { ...taskResponse(result), ...(shown ?? await showTask(manager.store, report.task_id)) } : { ...taskResponse(result), ...inline };
 }
 
-server.registerTool('get_collaboration_guidance', {
-  title: ui('查看协作选项', 'Check collaboration options'),
+const guidanceTool = server.registerTool('get_collaboration_guidance', {
   description: 'Optional initiator guidance. Select one topic, capability or operation. Metadata does not verify login. '
     + 'Without a selector, omit IDs for the catalog, give one for details or both for planning with observations.',
   inputSchema: z.object({
@@ -85,7 +86,7 @@ server.registerTool('get_collaboration_guidance', {
       : input.model === undefined, { message: 'Use model only with topic=efforts and recipient. Request configuration or observations separately.' })
     .refine(input => !((input.operation || input.capability || input.topic === 'delivery') && (input.include_model_config || input.include_observations === true)), { message: 'Request model configuration or observations separately or omit the capability/operation/delivery selector.' }),
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-}, input => call(async () => input.topic === 'efforts' ? manager.modelConfiguration.efforts(input.recipient!, input.model!)
+}, (input, extra) => call(extra._meta, async () => input.topic === 'efforts' ? manager.modelConfiguration.efforts(input.recipient!, input.model!)
   : input.topic === 'targets' ? manager.targets(input.recipient, input.include_model_config) : input.topic === 'delivery' ? {
   audience: 'initiator', delivery: { mode: 'pending_tool_response', option: 'wait_until_done:true',
     answer_lookup_default: 'wait_until_stopped', default_views: await viewDefaults(manager.settings.viewDefaultsPath),
@@ -101,20 +102,18 @@ server.registerTool('get_collaboration_guidance', {
   ...(input.topic === 'observations' || input.topic === 'permissions' ? {} : { model_access_policy: await manager.modelPolicy.describe() }),
 })));
 
-server.registerTool('start_task', {
-  title: ui('发起协作', 'Start collaboration'),
+const startTool = server.registerTool('start_task', {
   description: 'Start with the user’s chosen provider and model in this chat. Ask if unclear. Send only relevant evidence, preferably paths and symbols. '
     + 'No parent history attached. resume_session_id reuses the recipient’s private context only after local confirmation. Clean and read-only do not hide files. No recursive delegation. Launch without waiting to show a live card. On view=inline call show_collaboration once, then get_task for answers.',
   inputSchema: startSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
+}, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(extra._meta, async () => {
   extra.signal.throwIfAborted();
   const report = await manager.start(input, view, extra.signal);
   return startedResponse(report, wait_seconds, wait_until_done, extra.signal, report.view === true);
 }));
 
-server.registerTool('get_task', {
-  title: ui('查看协作进度和结果', 'Check progress and results'),
+const getTool = server.registerTool('get_task', {
   description: 'Task ID alone waits for the answer once. Omit ID for 20 recent statuses. Explicit selectors or details return immediately unless asked to wait. '
     + 'Short replies return whole, large replies as an index. Use include_result:false for status only. For full saved errors add details:true.',
   inputSchema: z.object({
@@ -130,7 +129,7 @@ server.registerTool('get_task', {
     details: z.boolean().default(false).describe('Add diagnostic metadata.'),
   }).strict().refine(validWait, waitConflict).refine(input => !input.view || !!input.task_id, { message: 'Viewing requires a task ID.' }),
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-}, (input, extra) => call(async () => {
+}, (input, extra) => call(extra._meta, async () => {
   const selector = input.sections !== undefined || input.output_offset !== undefined || input.output_limit !== undefined;
   const untilDone = input.wait_until_done ?? (input.task_id !== undefined && input.wait_seconds === undefined && input.include_result === undefined
     && !selector && input.index_offset === undefined && !input.details && !input.view);
@@ -143,33 +142,46 @@ server.registerTool('get_task', {
   return input.view ? { ...response, ...await showTask(manager.store, report.task_id, input.view === 'conversation' ? 'conversation' : 'dashboard') } : response;
 }));
 
-server.registerTool('continue_task', {
-  title: ui('继续协作', 'Continue collaboration'),
+const continueTool = server.registerTool('continue_task', {
   description: 'Resume the latest stopped turn, including failures with a session ID. Send only new instructions and evidence. '
     + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Follow view_hint for inline cards. Wait once for the answer.',
   inputSchema: continueSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
+}, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(extra._meta, async () => {
   extra.signal.throwIfAborted();
   return startedResponse(await manager.continue(input, view), wait_seconds, wait_until_done, extra.signal, view === true);
 }));
 
-server.registerTool('cancel_task', {
-  title: ui('停止协作', 'Stop collaboration'),
+const cancelTool = server.registerTool('cancel_task', {
   description: 'Cancel active execution; confirm stopped status with get_task. Finished tasks stay unchanged. Completed file edits are not undone.',
   inputSchema: z.object({ task_id: z.string(), conversation_id: conversationId }).strict(),
   annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
-}, input => call(async () => taskResponse(await manager.cancel(input.task_id, input.conversation_id))));
+}, (input, extra) => call(extra._meta, async () => taskResponse(await manager.cancel(input.task_id, input.conversation_id))));
 
-server.registerTool('control_session', {
-  title: ui('管理原生会话', 'Manage native session'),
+const controlTool = server.registerTool('control_session', {
   description: 'Request native, verified compaction on the latest stopped resumable turn. May consume quota. Check operation guidance for options. Returns a task ID or waits for completion.',
   inputSchema: controlSchema.extend(waitFields).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, ({ wait_seconds, wait_until_done, ...input }, extra) => call(async () => {
+}, ({ wait_seconds, wait_until_done, ...input }, extra) => call(extra._meta, async () => {
   extra.signal.throwIfAborted();
   return startedResponse(await manager.control(input), wait_seconds, wait_until_done, extra.signal);
 }));
 
-registerInline(server, manager);
-await server.connect(new StdioServerTransport());
+const showTool = registerInline(server, manager);
+const transport = new StdioServerTransport();
+// The SDK forwards initialize to the transport listener before validating the
+// standard fields. Capture optional client metadata before tools are listed.
+let initialized = false;
+transport.onmessage = message => {
+  if (initialized || !('method' in message) || message.method !== 'initialize' || !('id' in message)) return;
+  initialized = true;
+  initializeLocale(message.params?._meta);
+  guidanceTool.title = ui('查看协作选项', 'Check collaboration options');
+  startTool.title = ui('发起协作', 'Start collaboration');
+  getTool.title = ui('查看协作进度和结果', 'Check progress and results');
+  continueTool.title = ui('继续协作', 'Continue collaboration');
+  cancelTool.title = ui('停止协作', 'Stop collaboration');
+  controlTool.title = ui('管理原生会话', 'Manage native session');
+  showTool.title = ui('协作对话', 'Collaboration');
+};
+await server.connect(transport);

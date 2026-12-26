@@ -21,7 +21,7 @@ Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` �
 
 重新加载 MCP 服务。对话中使用的七个工具包括查询与任务管理（`get_collaboration_guidance`、`start_task`、`get_task`、`continue_task`、`cancel_task`）、原生会话操作（`control_session`）和挂载卡片（`show_collaboration`）。客户端可能额外显示用于卡片、回看或打开文件的内部工具，模型无需调用它们。
 
-**界面语言。** 卡片、侧栏回看和本地网页默认使用简体中文。需要英文时，运行 `node scripts/client-config.mjs codex en`，将 `codex` 换成你的客户端名，或在现有服务的环境变量中加入 `AI_COLLAB_LOCALE=en`。选择 `auto` 时依次检查服务进程的 `LC_ALL`、`LC_MESSAGES` 和 `LANG`。不支持的语言回退到简体中文。重载 MCP 并重新打开页面即可。历史消息和工具输出保留原文。
+**界面语言。** 不设置 `AI_COLLAB_LOCALE` 或设为 `auto` 时优先跟随客户端，其次跟随系统。卡片和回看页打开时也能接收语言。如果客户端到这时才提供，侧栏入口和页面的语言可能不同。系统语言不受支持时使用简体中文。需要固定语言时，运行 `node scripts/client-config.mjs codex en`，将 `codex` 换成客户端名，语言可选 `en` 或 `zh-CN`，也可在服务环境变量里指定。重载 MCP 后重新打开页面。历史消息和工具输出保留原文。
 
 ## 登录与自定义网关
 

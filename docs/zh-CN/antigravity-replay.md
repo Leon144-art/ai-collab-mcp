@@ -8,7 +8,7 @@
 
 若以插件方式安装，项目根目录和独立运行包同时提供标准 `mcp.json` 与原生 `mcp_config.json`，由加载器选择其一。已配置独立服务时不要重复安装。可在插件目录用 `agy plugin validate .` 核对服务声明。该检查无法确认桌面菜单是否已加载。
 
-插件入口和页面共用[界面语言](reference.md#界面语言)。设置 `AI_COLLAB_LOCALE=en` 后，入口显示为 **Plugins → Collaboration history**。重新加载原服务并打开页面即可，历史记录保留在原处。
+[界面语言](reference.md#界面语言)默认跟随客户端。如果客户端到页面打开时才提供语言，侧栏入口可能仍跟随系统。需要统一为英文时，在现有服务中设置 `AI_COLLAB_LOCALE=en`，重载后重新打开 **Plugins → Collaboration history**。历史记录保留在原处。
 
 ## 入口声明
 

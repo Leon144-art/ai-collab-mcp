@@ -1,3 +1,4 @@
+import './fixtures/chinese-ui.mjs';
 import { cardResource } from '../.test-dist/card-resource.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';

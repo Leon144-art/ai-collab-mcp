@@ -1,4 +1,4 @@
-import { ui, uiSuffix } from './locale.js';
+import { ui } from './locale.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +23,7 @@ const operator: Awaited<ReturnType<typeof import('./interact.js').createInteract
     (root: string, state: unknown) => send('panel', { root, state }, 'dashboard'), choose)
   : undefined;
 const store = operator?.store ?? new Store(process.cwd());
+const uiSuffix = ui('', '.en');
 let page = await readFile(new URL('./viewer' + uiSuffix + '.html', import.meta.url), 'utf8');
 if (operator) {
   const parts = await Promise.all(['composer', 'session-panel'].map(async name => {

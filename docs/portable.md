@@ -21,7 +21,7 @@ Antigravity's plugin loader selects either `mcp.json` or `mcp_config.json` depen
 
 Reload the MCP server. Check for seven conversation tools. Use `get_collaboration_guidance`, `start_task`, `get_task`, `continue_task` and `cancel_task` for planning and task management, `control_session` for native operations and `show_collaboration` to attach a card. Hosts may also list internal tools for cards, history and file navigation. Models should not call those tools.
 
-**Language.** Cards, sidebar history and the local viewer default to Simplified Chinese. To use English, run `node scripts/client-config.mjs codex en` with your host name, or add `AI_COLLAB_LOCALE=en` to the existing server environment. Use `auto` for the server's locale (`LC_ALL`, then `LC_MESSAGES`, then `LANG`). Unsupported locales fall back to Simplified Chinese. Reload MCP and reopen the view. Saved messages and tool output keep their original language.
+**Language.** Leave `AI_COLLAB_LOCALE` unset or use `auto` to follow the client, then the system. Cards and history can also read the language when they open. Hosts that share it only then may show a different sidebar label. Unsupported system languages fall back to Simplified Chinese. For a fixed language, run `node scripts/client-config.mjs codex en` with your client name and `en` or `zh-CN`, or set that value in the server environment. Reload MCP and reopen the view. Saved messages and tool output keep their original language.
 
 ## Login & Custom Gateways
 

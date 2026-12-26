@@ -40,7 +40,7 @@ Native login directories, system proxies, and CA certificates are preserved, and
 
 Optional features include [User Permission Limits](docs/reference.md#user-permission-limits) and [History Scopes & Per-Conversation Cleanup](docs/reference.md#history-scopes-and-per-conversation-cleanup). By default, existing policy and shared history paths are used. Preview cleanup locally with `npm run history -- <conversation-id>` before confirming archive or deletion.
 
-**Interface language.** The default is Simplified Chinese. For English, run `node scripts/client-config.mjs codex en` or set `AI_COLLAB_LOCALE=en` in the existing server environment. Reload the server and reopen the card. See [Interface language](docs/reference.md#interface-language) for other clients and automatic selection.
+**Interface language.** By default, the plugin follows the client's interface language when available, then the system locale. To pin a language, set `AI_COLLAB_LOCALE=en` or `AI_COLLAB_LOCALE=zh-CN` on the existing MCP server. Reload the server and reopen the view. See [Interface language](docs/reference.md#interface-language) for client support and fallbacks.
 
 ## Running a Collaboration
 

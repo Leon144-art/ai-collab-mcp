@@ -234,6 +234,57 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 </div>
 <script>
 'use strict';
+const rpc=new Map();
+let n=0, closed=false, onTeardown, onNotice, appLocale;
+const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params},'*');
+const replyRpc=(id,body)=>parent.postMessage({jsonrpc:'2.0',id,...body},'*');
+const hasTextCap=cap=>!!(cap&&typeof cap==='object'&&cap.text);
+function request(method,params) {
+  if(closed)return Promise.reject(Error(ui('卡片已关闭','Card closed')));
+  return new Promise((resolve,reject)=>{
+    const id=++n;
+    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},25000);
+    rpc.set(id,{resolve,reject,timeout});
+    if(appLocale&&method==='tools/call')params._meta={locale:appLocale};
+    parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
+  });
+}
+// A host may send the binding before initialization completes. Keep at most
+// one notification of each supported type until the controls are ready.
+const early=new Map();
+function teardown(){
+  closed=true;
+  early.clear();
+  onTeardown?.();
+  for(const pending of rpc.values()){
+    clearTimeout(pending.timeout);
+    pending.reject(Error(ui('卡片已关闭','Card closed')));
+  }
+  rpc.clear();
+}
+addEventListener('message',e=>{
+  if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
+  const {id,result,error,method,params}=e.data;
+  if(typeof method==='string'){
+    if(typeof id==='string'||typeof id==='number'){
+      if(method==='ping')replyRpc(id,{result:{}});
+      else if(method==='ui/resource-teardown'){teardown();replyRpc(id,{result:{}})}
+      else replyRpc(id,{error:{code:-32601,message:'Method not found'}});
+      return;
+    }
+    if(closed)return;
+    if(onNotice)onNotice(method,params);
+    else if(['ui/notifications/host-context-changed','ui/notifications/tool-input','ui/notifications/tool-result','ui/notifications/tool-cancelled'].includes(method))
+      early.set(method,params);
+    return;
+  }
+  if(('result' in e.data||'error' in e.data)&&rpc.has(id)){
+    const q=rpc.get(id);rpc.delete(id);clearTimeout(q.timeout);
+    if(error)q.reject(Error(error.message));else q.resolve(result);
+  }
+});
+const initialized=request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'1.0.0'},appCapabilities:{}});
+/* mount */
 /* send-grace */
 /* inline-format */
 // Keep the renderer in the document, but initialize it only on the first answer fragment.
@@ -249,7 +300,7 @@ function loadRenderer(){
 const $=s=>document.querySelector(s), stream=$('#stream'), state=$('#state'), note=$('#note');
 const form=$('form'), input=$('textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
 const turns=$('#turns'), earlier=$('#earlier'), later=$('#later'), jump=$('#jump');
-const rpc=new Map(), rows=new Map(), labels={
+const rows=new Map(), labels={
   reported:ui('已报告','Reported'),starting:ui('启动中','Starting'),running:ui('生成中','Generating'),
   completed:ui('已完成','Completed'),failed:ui('失败','Failed'),timed_out:ui('超时','Timed out'),cancelled:ui('已停止','Stopped')
 };
@@ -335,19 +386,7 @@ function participants(model) {
     select.querySelector('[value=b]').textContent=receiverName;
   }
 }
-let n=0, card, current, syncing=false, sending=false, urgent=false, closed=false, idleAt=0, timer, resize;
-const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params},'*');
-const replyRpc=(id,body)=>parent.postMessage({jsonrpc:'2.0',id,...body},'*');
-const hasTextCap=cap=>!!(cap&&typeof cap==='object'&&cap.text);
-function request(method,params) {
-  if(closed)return Promise.reject(Error(ui('卡片已关闭','Card closed')));
-  return new Promise((resolve,reject)=>{
-    const id=++n;
-    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},25000);
-    rpc.set(id,{resolve,reject,timeout});
-    parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
-  });
-}
+let card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer, resize;
 let replay;
 /* replay-client */
 async function eventCall(action,args={}) {
@@ -1090,59 +1129,38 @@ function applyHostContext(ctx) {
     style.setProperty(key,value);
   }
 }
-function teardown(){
-  closed=true;
+onTeardown=()=>{
   grace?.reset();
   clearTimeout(timer);
   stopMotion();
   resize?.disconnect();
   systemDark.removeEventListener?.('change',updateClientColors);
-  for(const pending of rpc.values()){
-    clearTimeout(pending.timeout);
-    pending.reject(Error(ui('卡片已关闭','Card closed')));
-  }
-  rpc.clear();
-}
-addEventListener('message',e=>{
-  if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
-  const {id,result,error,method,params}=e.data;
-  if(typeof method==='string'){
-    if(typeof id==='string'||typeof id==='number'){
-      if(method==='ping')replyRpc(id,{result:{}});
-      else if(method==='ui/resource-teardown'){teardown();replyRpc(id,{result:{}})}
-      else replyRpc(id,{error:{code:-32601,message:'Method not found'}});
-      return;
+};
+onNotice=(method,params)=>{
+  if(method==='ui/notifications/host-context-changed')applyHostContext(params);
+  else if(replay)return; // A standalone reader never accepts a live card binding.
+  else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
+  else if(method==='ui/notifications/tool-cancelled'&&!card){
+    state.textContent=ui('已取消','Canceled');state.className='failed';
+    note.textContent=typeof params?.reason==='string'&&params.reason.trim()?params.reason.trim():ui('工具调用已取消。','Tool call canceled.');
+  }else if(method==='ui/notifications/tool-result'&&!card){
+    const binding=params?._meta?.card;
+    if(!binding?.key||!binding?.task){
+      state.textContent=ui('未能绑定会话','Could not attach to conversation');
+      note.textContent=params?.content?.[0]?.text||ui('客户端未传递卡片信息。','The client did not provide card data.');return
     }
-    if(closed)return;
-    if(method==='ui/notifications/host-context-changed')applyHostContext(params);
-    else if(replay)return; // A standalone reader never accepts a live card binding.
-    else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
-    else if(method==='ui/notifications/tool-cancelled'&&!card){
-      state.textContent=ui('已取消','Canceled');state.className='failed';
-      note.textContent=typeof params?.reason==='string'&&params.reason.trim()?params.reason.trim():ui('工具调用已取消。','Tool call canceled.');
-    }else if(method==='ui/notifications/tool-result'&&!card){
-      const binding=params?._meta?.card;
-      if(!binding?.key||!binding?.task){
-        state.textContent=ui('未能绑定会话','Could not attach to conversation');
-        note.textContent=params?.content?.[0]?.text||ui('客户端未传递卡片信息。','The client did not provide card data.');return
-      }
-      card={...binding};refresh.disabled=false;wake();
-    }
-    return;
+    card={...binding};refresh.disabled=false;wake();
   }
-  if(('result' in e.data||'error' in e.data)&&rpc.has(id)){
-    const q=rpc.get(id);rpc.delete(id);clearTimeout(q.timeout);
-    if(error)q.reject(Error(error.message));else q.resolve(result);
-  }
-});
-request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'1.0.0'},appCapabilities:{}})
-.then(result=>{
+};
+initialized.then(result=>{
   if(closed)return;
   caps=result.hostCapabilities||{};
   applyHostContext(result.hostContext);
   if(!replay&&!hasTextCap(caps.updateModelContext))to.value='b';
   for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,false);
   notify('ui/notifications/initialized');
+  for(const [method,params] of early)onNotice(method,params);
+  early.clear();
   if(replay){replay.start();return}
   let previous=0;
   if(typeof ResizeObserver==='function'){
@@ -1153,6 +1171,6 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
     });
     resize.observe(document.body);
   }
-}).catch(e=>{if(!closed){state.textContent=ui('连接失败','Connection failed');note.textContent=e.message;replay?.fail(e.message)}});
+}).catch(e=>{early.clear();if(!closed){state.textContent=ui('连接失败','Connection failed');note.textContent=e.message;replay?.fail(e.message)}});
 </script>
 </html>

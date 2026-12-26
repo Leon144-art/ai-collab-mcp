@@ -1,4 +1,4 @@
-import { compactCard, localize } from './ui-templates.mjs';
+import { automaticCard, compactCard, localize } from './ui-templates.mjs';
 import { build } from 'esbuild';
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
@@ -130,6 +130,12 @@ try {
   const [navigation, client, viewer, composer, panel] = await Promise.all(
     ['replay.html', 'replay-client.js', 'viewer.html', 'composer.html', 'session-panel.html']
       .map(file => readFile(join(root, 'src', file), 'utf8')));
+  const bootstrap = await readFile(join(root, 'src/card-locale.js'), 'utf8');
+  const live = injectGrace(card);
+  const history = live.replace('<!-- replay-navigation -->', () => navigation)
+    .replace('/* replay-client */', () => safeInlineScript(client));
+  await Promise.all([['card', live], ['replay', history]].map(([name, html]) =>
+    writeFile(join(staging, name + '.auto.html'), automaticCard(html, bootstrap))));
   for (const locale of ['zh-CN', 'en']) {
     const suffix = locale === 'en' ? '.en' : '';
     const html = (name, text) => {
@@ -138,7 +144,7 @@ try {
     };
     const parts = { navigation: localize(navigation, locale), client: safeInlineScript(localize(client, locale)) };
     await Promise.all([
-      html('card', injectGrace(card)), html('viewer', viewer), html('composer', injectGrace(composer)),
+      html('card', live), html('viewer', viewer), html('composer', injectGrace(composer)),
       html('session-panel', panel), writeFile(join(staging, 'replay-parts' + suffix + '.json'), JSON.stringify(parts)),
     ]);
   }

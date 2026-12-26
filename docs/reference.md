@@ -35,9 +35,13 @@ Choose a language for each MCP server. The setting covers tool titles, the inlin
 
 | `AI_COLLAB_LOCALE` | Result |
 | --- | --- |
-| `zh-CN` or unset | Simplified Chinese (default) |
-| `en` | English, including **Collaboration history** |
-| `auto` | Check the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG` in the server process. English tags such as `en_US.UTF-8` select English. Other or missing values fall back to Simplified Chinese. The desktop client's own language may differ. |
+| Unset or `auto` (default) | Follow the client's interface language when available, then the system locale. |
+| `en` | Always use English, including **Collaboration history**. |
+| `zh-CN` | Always use Simplified Chinese. |
+
+The server uses the language supplied at connection time for tool titles and the sidebar entry. A client can also supply a language for an individual request. Cards and history check the host's interface language again when they open. If the host supplies it only at that point, the sidebar label may still use the system language. The local viewer uses the language of the request that opened it. An independently launched `npm run interact` window uses its own environment.
+
+The server checks `LC_ALL`, `LC_MESSAGES` and `LANG` in order, using the first nonempty value. If all three are absent, it uses the runtime's default locale. English tags such as `en_US.UTF-8` select English. Chinese tags select Simplified Chinese. Unsupported client languages fall through to the system, and unsupported system languages fall back to Simplified Chinese.
 
 For a new setup, append the language to the configuration command, for example `node scripts/client-config.mjs antigravity en`. The same option works with `codex`, `claude` and `dsh`. The command prints a snippet and never writes client settings.
 
@@ -670,7 +674,7 @@ Under lock, `.state/.closed-v1` indexes finished task IDs and timestamps (auto-r
 | `AI_COLLAB_STATE_DIR` | `.state/` (source) or `~/.local/state/ai-collab-mcp` (portable) | Shared local state directory |
 | `AI_COLLAB_CONVERSATIONS_DIR` | `conversations/` (source) or `<stateDir>/conversations/` (portable/custom state) | Human-readable Markdown export directory |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | Absolute path to user-managed model allowlist & limits |
-| `AI_COLLAB_LOCALE` | `zh-CN` | [Interface language](#interface-language) for this server. Also accepts `en` and `auto`. |
+| `AI_COLLAB_LOCALE` | `auto` | [Interface language](#interface-language) for this server. Use `en` or `zh-CN` to override automatic selection. |
 | `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | Optional absolute path to the display defaults file |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | Threshold for inline full reply vs. section index (does not cap generation) |
 | `AI_COLLAB_MAX_CONCURRENT` | `2` | Max concurrent active tasks (1–8) |

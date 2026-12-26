@@ -5,10 +5,10 @@ import { active, type Task, type ToolRecord } from './types.js';
 // Project only event data the bridge already kept. Never stat a reported
 // path or interpret shell strings, search results or model prose as reads.
 const fileTools = new Map([
-  ['read', ui('读取', 'Read')], ['read_file', ui('读取', 'Read')], ['view_file', ui('读取', 'Read')],
-  ['edit', ui('编辑', 'Edit')], ['multiedit', ui('编辑', 'Edit')], ['replace_file_content', ui('编辑', 'Edit')],
-  ['multi_replace_file_content', ui('编辑', 'Edit')], ['write', ui('写入', 'Write')], ['write_to_file', ui('写入', 'Write')],
-  ['write_file', ui('写入', 'Write')], ['file_change', ui('变更', 'Change')],
+  ['read', () => ui('读取', 'Read')], ['read_file', () => ui('读取', 'Read')], ['view_file', () => ui('读取', 'Read')],
+  ['edit', () => ui('编辑', 'Edit')], ['multiedit', () => ui('编辑', 'Edit')], ['replace_file_content', () => ui('编辑', 'Edit')],
+  ['multi_replace_file_content', () => ui('编辑', 'Edit')], ['write', () => ui('写入', 'Write')], ['write_to_file', () => ui('写入', 'Write')],
+  ['write_file', () => ui('写入', 'Write')], ['file_change', () => ui('变更', 'Change')],
 ]);
 
 function paths(event: ToolRecord, name: string) {
@@ -29,7 +29,7 @@ export function fileActivity(tools: ToolRecord[] = []) {
   const entries = [];
   for (const event of tools) {
     const name = event.name.toLowerCase();
-    const action = fileTools.get(name);
+    const action = fileTools.get(name)?.();
     if (!action) continue;
     for (const path of paths(event, name)) {
       if (entries.length === 128) return { entries, limited: true };

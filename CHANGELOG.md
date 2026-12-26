@@ -23,7 +23,7 @@ These changes are in development for the beta. Formal version numbers and releas
 
 ### Viewing & Replay
 
-- Choose English or Simplified Chinese for the plugin, inline cards, history and local controls with [`AI_COLLAB_LOCALE`](docs/reference.md#interface-language). The default remains Simplified Chinese. The config generator also accepts `en`, `zh-CN` or `auto`.
+- The [interface language](docs/reference.md#interface-language) now follows the client by default, falling back to the system locale. Set `AI_COLLAB_LOCALE` to `en` or `zh-CN` to override it, or use `auto` to resume automatic selection. No extra requests or model calls are needed.
 - Separate client setup, four recipient platforms, seven conversation tools and app-only controls in both guides. Complete the model, permission and usage tables and align the examples and interface labels.
 
 - Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.

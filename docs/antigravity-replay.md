@@ -8,7 +8,7 @@ Inline chat cards and the replay page share [answer formatting and display setti
 
 If installing as a plugin, both the repository root and portable runtime bundle include standard `mcp.json` and native `mcp_config.json`; the loader picks one. Do not register the server twice if you already configured it manually. You can validate the manifest in the plugin directory with `agy plugin validate .` (note that validation does not confirm whether desktop menus have loaded).
 
-The entry and the page use the [server interface language](reference.md#interface-language). For English, set `AI_COLLAB_LOCALE=en` on the existing server, reload it and reopen the page. This preserves saved records.
+[Interface language](reference.md#interface-language) follows the client when available. If the client supplies its locale only when the page opens, the sidebar label may still follow the system. To pin both to English, set `AI_COLLAB_LOCALE=en` on the existing server, reload it and reopen **Plugins → Collaboration history**. Saved records stay in place.
 
 ## Entrypoint Declaration
 
