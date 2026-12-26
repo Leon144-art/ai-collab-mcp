@@ -164,6 +164,8 @@ test('explicit public notices attach only to the selected next requests and neve
   assert.ok((await post({...note,targets:[target(a),target(c)]})).error);
   assert.equal((await post(note)).results.filter(r=>r.status).length,2);
   assert.equal((await manager.get()).tasks.length,3);
+  await assert.rejects(manager.withdrawCardNote(target(b),b.id),/待同步消息/);
+  assert.equal((await manager.store.read(b.id)).notice,note.prompt);
   assert.ok((await post({action:'clear',target:target(b)})).status);
   assert.equal((await manager.store.read(b.id)).notice,undefined);
   assert.equal((await manager.store.read(c.id)).notice,undefined);

@@ -340,7 +340,7 @@ export class Manager {
     this.checkChild();
     const prompt = z.string().trim().min(1).max(4000).parse(text);
     await this.store.locked(async () => {
-      const parent = await this.store.read(target.taskId, target.conversationId);
+      const parent = await this.store.read(target.taskId, target.conversationId, false);
       assertTurn(parent, target);
       await this.store.checkControl(parent.rootId);
       if (parent.privateTurn || parent.status !== 'completed' || continuationBlock(parent)) {
@@ -349,6 +349,23 @@ export class Manager {
       if (parent.notice) throw new Error('已有待同步消息，请先处理。');
       parent.notice = prompt;
       parent.noticeFromCard = true;
+      parent.noticeId = randomUUID();
+      await this.store.write(parent, 'links');
+    });
+  }
+
+  async withdrawCardNote(target: Pick<TurnTarget, 'taskId' | 'conversationId'>, noticeId: string) {
+    this.checkChild();
+    await this.store.locked(async () => {
+      const parent = await this.store.read(target.taskId, target.conversationId, false);
+      await this.store.checkControl(parent.rootId);
+      if (parent.privateTurn || parent.status !== 'completed' || parent.continuedBy ||
+          !parent.notice || !parent.noticeFromCard || (parent.noticeId ?? parent.id) !== noticeId) {
+        throw new Error('待同步消息已变化或已随请求发出，请刷新核对。');
+      }
+      delete parent.notice;
+      delete parent.noticeFromCard;
+      delete parent.noticeId;
       await this.store.write(parent, 'links');
     });
   }

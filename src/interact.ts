@@ -151,6 +151,7 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
           }
           if (action.action === 'notify' && task.notice) throw new Error('已有待同步消息，请先撤回。');
           delete task.noticeFromCard;
+          delete task.noticeId;
           task.notice = action.action === 'notify' ? action.prompt : undefined;
           await store.write(task, 'links');
           update(root, { notice: task.notice });

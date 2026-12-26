@@ -13,7 +13,8 @@ const eventSchema = z.strictObject({
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw']),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear']),
+  notice_id: uuid.optional(),
   silent: z.boolean().optional(),
   prompt: z.string().trim().min(1).max(4000).optional(),
 });
