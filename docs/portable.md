@@ -16,7 +16,7 @@ node scripts/client-config.mjs antigravity
 
 Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` 或 `mcp_config.json`，两者指向同一服务。已手动配置服务的用户不必重复注册。支持 `global` 的 Antigravity App 可从左栏 **Plugins → 协作回看** 手动查看公开记录，CLI 不显示页面。
 
-在客户端重新加载服务，核对七个对话工具。服务另提供两个卡片工具，在支持独立回看的 Antigravity App 中再提供两个回看工具。宿主可能隐藏这些页面工具。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
+在客户端重新加载服务，核对七个对话工具。服务另提供两个卡片工具，接入 Codex 或支持全局入口的 Antigravity App 时再提供两个回看工具。宿主可能隐藏这些页面工具。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
 
 ## 登录与自定义网关
 

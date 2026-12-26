@@ -11,9 +11,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const agy = 'com.google.antigravity/ui';
 const apps = 'io.modelcontextprotocol/ui';
-async function connect(t, extensions, child = false) {
-  const dir = await mkdtemp(join(tmpdir(), 'agy-replay-'));
-  const client = new Client({ name: 'replay-fixture', version: '1' }, { capabilities: { extensions } });
+const codex = 'codex-mcp-client';
+async function connect(t, extensions, child = false, name = 'replay-fixture') {
+  const dir = await mkdtemp(join(tmpdir(), 'collab-replay-'));
+  const client = new Client({ name, version: '1' }, { capabilities: { extensions } });
   t.after(async () => { await client.close(); await rm(dir, { recursive: true, force: true }); });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.js')],
     env: { AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0' } }));
@@ -28,15 +29,17 @@ async function connect(t, extensions, child = false) {
 }
 const globalUI = { [apps]: {}, [agy]: { entrypoints: ['aux_pane', 'global', 'file'] } };
 
-test('replay is only registered for negotiated global views and never serves workers', async t => {
+test('other hosts must negotiate a global view and workers cannot access replay', async t => {
   for (const capabilities of [{ [apps]: {} }, { [agy]: globalUI[agy] }, { [apps]: {}, [agy]: { entrypoints: ['aux_pane'] } }]) {
     const { client } = await connect(t, capabilities);
     assert.ok(!(await client.listTools()).tools.some(tool => tool.name.includes('replay')));
     assert.ok(!(await client.listResources()).resources.some(r => r.uri.includes('replay')));
   }
-  const { call } = await connect(t, globalUI, true);
-  for (const [tool, args] of [['replay_collaboration', {}], ['replay_event', { action: 'list' }]]) {
-    assert.equal((await call(tool, args)).isError, true);
+  for (const [extensions, name] of [[globalUI, 'replay-fixture'], [undefined, codex]]) {
+    const { call } = await connect(t, extensions, true, name);
+    for (const [tool, args] of [['replay_collaboration', {}], ['replay_event', { action: 'list' }]]) {
+      assert.equal((await call(tool, args)).isError, true);
+    }
   }
 });
 
@@ -50,10 +53,46 @@ async function record(dir, id, extra = {}) {
 }
 const link = id => '- [untrusted label](' + id + '/README.md)\n';
 
+test('Codex discovers app-only history without extensions and opens public turns from either direction', async t => {
+  const { client, dir, call, event } = await connect(t, undefined, false, codex);
+  const { tools } = await client.listTools();
+  const entry = tools.find(tool => tool.name === 'replay_collaboration');
+  assert.equal(entry.title, '协作回看');
+  assert.deepEqual(entry._meta['openai/ui'], { entrypoints: [{ type: 'global' }] });
+  assert.equal(entry._meta[agy], undefined);
+  assert.deepEqual(tools.find(tool => tool.name === 'show_collaboration')._meta['openai/ui'],
+    { preferredModelDisplayMode: 'inline' });
+  assert.equal(tools.filter(tool => !tool._meta?.ui?.visibility?.includes('app')).length, 7);
+  for (const tool of [entry, tools.find(tool => tool.name === 'replay_event')]) {
+    assert.deepEqual(tool._meta.ui.visibility, ['app']);
+    assert.equal(tool.annotations.readOnlyHint, true);
+  }
+  assert.ok(!(await call(entry.name, {})).isError);
+  assert.match((await event({ action: 'list' })).notice, /暂无/);
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  await record(dir, ids[0], { provider: 'antigravity', initiatorModel: 'GPT', model: 'Gemini' });
+  await record(dir, ids[1], { provider: 'codex', initiatorModel: 'Gemini', model: 'GPT' });
+  await record(dir, ids[2], { privateTurn: true, prompt: 'private-secret' });
+  await mkdir(join(dir, 'conversations'));
+  await writeFile(join(dir, 'conversations', 'README.md'), ids.map(link).join(''));
+  const list = await event({ action: 'list' });
+  assert.deepEqual(list.items.map(i => i.id), [ids[1], ids[0]]);
+  for (const { id, model } of list.items) {
+    const { turn, card } = await event({ action: 'open', key: list.key, task: id });
+    assert.equal(card.initiator, model === 'GPT' ? 'Gemini' : 'GPT');
+    assert.equal(turn.canSend, false);
+    assert.equal(turn.model, model);
+    assert.equal(turn.text, '**完成**');
+    assert.ok((await call('inline_message', { key: card.key, task: card.task, action: 'send', prompt: 'denied' })).isError);
+  }
+  assert.ok((await call('replay_event', { action: 'open', key: list.key, task: ids[2] })).isError);
+});
+
 test('replay scans only recent candidates, respects scope and isolates private content and writable cards', async t => {
   const { client, dir, call, event } = await connect(t, globalUI);
   const tools = (await client.listTools()).tools;
   const entry = tools.find(tool => tool.name === 'replay_collaboration');
+  assert.equal(entry._meta['openai/ui'], undefined);
   assert.deepEqual(entry._meta[agy].entrypoints, [{ type: 'global', title: '协作回看' }]);
   assert.equal(tools.find(tool => tool.name === 'show_collaboration')._meta[agy], undefined);
   for (const tool of [entry, tools.find(tool => tool.name === 'replay_event')]) {
@@ -148,7 +187,8 @@ test('standalone iframe renders the selected record, ignores card notifications 
   await answer('list');
   deliver({ method: 'ui/notifications/tool-result', params: { _meta: { card: { key: randomUUID(), task: root } } } });
   const button = document.querySelector('#recent button');
-  assert.equal(button.querySelector('b').textContent, '<b>标题</b>');
+  assert.equal(button.querySelector('span').textContent, '<b>标题</b>');
+  assert.equal(button.querySelector('b, strong'), null);
   button.click();
   await answer('open');
   assert.equal(button.getAttribute('aria-current'), 'true');

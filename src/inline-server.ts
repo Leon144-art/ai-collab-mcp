@@ -69,15 +69,18 @@ export function registerInline(server: McpServer, manager: Manager) {
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, handle);
 
-  // Antigravity CLI ignores visibility. Only advertise the standalone view
-  // to a host which negotiated both MCP Apps and the global entrypoint.
   server.server.oninitialized = () => {
-    const extensions = server.server.getClientCapabilities()?.extensions;
-    const ui = extensions?.['com.google.antigravity/ui'];
-    if (!extensions?.['io.modelcontextprotocol/ui'] || !ui || !('entrypoints' in ui) ||
-        !Array.isArray(ui.entrypoints) || !ui.entrypoints.includes('global')) return;
     server.server.oninitialized = undefined;
-    const resourceUri = 'ui://ai-collab/replay-v1.html';
+    // Codex discovers global views from tool metadata, without advertising an
+    // MCP Apps extension. Client identity selects presentation, never access.
+    const codex = server.server.getClientVersion()?.name === 'codex-mcp-client';
+    const extensions = server.server.getClientCapabilities()?.extensions;
+    const agy = extensions?.['com.google.antigravity/ui'];
+    // Antigravity CLI ignores app-only visibility. Keep its capability gate.
+    const agyGlobal = extensions?.['io.modelcontextprotocol/ui'] && agy && 'entrypoints' in agy &&
+      Array.isArray(agy.entrypoints) && agy.entrypoints.includes('global');
+    if (!codex && !agyGlobal) return;
+    const resourceUri = 'ui://ai-collab/replay-v2.html';
     const title = '协作回看';
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async () => {
@@ -92,11 +95,13 @@ export function registerInline(server: McpServer, manager: Manager) {
       return { contents: [{ uri: resourceUri, mimeType, text, _meta: resourceMeta }] };
     });
     server.registerTool('replay_collaboration', {
-      title, description: 'Open read-only collaboration history from Plugins.',
+      title, description: 'Open read-only collaboration history from the sidebar.',
       inputSchema: z.strictObject({}), annotations,
       _meta: {
         ui: { resourceUri, visibility: ['app'] },
-        'com.google.antigravity/ui': { entrypoints: [{ type: 'global', title }] },
+        ...(codex
+          ? { 'openai/ui': { entrypoints: [{ type: 'global' }] } }
+          : { 'com.google.antigravity/ui': { entrypoints: [{ type: 'global', title }] } }),
       },
     }, async () => {
       manager.checkChild();

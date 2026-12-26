@@ -68,7 +68,7 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 项目提供 `plugin.json` 和 `mcp.json`，也提供 Antigravity 原生的 `mcp_config.json`。加载器选用其中一种服务声明，已手动接入时无需重复注册。普通 MCP 接入不需要安装插件。`${PLUGIN_ROOT}` 的展开取决于插件宿主，直接注册 MCP 时使用示例中的绝对路径。
 
-接入后应能发现 `get_collaboration_guidance`、`start_task`、`get_task`、`continue_task`、`cancel_task`、`control_session`、`show_collaboration` 七个对话工具。另有两个卡片工具 `inline_event`、`inline_message`。支持[独立回看](antigravity-replay.md)的 Antigravity App 还会注册 `replay_collaboration`、`replay_event`。这些页面工具可能被宿主隐藏，模型无需调用。
+接入后应能发现 `get_collaboration_guidance`、`start_task`、`get_task`、`continue_task`、`cancel_task`、`control_session`、`show_collaboration` 七个对话工具。另有两个卡片工具 `inline_event`、`inline_message`。支持[侧栏协作回看](#侧栏协作回看)的服务还会注册 `replay_collaboration`、`replay_event`。这些页面工具可能被宿主隐藏，模型无需调用。
 
 ### 从 Antigravity 发起 Codex 协作
 
@@ -457,9 +457,22 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 每轮工具调用的参数包含委派任务，完成结果包含对方回答。主 AI 使用这份结果，你在宿主界面查看同一份结果；不要为了展示再调用一次 `get_task` 取相同正文。宿主是否完整显示工具参数与结果取决于它的界面。
 
-### 内嵌协作卡片
+### 侧栏协作回看
 
-聊天卡片适合跟进正在进行的任务。在 Antigravity App 里查旧记录，也可以打开 [Plugins → 协作回看](antigravity-replay.md)，无需找到原聊天或重新发起任务。回看页只读，手动刷新。
+从支持全局入口的客户端打开「协作回看」，选择最近创建的会话，或输入完整的会话 ID 或任务 ID。页面从最新轮次开始显示，按需向前翻阅、展开长回答或查看工具详情。只读回看不发起模型请求，也不会把记录附到当前聊天。
+
+| 客户端 | 入口与范围 |
+| --- | --- |
+| Codex 桌面端 | 如果左侧栏没有单独显示「协作回看」，打开 **More → 协作回看**。这里可查各平台的本地协作记录。侧栏中的「协作」[原生线程分组](#codex-原生协作)只收纳符合条件的 Codex 线程。 |
+| Antigravity App | 在 [Plugins → 协作回看](antigravity-replay.md) 打开同一页面。 |
+| 没有全局入口的客户端 | 已知任务 ID 时，可使用内嵌卡片或[单页查看](#单页查看)。CLI 本身没有侧栏。 |
+
+- **跨客户端查看**　只要两个服务使用相同的状态目录、可读副本目录和[历史空间](#历史空间与单会话清理)，就能回看任一方发起的公开协作，包括后台任务。各客户端中未通过本服务发起的普通聊天不会被导入。
+- **刷新**　「刷新列表」更新目录，会话右上角的刷新按钮重新定位到最新轮次。切回页面不会自动刷新。需要实时跟进时用[内嵌卡片](#内嵌协作卡片)。
+- **私聊**　历史中的私聊轮次只显示占位，不提供正文或工具详情。最新轮为私聊时，回看暂时不能打开整个会话。私聊内容请从[本人入口](#用户交互入口)查看。
+- **记录缺失**　列表最多核对最近的 20 个首轮任务。索引缺失或记录较早时，可输入完整 ID。看不到新入口时先确认客户端已重载新版服务，旧页面需要重新打开。
+
+### 内嵌协作卡片
 
 #### 挂载与显示
 

@@ -56,7 +56,7 @@
 | 需要 | 入口 |
 | --- | --- |
 | 在当前聊天里看进度、工具结果和历史 | 在支持 MCP Apps 的客户端选择 `view:"inline"`，再用任务 ID 调用 [`show_collaboration`](docs/reference.md#内嵌协作卡片)。右上角调色盘可开启「默认展开提问」或切换配色。 |
-| 在 Antigravity App 回看之前的协作 | 从 [Plugins → 协作回看](docs/antigravity-replay.md) 选择会话或输入 ID。页面只读，手动刷新。 |
+| 在 Codex 或 Antigravity 查看不同平台发起的协作 | 在 Codex 侧栏的 **More** 或 Antigravity 的 **Plugins** 中打开[协作回看](docs/reference.md#侧栏协作回看)。选择会话或输入 ID，手动刷新。 |
 | 在 Codex 桌面侧栏保留原生线程 | 用户允许使用原生上下文时，新建可续聊的 Codex 任务并设置 `context_mode:"native"`。[App Server](docs/reference.md#codex-原生协作) 会尝试归入「协作」分组，可同时使用内嵌卡片。 |
 | 在本机打开只读页 | `view:true` 复用总览。只看一条会话时，给 `get_task` 传 [`view:"conversation"`](docs/reference.md#单页查看)。 |
 | 在终端旁看 Antigravity | macOS 上的 Antigravity 任务支持 `view:"native"`。这个选项只控制显示方式。 |
