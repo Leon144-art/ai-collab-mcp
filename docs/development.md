@@ -42,6 +42,7 @@ Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/
 | Card, replay, and web math rendering | `markdown-core.mjs`, `temml.mjs`, `inline-markdown.mjs`, `view-markdown.mjs`, root `scripts/build.mjs` | `inline`, `agy-replay`, `viewer` |
 | Tool traces, page layout, typography | `harness.ts`, `viewer.html`, `view-appearance.ts`, `view-*.mjs`, `view-style.css` | `viewer`, `bundle` |
 | Native UI views | `native-view.ts`, `providers/*-native.ts`, `native-terminal.ts` | `native-view`, `antigravity` |
+| [Versioning](#versioning), manifest sync and handshakes | `scripts/version.mjs`, `scripts/build.mjs`, `version.ts`, `inline.html` | `version`, `locale`, `portable` |
 | Build, dependencies, portable bundle | `scripts/build.mjs`, `scripts/package-runtime.mjs`, `scripts/client-config.mjs`, `scripts/compact.mjs` | `portable`, `bundle`, dependency-free check |
 
 Prompts and context totaling over 8,192 UTF-16 code units are written once to `material.json`. In detailed capture mode, tool inputs/outputs ≥ 512 code units append at most once each to a per-turn `tools.bin` capped at 2 MiB; revised, oversized, or failed appends stay inline in `task.json`. Data is written before atomically replacing indexes so unreferenced tails are never replayed. Legacy formats and small tasks need no migration. Back up, restore, and export by task directory.
@@ -112,6 +113,23 @@ Audit docs across the entire change set before merging (or before committing dir
 - **Entry points & parameters**: Keep [README.md](../README.md) concise with top-level entry points and shortest usage; put detailed flags and boundaries in [Tool Reference](reference.md). Ensure [portable.md](portable.md) remains self-contained outside the source repo.
 - **Documentation structure.** Separate client setup from recipient requirements. Give each recipient a peer section and each conversation tool its own heading. Document app-only tools separately. When adding a platform, check every comparison table, including unsupported capabilities. Match headings, examples, UI labels and links across both languages.
 - **Phases & verification**: Update status in the [Interactive Collaboration Plan](interactive-collaboration-plan.md) when milestones change, distinguishing mock runs, live native client checks, and unverified items while keeping historical records intact.
+
+### Versioning
+
+Assess the whole batch before merging. Choose the largest change since the previous release. During the beta, `0.x.y` identifies the development series. Use a suffix such as `0.3.0-beta.1` only for an explicitly planned preview. A commit, merge or local deployment alone does not trigger a bump.
+
+| Change | Beta | From 1.0 onward |
+| --- | --- | --- |
+| Docs, tests or internal refactoring with unchanged behavior | Usually keep the version | Usually keep the version |
+| Compatible fix, performance improvement or minor visual polish | Patch, e.g. `0.2.1` | Patch |
+| New recipient, backward-compatible feature or significant interaction change | Minor, e.g. `0.3.0` | Minor |
+| Incompatible change to an existing integration | Minor with migration notes | Major with migration notes |
+
+Check compatibility against tool inputs and results, permission defaults, operator configuration and the ability to read or resume existing sessions. For a breaking change, describe the affected users, previous behavior, migration steps and rollback limits in both changelogs. Move to `1.0.0` when these interfaces are stable and the project is ready to maintain backward compatibility.
+
+1. **Select the version.** With approval to bump, edit only `version` in [package.json](../package.json). Run `npm run version:sync` to update `plugin.json` and both project entries in `package-lock.json`. Review the diff. These commands leave dependency versions and Git history alone.
+2. **Verify.** `npm run version:check` is read-only. Regular and portable builds also check for drift before bundling. The MCP server, Codex session and compaction handshakes, card and replay app metadata and portable manifest use the same project version. Change UI resource revisions, protocol dates, policy schemas and third-party CLI versions independently. For changes to the version mechanism, run the `version` tests and the affected bundle or handshake checks.
+3. **Track the release.** Keep changes under `Unreleased` with the planned version and no release date. Once publication is authorized, move those entries into a dated version section in both languages, leave an empty `Unreleased` section, and match the `vX.Y.Z` tag and GitHub Release to the verified commit. A version bump alone grants no permission to tag, push, publish or replace a daily runtime.
 
 ### Merging and Cleanup
 
