@@ -83,6 +83,7 @@ export class InlineCards {
     const body = t.privateTurn ? '' : running ? t.preview || '' : t.result || '';
     return {
       revision, id, round: t.round, previous: t.parentId ?? null, next: t.continuedBy, status: t.status,
+      redacted: t.privateTurn || undefined,
       trace: t.privateTurn ? null : traceSummary(t),
       model: t.reportedModel || t.model || t.provider, sender: sourceLabel(t),
       canSend, permissions,

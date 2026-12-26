@@ -163,6 +163,8 @@ test('one inline card follows a real worker, queues once and reuses the session'
     const page=await event('earlier',extra);
     assert.deepEqual(page.turns.map(t=>t.round),[6,5,4,3]);
     assert.equal(page.turns[0].trace,null);
+    assert.equal(page.turns[0].redacted,true);
+    assert.ok(!('redacted' in page.turns[1]));
     assert.ok(!JSON.stringify(page).includes('private'));
     for(const action of ['request','tools','tool','files','usage','runtime']){
       assert.ok((await raw('inline_event',{...extra,action,task:ids[5],index:0})).isError);
@@ -233,6 +235,8 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
     const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
     const context = {
       document, parent, Date: clock,
+      // The color fixture below supplies already-resolved opaque sRGB values.
+      getComputedStyle: el => el.style,
       addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
       ResizeObserver: class {
         observe() { observing = true; }
@@ -291,6 +295,45 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { styles: { variables: { '--font-sans': '"IBM Plex Sans", sans-serif' } } } });
   assert.equal(rootStyle.getPropertyValue('--scheme'), 'light');
   assert.equal(rootStyle.getPropertyValue('--font-sans'), '"IBM Plex Sans", sans-serif');
+
+  // Optional client palette follows partial updates, without overriding a manual choice.
+  const root = host.document.documentElement;
+  const tones = host.document.getElementById('tones');
+  const clientTone = tones.querySelector('[value=host]');
+  const metadata = variables => host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { styles: { variables } } });
+  const count = host.sent.length;
+  assert.equal(root.dataset.tone, 'auto');
+  assert.equal(clientTone.disabled, true);
+  metadata({ '--color-background-primary': 'rgb(248, 246, 241)', '--font-mono': 'Menlo, monospace' });
+  assert.equal(clientTone.disabled, true);
+  metadata({ '--color-text-primary': 'rgb(24, 33, 50)' });
+  assert.equal(rootStyle.getPropertyValue('--font-mono'), 'Menlo, monospace');
+  assert.equal(clientTone.disabled, false);
+  assert.equal(root.dataset.tone, 'auto');
+  host.document.getElementById('palette').click();
+  assert.equal(tones.hidden, false);
+  clientTone.click();
+  assert.equal(tones.hidden, true);
+  assert.equal(root.dataset.tone, 'host');
+  assert.equal(rootStyle.getPropertyValue('--host-paper'), 'rgb(248,246,241)');
+  assert.equal(rootStyle.getPropertyValue('--host-ink'), 'rgb(24,33,50)');
+  assert.equal(rootStyle.getPropertyValue('--host-scheme'), 'light');
+  metadata({ '--color-text-primary': 'rgb(232, 230, 235)', '--font-mono': 'var(--unsafe)' });
+  assert.equal(clientTone.disabled, true);
+  assert.equal(root.hasAttribute('data-host-colors'), false);
+  assert.equal(rootStyle.getPropertyValue('--font-mono'), 'Menlo, monospace');
+  assert.equal(root.dataset.tone, 'host');
+  metadata({ '--color-text-primary': 'rgb(24, 33, 50)' });
+  assert.equal(root.hasAttribute('data-host-colors'), true);
+  tones.querySelector('[value=black]').click();
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: 'dark' } });
+  assert.equal(clientTone.disabled, true); // Stale light pair until the dark variables arrive.
+  metadata({ '--color-background-primary': 'rgb(20, 20, 20)', '--color-text-primary': 'rgb(255, 255, 255)' });
+  assert.equal(clientTone.disabled, false);
+  assert.equal(root.dataset.tone, 'black');
+  metadata({ '--color-background-primary': 'url(https://example.invalid)' });
+  assert.equal(rootStyle.getPropertyValue('--host-paper'), '');
+  assert.equal(host.sent.length, count);
 
   // Tool cancellation updates status when unbound.
   host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-cancelled', params: { reason: '用户已取消' } });
@@ -409,7 +452,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.ok(!html.includes('Temml-Local'));
   assert.ok(Buffer.byteLength(html, 'utf8') < 512 * 1024);
 
-  const boot = (hostCapabilities = { openLinks: {} }) => {
+  const boot = (hostCapabilities = { openLinks: {} }, localStorage) => {
     const { document } = parseHTML(html);
     for (const select of document.querySelectorAll('select')) {
       let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
@@ -428,7 +471,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
     const listeners = [];
     const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
     const context = {
-      document, parent, URL,
+      document, parent, URL, localStorage,
       addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
       setTimeout() { return 1; }, clearTimeout() {},
       performance: { now: () => 0 },
@@ -447,6 +490,34 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
     id: 't1', round: 1, sender: '发起方', prompt: 'review', previous: null, next: undefined,
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
+
+  // Only public questions follow this local preference. Streaming preserves per-row overrides.
+  const store = new Map();
+  const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
+  const sample = { ...baseTurn, status: 'running', text: '', total: 0 };
+  const card = boot({}, storage);
+  const toggle = card.document.querySelector('#tones input');
+  const question = card.context.put(sample).article.querySelector('details');
+  assert.equal(question.hasAttribute('open'), false);
+  const sent = card.sent.length;
+  toggle.checked = true;
+  toggle.onchange();
+  assert.equal(card.sent.length, sent);
+  assert.equal(question.hasAttribute('open'), true);
+  question.removeAttribute('open');
+  card.context.put({ ...sample, progress: 'more' });
+  assert.equal(question.hasAttribute('open'), false);
+  const reopened = boot({}, storage);
+  const visible = reopened.context.put(sample).article.querySelector('details');
+  const hidden = reopened.context.put({ ...sample, id: 'hidden', redacted: true, prompt: '私聊内容已隐藏' }, true).article.querySelector('details');
+  assert.equal(visible.hasAttribute('open'), true);
+  const setting = reopened.document.querySelector('#tones input');
+  for (const open of [false, true]) {
+    setting.checked = open;
+    setting.onchange();
+    assert.equal(visible.hasAttribute('open'), open);
+    assert.equal(hidden.hasAttribute('open'), false);
+  }
 
   let loads = 0;
   const load = host.context.loadRenderer;
@@ -540,6 +611,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   const part2 = full.slice(splitAt);
   const paged = host.context.put({ ...baseTurn, id: 't3', status: 'completed', text: part1, total: full.length, offset: 0 });
   assert.equal(paged.more.hidden, false);
+  assert.equal(paged.more.textContent, '继续展开 · 已显示 ' + Math.floor(part1.length * 100 / full.length) + '%');
   host.context.moreText(paged, { ...baseTurn, id: 't3', status: 'completed', text: part2, total: full.length, offset: part1.length });
   assert.equal(paged.more.hidden, true);
   assert.equal(paged.raw, full);
