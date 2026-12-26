@@ -17,7 +17,7 @@ export function fakeTurn(emit, behavior) {
       threadId = params.threadId ?? randomUUID();
       return ok({ thread:{ id:threadId }, model:behavior==='deny-model'?'not-allowed':params.model,
         sandbox:{ type:behavior==='bad-sandbox'?'dangerFullAccess':params.sandbox==='read-only'?'readOnly':'workspaceWrite' },
-        approvalPolicy:params.approvalPolicy });
+        approvalPolicy:params.approvalPolicy,approvalsReviewer:params.approvalsReviewer });
     }
     if (method === 'threadSection/list') {
       if (behavior==='unsupported') return emit({id,error:{message:'unsupported'}});

@@ -18,7 +18,7 @@ Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/
 | Change Area | Start In | Prioritize Tests |
 | --- | --- | --- |
 | MCP schemas, parameters, responses | `server.ts` registrations, `manager.ts` schemas, `types.ts`, `responses.ts` | `mcp`, `manager` |
-| Card requests, one-time decisions and worker review | `card-approvals.ts`, `worker-approval.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
+| Card requests, one-time decisions and worker review | `card-approvals.ts`, `worker-approval.ts`, `providers/agy-acp.ts`, `providers/claude-review.ts`, `providers/codex-app.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
 | User permission limits, pre-launch & runtime checks | `model-policy.ts`, `task-capabilities.ts`, `manager.ts`, `worker.ts`, native drivers | `model-policy`, `task-capabilities`, `native-view` |
 | History scopes, archiving, cleanup | `settings.ts`, `history.ts`, `store.ts`, `scripts/history.mjs` | `history`, `records`, `portable` (temp state only) |
 | Codex App Server, native sidebar, live steering | `providers/codex-app.ts`, `providers/codex-sidebar.ts`, `steer.ts`, `worker.ts` | `codex-app`, `session-controls` |

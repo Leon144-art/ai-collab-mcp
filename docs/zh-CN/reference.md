@@ -464,10 +464,12 @@ Codex 和 Claude Code 的压缩路径已核对官方协议与本机 CLI 格式�
 
 `clean` 只减少部分上下文来源，不能保证只读取工作目录内的文件。需要独立第二意见时，应将选定原材料放入单独目录，避免把第一方结论或用户倾向也放在里面。这里没有实现自动文件快照或按文件精细授权。
 
+下表对应默认的 `deny` 模式。运行中审批见[原生审批方式](#原生审批方式)。
+
 | `access` | Codex | Claude Code | Antigravity | DeepSeek Harness |
 | --- | --- | --- | --- | --- |
 | `read-only`（默认） | 官方 read-only sandbox，自动审批关闭 | 基础文件工具 Read、Glob、Grep，使用 restricted / dontAsk | 拒绝 `write_file(*)`，不提供文件读取白名单 | 原生只读配置，禁用审批 |
-| `workspace-write` | 官方 workspace-write sandbox，自动审批关闭 | 基础文件工具增加 Edit、Write，使用 restricted / acceptEdits | 使用 `accept-edits`，保留任务的工具限制 | 不支持 |
+| `workspace-write` | 官方 workspace-write sandbox，默认关闭自动审批 | 基础文件工具增加 Edit、Write，使用 restricted / acceptEdits | 使用 `accept-edits`，保留任务的工具限制 | 不支持 |
 
 新协作默认开放适配器支持的网页工具，由接收模型自行决定是否使用。开关只改变原生工具权限，不向接收方添加联网指令。网页查询或读取可能向外部服务发送查询词或网址。
 
@@ -510,12 +512,36 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 - `access`、`capabilities`、`shell_network_domains` 和 `approval_mode` 受 `permission_scope` 控制。工具调用默认沿用到后续轮次（`session`），传 `"turn"` 后下一轮恢复原设置。`web` 和 `read_paths` 始终只管本轮。会话的上下文模式保持不变。
 - 新任务以精简上下文、工作区只读和平台默认工具为基础，再应用用户权限上限。使用原生上下文、允许写入、增加工具或命令联网域名、申请额外读取时，核对接收方、目录和授权范围，点「允许」或「拒绝」。普通读取、缩小权限不增加确认。用户策略和原生沙箱仍然生效，失败后不会自动重试。
-- `start_task` 或 `continue_task` 返回 `awaiting_approval` 时，复用正在同步的交互卡片。卡片没打开或已暂停时，用返回的 `task_id` 调用一次 `show_collaboration`。用 `get_task` 等待或用 `cancel_task` 撤回。批准后才启动，拒绝不新增轮次。在支持卡片审批的客户端里启用 `review` 后，即使指定等待，发起或续聊也会先返回任务 ID。请保持交互卡片可见，用 `get_task` 等待结果。待确认申请仅在发起它的 MCP 连接中有效。申请从发起时计时，晚打开卡片不会延长 90 秒期限。服务连接断开或超时后，未处理的申请失效。
+- `start_task` 或 `continue_task` 返回 `awaiting_approval` 时，复用正在同步的交互卡片。卡片没打开或已暂停时，用返回的 `task_id` 调用一次 `show_collaboration`。用 `get_task` 等待或用 `cancel_task` 撤回。批准后才启动，拒绝不新增轮次。在支持卡片审批的客户端里启用 `review`，或对 Claude Code、Antigravity ACP 启用 `auto` 后，即使指定等待，发起或续聊也会先返回任务 ID。请保持交互卡片可见，用 `get_task` 等待结果。待确认申请仅在发起它的 MCP 连接中有效。申请从发起时计时，晚打开卡片不会延长 90 秒期限。服务连接断开或超时后，未处理的申请失效。
 - 卡片确认依赖可信的 Codex 或 Antigravity 桌面客户端将应用专用调用和 `_meta` 与模型隔离。每张交互卡片获得只对当前申请有效的一次性凭证，任意一张处理后其余凭证同时失效。它无法防范恶意客户端冒充本人。只读卡片和侧栏回看没有确认入口。其他客户端默认拒绝需要确认的操作。macOS 用户可在 MCP 服务环境中显式设置 `AI_COLLAB_APPROVAL=system` 后重新加载，改用系统确认框。插件不会自动切换到系统弹窗。
-- `approval_mode` 默认用 `"deny"` 拒绝需要审批的原生请求，CLI 已允许的工具仍能执行。选 `"review"` 后，支持的原生审批请求会交给本人，具体触发时机由 CLI 决定。要让新会话默认启用，可在所有共用配置的客户端更新后，由本人在 `model-policy.json` 顶层增加 `"approval_defaults": {"claude":"review","codex":"review"}`。省略时保留原默认值。未接入的通道显式申请 `review` 会报错。
-- **Antigravity** 保留[后台执行模式](https://antigravity.google/docs/cli/headless/)和原有任务限制。发起或续聊时可传最多 8 个已存在的绝对路径，例如 `"read_paths":["/path/to/feedback.pdf"]`。卡片里每行填一个。接收模型会收到已批准的真实路径。关闭 Shell 时尽量提供核实过的文件名，授权目录不会自动列出文件。确认框列出真实路径，目录包含所有子目录。仅增加对应的[原生读取规则](https://antigravity.google/docs/permissions/)，保持全局跨目录访问关闭。该设置增加读取范围，不能限制平台原本就能读到的文件。原轮拒绝后无法暂停等待，有可用会话 ID 时可明确再发一轮。接入外部会话后才能申请额外路径。
-- **Claude Code** 通过[标准输入输出](https://code.claude.com/docs/en/cli-reference)逐次处理已启用工具的审批请求，保留 `--restricted`、沙箱和 MCP 限制。原生直接拒绝的操作仍会被拒绝。写入仍需 `workspace-write`，批准仅适用于展示的这次工具调用。
-- **Codex** 仅支持原生可续聊的 [App Server](https://learn.chatgpt.com/docs/app-server#approvals) 会话。选择审批会为该线程启用实验性的 `request_permissions_tool`，审批人设为用户。只接受明确列出的本地读取路径，授权仅限本轮。脱离沙箱执行命令、额外联网、扩大写入范围和整场授权一律拒绝。`codex exec` 与 **DeepSeek Harness** 保持非交互执行。
+#### 原生审批方式
+
+实时卡片只列出当前通道支持的选项，发起方也可传 `approval_mode`。默认 `deny` 拒绝仍需审批的请求，已允许的工具照常执行。`review` 将支持的审批请求交给你，平台直接拒绝的操作仍被拒绝。启用 `auto` 需要确认。原生审查可能批准额外读取、执行已启用的工具并消耗额外额度。卡片只会弹出平台继续上交且插件支持的请求。
+
+同一份申请只需确认一次。申请写入工作区、启用自动审查或扩大命令权限时，弹窗会列出接收方、工作目录、授权时长和相关风险。后续若有具体工具另行请求审批，再单独处理。普通路径申请仍用简短提示。
+
+| 接收方与通道 | 可选方式 | 运行中可处理的请求 |
+| --- | --- | --- |
+| Antigravity [ACP](https://antigravity.google/docs/ide/extensions/acp/) | `deny`、`review`，关闭 Shell 后还可选 `auto` | 单次读取文件，已允许写入时可确认单次工作区编辑。拒绝脱离沙箱和持久授权。 |
+| Antigravity [后台模式](https://antigravity.google/docs/cli/headless/)或终端 | `deny` | 启动前申请额外路径。运行中无法等待审批，拒绝后不自动重试。 |
+| Claude Code [标准输入输出](https://code.claude.com/docs/en/permission-modes) | `deny`、`review`、`auto` | 一次确认一个已启用的工具调用，保留 `--restricted`、沙箱与 MCP 限制。原生分类器是否可用取决于账号与模型。 |
+| Codex [App Server](https://learn.chatgpt.com/docs/app-server#approvals) | `deny`、`review`，允许工作区写入后还可选 `auto` | 手动审查只接受本轮明确列出的本地读取路径。自动审查由 Codex 原生审查器决策。 |
+| Codex exec 与 DeepSeek Harness | `deny` | 不支持运行中审批。DSH 保留只读配置。 |
+
+要让支持的新会话默认启用手动审查，请先更新共用配置的所有客户端，再由本人在 `model-policy.json` 顶层增加 `"approval_defaults": {"antigravity":"review","claude":"review","codex":"review"}`。各项均可省略，默认值只接受 `review` 或 `deny`。显式指定不支持的方式会在启动前报错。
+
+#### Codex 自动审查
+
+在 Codex 原生可续聊会话（`context_mode:"native"`、`session_policy:"resumable"`）的「下轮权限」中勾选「允许工作区写入」，再选择「原生自动审查」。发起方也可传 `access:"workspace-write"` 和 `approval_mode:"auto"` 申请。只想授权本轮时，保持「后续轮次沿用」未勾选，或传 `permission_scope:"turn"`。
+
+Codex 从工作区可写沙箱启动。原生审查器可能批准额外写入、在沙箱外执行命令或通过网络发送数据，无需你逐项确认。关闭网页搜索仍可能允许命令联网。本人配置的 `web_tools:false` 会阻止启用此模式。插件发送提问前会核对实际沙箱、审批策略与 `auto_review` 审查器。若服务返回审查事件，卡片会在工具详情中显示。要恢复只读，先切回手动审查或拒绝待审批操作，再取消工作区写入。
+
+#### Antigravity 会话
+
+- 新建任务时传 `"approval_mode":"review"` 或 `"approval_mode":"auto"`，建议同时使用 `"view":"inline"`。首轮选定 ACP，续聊切回 `deny` 时也沿用同一份 ACP 会话。已有后台会话、外部会话接入和 `view:"native"` 沿用原通道。要使用 ACP，请新建任务，历史不会自动导入。
+- `review` 配合 `capabilities:["shell"]` 可在沙箱内搜索目录。命令默认不联网，插件拒绝脱离沙箱的请求。[原生 Auto](https://antigravity.google/docs/sandbox/) 可能批准在沙箱外执行命令，因此本插件禁止 Auto 与 Shell 同时开启。在 macOS 的 agy 1.6.3 实测中，后台沙箱读取成功，工作区写入被拒绝。另一次 ACP 验证中，禁用的命令和文件写入均被拒绝，经批准的外部文件读取成功。
+- 两种通道都可通过 `read_paths` 申请本轮额外读取，最多 8 个已存在的绝对路径。卡片里每行填一个，确认前核对真实路径。目录授权包含所有子目录，接收模型会收到路径，授权本身不会列出文件。关闭 Shell 时尽量给出准确文件名。这些[规则](https://antigravity.google/docs/permissions/)增加可读范围，不限制平台原本就能读到的文件。外部会话需先完成接入再申请额外路径。
+- 仅 ACP 在 `<状态目录>/.agy-acp/<会话 ID>/` 保存原生数据。ACP 使用独立配置目录，忽略 `AGY_CONFIG_DIR`。每轮启动前重写权限配置，续接时核对原会话，发送前核实模型、档位和审批模式。插件不复制登录凭据。原生历史与日志独立保留，MCP 的归档和删除命令不处理这些文件。续聊需要保留此目录。客户端不支持或续聊目录缺失时直接失败，不另开会话。
 
 等待审批时不占任务锁。运行中审批计入该轮超时。无需新增轮询、模型调用或常驻服务，只校验明确申请的额外路径，卡片流式更新不重复读取策略。授权到期会限制后续操作，已经读到的内容仍可能留在原生历史中。
 

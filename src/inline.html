@@ -150,6 +150,9 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #permissions p{margin:5px 0 0;font-size:12px}
 #choices{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;margin-top:10px}
 #choices label{gap:5px;white-space:normal}
+#choices .policy{display:flex;flex:1 0 100%;justify-content:space-between;gap:10px}
+#choices select{position:static;opacity:1;inset:auto;width:auto;max-width:70%;height:auto;font:inherit;background:transparent;color:var(--ink);border:0;padding:4px 0;cursor:pointer}
+#choices .policy-note{line-height:1.5;flex-basis:100%;color:var(--muted)}
 #choices input{accent-color:var(--ink);margin:0}
 #choices textarea{font:inherit;flex-basis:100%;border-bottom:1px solid var(--hair);height:3.6em;resize:vertical}
 #route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
@@ -204,13 +207,34 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 #approval-detail p{margin:14px 0 0;font-weight:500}
 #approval-detail small{font-size:12px;color:var(--muted)}
 #approval-detail code{display:block;font:12px/1.6 var(--mono);margin-top:3px}
-#approval div{display:flex;align-items:center;justify-content:end;gap:10px;margin-top:20px}
+#approval>div{display:flex;align-items:center;justify-content:end;gap:10px;margin-top:20px}
 #approval time{margin-right:auto;font-size:12px;color:var(--muted)}
 #approval button{padding:7px 17px;border-radius:9px;font-weight:500}
 #deny:focus-visible{outline:1px solid var(--muted);outline-offset:0}
 #deny:hover{background:var(--hair)}
 #allow{background:var(--accent);color:var(--paper)}
 #allow:hover{opacity:.86}
+#approval.warn{--warn:light-dark(#9a3e20,#ffb59b);width:min(492px,94vw);max-height:calc(100dvh - 16px);padding:clamp(15px,4vw,23px);border-radius:18px}
+#approval.warn[open]{display:flex;flex-direction:column}
+#approval.warn #approval-title{display:flex;gap:10px;align-items:center;font-size:clamp(16px,3.5vw,18px);line-height:1.3}
+#approval-title svg{width:20px;height:20px;color:var(--warn)}
+#approval.warn #approval-detail{margin-top:12px;min-height:0;max-height:none;overscroll-behavior:contain}
+#approval.warn #approval-detail>p:first-child{margin:0}
+#approval.warn #approval-detail small{display:block;font:11.5px/1.55 var(--mono)}
+#approval.warn #approval-detail>p{margin:10px 0 0;font-size:12.5px}
+#approval .risks{list-style:none;padding:2px 14px;margin:13px 0;background:color-mix(in srgb,var(--ink) 5%,var(--paper));border-radius:12px}
+#approval .risks li{display:grid;grid-template-columns:19px 1fr;column-gap:11px;align-items:start;padding:10px 0;line-height:1.45}
+#approval .risks li+li{border-top:1px solid var(--hair)}
+#approval .risks svg{grid-row:1 / 3;margin-top:2px;color:var(--muted);width:18px;height:18px}
+#approval .risks b{font-weight:550}
+#approval .risks span,#approval .caution{font-size:12.5px;color:var(--muted)}
+#approval.warn>div{margin-top:16px;gap:8px;flex-wrap:wrap}
+#approval.warn button{border-radius:20px;padding:8px 16px;background:color-mix(in srgb,var(--ink) 6%,var(--paper))}
+#approval.warn #deny:focus-visible{outline:none;background:color-mix(in srgb,var(--ink) 11%,var(--paper))}
+#approval.warn button:hover{filter:brightness(.94)}
+#approval.warn #allow{display:flex;gap:7px;align-items:center;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--paper))}
+@media(max-width:355px){#approval.warn button{padding:7px 11px}#approval.warn time{font-size:11px}#approval .risks{padding:1px 10px}}
+
 @media(prefers-reduced-motion:no-preference){#approval[open]{animation:enter .15s ease-out}#approval button{transition:background .12s,opacity .12s}}
 </style>
 <!-- replay-navigation -->
@@ -425,6 +449,18 @@ async function eventCall(action,args={}) {
 }
 const dialog=$('#approval'),allow=$('#allow'),deny=$('#deny');
 let approval,expiry;
+function approvalIcon(parent,key){
+  const paths={
+    warning:'M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3Z M12 9v4m0 4v.1',
+    files:'M3 8V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm0 1h18',
+    terminal:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M6 9l3 3-3 3m6 0h5',
+    globe:'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0ZM3 12h18M12 3q-8 9 0 18q8-9 0-18Z',
+    review:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8 12l3 3 5-6'
+  };
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',paths[key]);svg.append(path);parent.append(svg);
+}
 function showApproval(next,task){
   if(next?.token===approval?.token)return;
   clearTimeout(expiry);
@@ -437,7 +473,13 @@ function showApproval(next,task){
   }
   grace?.cancel();
   idleAt=0;
-  const detail=$('#approval-detail');
+  const detail=$('#approval-detail'),title=$('#approval-title'),warn=next.warning;
+  dialog.classList.toggle('warn',!!warn);
+  title.replaceChildren();allow.replaceChildren();
+  if(warn){approvalIcon(title,'warning');approvalIcon(allow,'warning')}
+  title.append(warn?.title||ui('权限申请','Permission request'));
+  allow.append(warn?ui('确认授权','Confirm'):ui('允许','Allow'));
+  deny.textContent=warn?ui('取消','Cancel'):ui('拒绝','Decline');
   detail.replaceChildren();
   if(next.recipient){
     node(detail,'p',next.recipient);
@@ -447,6 +489,14 @@ function showApproval(next,task){
   for(const path of next.paths||[]){
     const item=node(detail,'p',path.directory?ui('本轮读取目录及子目录','Read directory recursively this turn'):ui('本轮读取文件','Read file this turn'));
     node(item,'code',path.path);
+  }
+  if(warn){
+    const list=node(detail,'ul','','risks');
+    for(const item of warn.items){
+      const row=node(list,'li');
+      approvalIcon(row,item.icon);node(row,'b',item.name);node(row,'span',item.detail);
+    }
+    node(detail,'section',warn.note,'caution');
   }
   detail.scrollTop=0;
   const until=new Date(next.expires);
@@ -1001,6 +1051,7 @@ async function sync(){
 }
 const choices=$('#choices');
 let permissionChange;
+const policyNames={deny:ui('拒绝待审批操作','Deny pending requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 function permissionEditor(p,names){
   if(!p.available||p.provider==='dsh')return;
   function check(name,label,on){
@@ -1011,7 +1062,20 @@ function permissionEditor(p,names){
   const access=check('write',ui('允许工作区写入','Workspace writes'),p.access==='workspace-write');
   const boxes={};
   for(const id of p.available)if(!(p.nativeShell&&id==='shell'))boxes[id]=check(id,names[id],p.tools.includes(id));
-  const review=p.review==null?null:check('review',p.provider==='claude'?ui('审批原生工具请求','Review tool prompts'):ui('审批路径读取请求','Review path reads'),p.review);
+  let policy,hint,automatic;
+  if(p.approval){
+    const label=node(choices,'label',ui('原生审批','Native approvals'),'policy');
+    policy=node(label,'select');
+    policy.name='approval_mode';
+    for(const mode of ['deny','review','auto']){
+      if(mode==='auto'&&!p.approval.auto)continue;
+      const option=node(policy,'option',policyNames[mode]);
+      option.value=mode;
+      if(mode==='auto')automatic=option;
+    }
+    policy.value=p.mode;
+    hint=node(choices,'span','','policy-note');
+  }
   const session=check('session',ui('后续轮次沿用','Keep for later turns'));
   const field=(name,label,value='')=>{
     const el=node(choices,'textarea');
@@ -1021,6 +1085,30 @@ function permissionEditor(p,names){
   const domains=p.provider==='claude'?field('domains',ui('命令联网域名，每行一个，留空关闭','Shell domains, one per line. Blank blocks network.'),p.nextDomains.join('\n')):null;
   function adjust(){
     if(domains)domains.hidden=!boxes.shell.checked;
+    if(!policy)return;
+    const acp=p.approval.live==='acp', auto=policy.value==='auto';
+    const codex=p.approval.auto==='auto_review';
+    if(automatic)automatic.disabled=(acp&&boxes.shell.checked)||(codex&&!access.checked);
+    if(acp)boxes.shell.disabled=auto;
+    if(codex){
+      access.disabled=auto;
+      if(!access.checked){
+        hint.textContent=ui('只读时可手动审批额外读取。允许工作区写入后可选自动审查。','Review extra reads manually. Auto-review requires workspace writes.');
+        return;
+      }
+      if(auto){
+        hint.textContent=ui('Codex 可批准沙箱外命令、额外写入和联网。切回手动审查后可关闭写入。','Codex can approve commands outside the sandbox, extra writes and networking. Switch to manual review to turn off writes.');
+        return;
+      }
+    }
+    hint.textContent=auto
+      ? (acp?ui('自动判断额外读取，命令需切换到手动审查。','Extra reads may run automatically. Switch to manual review for shell.')
+        :ui('平台自动判断，可能消耗额外额度。','The provider reviews actions automatically and may use extra quota.'))
+      : policy.value==='deny'
+        ?ui('已允许的操作照常执行。','Already permitted actions still run.')
+        :p.approval.live==='app_server_read_paths'?ui('仅确认本轮额外读取路径。','Review additional read paths for this turn.')
+        :ui('平台请求确认时在此卡片处理。','Respond here when the provider requests approval.');
+
   }
   adjust();
   choices.oninput=e=>{
@@ -1036,7 +1124,7 @@ function permissionEditor(p,names){
   permissionChange=()=>{
     const change={}, mode=access.checked?'workspace-write':'read-only';
     if(p.access!==mode)change.access=mode;
-    if(review&&review.checked!==p.review)change.approval_mode=review.checked?'review':'deny';
+    if(policy&&policy.value!==p.mode)change.approval_mode=policy.value;
     if(Object.keys(boxes).some(id=>boxes[id].checked!==p.tools.includes(id)))
       change.capabilities=p.available.filter(id=>boxes[id]?boxes[id].checked:p.tools.includes(id));
     if(paths&&paths.value.trim())change.read_paths=list(paths);
@@ -1061,6 +1149,7 @@ function showPermissions(t) {
   else permissions.ontoggle=()=>{if(permissions.open){permissions.ontoggle=null;permissionEditor(p,names)}};
   const changes=[];
   if(p.currentAccess&&p.currentAccess!==p.access)changes.push(access);
+  if(p.approval&&(p.mode!=='deny'||p.currentMode!==p.mode))changes.push(policyNames[p.mode]);
   for(const [id,label] of Object.entries(names)){
     if(p.nativeShell&&id==='shell')continue;
     if(p.current.includes(id)!==p.tools.includes(id))changes.push(label+(p.tools.includes(id)?ui('开启',' on'):ui('关闭',' off')));
@@ -1075,6 +1164,9 @@ function showPermissions(t) {
     ui('工具 · ','Tools · ')+(tools.join(ui('、',', '))||ui('无附加工具','No additional tools'))
   ];
   if(p.tools.includes('shell')&&!p.nativeShell)lines.push(ui('命令联网 · ','Shell network access · ')+(p.nextDomains.join(ui('、',', '))||ui('关闭','Off')));
+  if(!p.approval)lines.push(p.provider==='antigravity'
+    ?ui('此会话仅支持提前授权。实时审查需以 review 或 auto 新建会话。','Preflight only. Start a new session with review or auto for live approvals.')
+    :ui('此通道不支持实时审批，待审批操作会被拒绝。','No live approvals on this connection. Pending requests are denied.'));
   if(p.provider==='antigravity')lines.push(ui('平台原生搜索独立于网页读取开关。','Web fetch settings do not affect native search.'));
   description.textContent=lines.join('\n');
 }

@@ -3,7 +3,7 @@ import { diagnostic } from './diagnostics.js';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { continuationBlock, type Manager } from './manager.js';
-import { supportsReview, type PermissionRequest } from './permissions.js';
+import { approvalOptions, type PermissionRequest } from './permissions.js';
 import { platformDescription } from './platforms.js';
 import type { InlineEvent } from './inline-server.js';
 import { modelReport, publicTurn, sourceLabel, sourceOf } from './routing.js';
@@ -102,7 +102,8 @@ export class InlineCards {
       permissions = next ? {
         provider: t.provider, access: next.access, currentAccess: t.access,
         available: platformDescription(t.provider).optional_task_capabilities,
-        review: supportsReview(t.provider, t.appServer) ? next.approvalMode === 'review' : undefined,
+        approval: approvalOptions(t.provider, t.appServer, t.agyAcp),
+        mode: next.approvalMode ?? 'deny', currentMode: t.approvalMode ?? 'deny',
         context: t.contextMode, nativeShell: hasBaselineShell(t.provider),
         current: t.capabilities ?? [], domains: t.shellNetworkDomains ?? [],
         tools: next.capabilities, nextDomains: next.shellNetworkDomains,

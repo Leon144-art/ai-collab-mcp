@@ -18,7 +18,10 @@ const toolTypes: Record<string, string> = {
 // One stdio process owns one turn. History belongs to Codex and is never fetched on resume.
 export function createAppDriver(task: Task, cli: Invocation, stateDir: string, ask?: Confirm): ControlDriver {
   const review = task.approvalMode === 'review' ? reviewer(task, ask) : undefined;
-  const approvalPolicy = review ? 'on-request' : 'never';
+  const auto = task.approvalMode === 'auto';
+  if (auto && task.access !== 'workspace-write') throw Error('Codex Auto requires explicit workspace write access.');
+  const approvalsReviewer = auto ? 'auto_review' : review ? 'user' : undefined;
+  const approvalPolicy = approvalsReviewer ? 'on-request' : 'never';
   const init = rpc('init', 'initialize', codexInit);
   let threadId: string | undefined;
   let turnId: string | undefined;
@@ -77,11 +80,11 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string, a
         if (stage === 'init') {
           stage = 'open';
           const config = codexConfig(task);
-          if (review) config['features.request_permissions_tool'] = true;
+          if (approvalsReviewer) config['features.request_permissions_tool'] = true;
           config.web_search = task.capabilities?.includes('web_search') ? 'live' : 'disabled';
           return { event: {}, send: '{"method":"initialized"}\n' + rpc('open', task.resumeSessionId ? 'thread/resume' : 'thread/start', {
             ...(task.resumeSessionId ? { threadId: task.resumeSessionId, excludeTurns: true } : { ephemeral: false }),
-            model: task.model, cwd: task.cwd, approvalPolicy, ...(review ? { approvalsReviewer: 'user' } : {}), sandbox: task.access, config,
+            model: task.model, cwd: task.cwd, approvalPolicy, approvalsReviewer, sandbox: task.access, config,
           }) };
         }
         if (stage === 'open') {
@@ -89,7 +92,8 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string, a
           if (typeof threadId !== 'string' || !threadId || typeof result.model !== 'string' || !result.model) {
             return finish('App Server did not confirm the native session and model.');
           }
-          if (result.approvalPolicy !== approvalPolicy || (review && result.approvalsReviewer !== 'user') || result.sandbox?.type !== (task.access === 'read-only' ? 'readOnly' : 'workspaceWrite')) {
+          if (result.approvalPolicy !== approvalPolicy || (approvalsReviewer && result.approvalsReviewer !== approvalsReviewer)
+              || (auto && result.sandbox?.networkAccess === true) || result.sandbox?.type !== (task.access === 'read-only' ? 'readOnly' : 'workspaceWrite')) {
             return finish('App Server did not confirm the requested sandbox and approval policy.');
           }
           // The worker validates both identifiers and the live model policy before writing send.
@@ -115,6 +119,14 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string, a
       if (method === 'turn/completed' && p.turn?.id === turnId) return p.turn.status === 'completed' ? finish()
         : finish(String(p.turn.error?.message ?? 'Native turn did not complete.'));
       if (method === 'error' && !p.willRetry) return finish(String(p.error?.message ?? 'App Server failed.'));
+      if (auto && (method === 'item/autoApprovalReview/started' || method === 'item/autoApprovalReview/completed')) {
+        if (typeof p.reviewId !== 'string' || !p.reviewId) return empty;
+        const done = method.endsWith('/completed');
+        const status = !done ? 'running' : p.review?.status === 'approved' ? 'completed' : 'failed';
+        // The related tool has its own record. Do not duplicate its raw arguments or stdin.
+        return { event: { tools: [{ id: 'auto-review:' + p.reviewId, name: 'codex_auto_review', status,
+          input: p.action?.type, output: done ? p.review : undefined }] } };
+      }
       if (method === 'model/rerouted') return { event: { model: p.toModel } };
       if (method === 'item/agentMessage/delta' && typeof p.delta === 'string') return { event: { answerDelta: p.delta } };
       if (method === 'thread/tokenUsage/updated') {

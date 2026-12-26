@@ -56,7 +56,7 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
 | Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
 
-Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Confirm increases in the live card. Only supported, trusted clients can show approval controls. Requests expire after 90 seconds. Antigravity can request specific files or directories for one turn. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
+Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Confirm increases in the live card. Only supported, trusted clients can show approval controls. Requests expire after 90 seconds. For live prompts from Antigravity, start a new task with `approval_mode: "review"` and `view: "inline"`. Existing headless sessions retain per-turn path grants. Native Auto is opt-in for supported Antigravity, Claude Code and Codex App Server sessions. Codex requires workspace writes. Review the scope and risks in one dialog before enabling it. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 

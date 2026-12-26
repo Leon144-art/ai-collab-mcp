@@ -57,6 +57,7 @@ test('preflight reserves no worker, credentials are card-only and single-use acr
   assert.equal((await sync(readOnly))._meta?.approval,undefined);
   const result=await sync(a);
   const {token,paths}=result._meta.approval;
+  assert.equal(result._meta.approval.warning,undefined);
   const other=(await sync(b))._meta.approval.token;
   assert.notEqual(token,other);
   assert.deepEqual(paths,[{path:policy,directory:false}]);
@@ -77,6 +78,7 @@ test('preflight reserves no worker, credentials are card-only and single-use acr
   assert.equal(next.status,'awaiting_approval');
   const update=await waiting;
   assert.match(update._meta.approval.text,/Workspace writes/);
+  assert.equal(update._meta.approval.warning.items[0].icon,'files');
   assert.equal((await show(next.task_id)).task,id);
   await ok('inline_message',{...a,action:'deny',token:update._meta.approval.token});
   assert.equal((await ok('get_task',{task_id:next.task_id})).status,'cancelled');
@@ -131,4 +133,91 @@ test('Antigravity card can resolve a Claude tool prompt over worker IPC',async t
   const result=await ok('get_task',{task_id:task.task_id,include_result:true,wait_until_done:true});
   assert.equal(result.status,'completed',result.error);
   assert.equal(result.result,'allow');
+});
+
+test('Codex card answers an agy ACP request once, with native resume and a one-turn override',async t=>{
+  const {call,ok,show,start,state}=await fixture(t);
+  await writeFile(join(start.cwd,'example.txt'),'file');
+  const task=await ok('start_task',{...start,approval_mode:'review',wait_until_done:true});
+  const card=await show(task.task_id);
+  let approval,revision;
+  for(let i=0;i<8&&!approval;i++){
+    const response=await call('inline_event',{...card,action:'sync',revision});
+    const snap=JSON.parse(response.content[0].text);
+    assert.notEqual(snap.status,'failed',snap.error);
+    revision=snap.revision;
+    approval=response._meta?.approval;
+  }
+  assert.match(approval.text,/example.txt/);
+  await ok('inline_message',{...card,action:'allow',token:approval.token});
+  const finish=task=>ok('get_task',{task_id:task.task_id,details:true,include_result:true,wait_until_done:true});
+  const first=await finish(task);
+  assert.equal(first.status,'completed',first.error);
+  assert.equal(first.result,'default:yes');
+  const read=id=>readFile(join(state,id,'task.json'),'utf8').then(JSON.parse);
+  const stored=await read(task.task_id);
+  assert.equal(stored.agyAcp,true);
+  assert.equal(stored.usageReports[0].cache_read_input_tokens,8);
+  assert.equal(stored.trace.tools[0].status,'completed');
+  const second=await ok('continue_task',{task_id:task.task_id,prompt:'next',approval_mode:'deny',permission_scope:'turn'});
+  const denied=await finish(second);
+  assert.equal(denied.result,'default:no',denied.error);
+  const resumed=await read(second.task_id);
+  assert.equal(stored.sessionId,resumed.sessionId);
+  assert.equal(resumed.resumePermissions.approvalMode,'review');
+  assert.equal(resumed.agyAcp,true);
+});
+
+test('ACP Auto consent cannot approve a later native fallback on the same card',async t=>{
+  const {call,ok,show,start}=await fixture(t);
+  await writeFile(join(start.cwd,'example.txt'),'file');
+  const task=await ok('start_task',{...start,approval_mode:'auto',permission_scope:'turn'});
+  assert.equal(task.status,'awaiting_approval');
+  const card=await show(task.task_id);
+  const sync=revision=>call('inline_event',{...card,action:'sync',revision});
+  const first=await sync();
+  const grant=first._meta.approval;
+  assert.match(grant.text,/auto-review/);
+  await ok('inline_message',{...card,action:'allow',token:grant.token});
+  let revision, fallback;
+  for(let i=0;i<8&&!fallback;i++){
+    const update=await sync(revision);
+    const snapshot=JSON.parse(update.content[0].text);
+    assert.notEqual(snapshot.status,'failed',snapshot.error);
+    revision=snapshot.revision;
+    fallback=update._meta?.approval;
+  }
+  assert.match(fallback.text,/example.txt/);
+  assert.notEqual(fallback.token,grant.token);
+  assert.ok((await call('inline_message',{...card,action:'allow',token:grant.token})).isError);
+  await ok('inline_message',{...card,action:'deny',token:fallback.token});
+  const result=await ok('get_task',{task_id:task.task_id,include_result:true,wait_until_done:true});
+  assert.equal(result.result,'auto:no',result.error);
+});
+
+test('Codex Auto combines all risks in one card decision and restores read-only on resume',async t=>{
+  const {call,ok,show,start,state}=await fixture(t);
+  const task=await ok('start_task',{...start,provider:'codex',context_mode:'native',access:'workspace-write',
+    approval_mode:'auto',permission_scope:'turn',wait_until_done:true});
+  assert.equal(task.status,'awaiting_approval');
+  const card=await show(task.task_id);
+  const result=await call('inline_event',{...card,action:'sync'});
+  const info=result._meta.approval;
+  assert.match(info.warning.title,/Codex/);
+  assert.deepEqual(info.warning.items.map(item=>item.icon),['files','terminal','globe']);
+  assert.match(info.text,/This turn/);
+  assert.ok(!JSON.stringify(result.content).includes(info.token));
+  assert.ok(!(await readdir(state).catch(()=>[])).includes(task.task_id));
+  const decision={...card,action:'allow',token:info.token};
+  await ok('inline_message',decision);
+  assert.ok((await call('inline_message',decision)).isError);
+  const got=await ok('get_task',{task_id:task.task_id,wait_until_done:true});
+  assert.equal(got.status,'completed',got.error);
+  const next=await ok('continue_task',{task_id:task.task_id,prompt:'second',wait_until_done:true});
+  assert.equal(next.status,'completed',next.error);
+  const trace=(await readFile(join(start.cwd,'turn-trace.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+  const opens=trace.filter(e=>['thread/start','thread/resume'].includes(e.method));
+  assert.deepEqual(opens.map(({params:p})=>[p.sandbox,p.approvalPolicy,p.approvalsReviewer]),
+    [['workspace-write','on-request','auto_review'],['read-only','never',undefined]]);
+  assert.equal(trace.filter(e=>e.method==='turn/start').length,2);
 });

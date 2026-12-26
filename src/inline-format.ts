@@ -35,6 +35,7 @@ function compact(text: string, max=72) {
 export const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
 export function actionTitle(name: string, input?: string) {
+  if(name==='codex_auto_review')return ui('Codex 自动审查','Codex auto-review');
   const action=groups.get(name.toLowerCase());
   if (!action) return compact(name);
   const value=parse(input || '');

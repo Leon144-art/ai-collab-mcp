@@ -8,7 +8,7 @@ import { Harness } from '../.test-dist/harness.js';
 import { Manager } from '../.test-dist/manager.js';
 import { InlineCards } from '../.test-dist/inline.js';
 import { readTargets, verifyTargets } from '../.test-dist/local-dialog.js';
-import { launchPermissions, expansion, permissionSchema, permissionMessage } from '../.test-dist/permissions.js';
+import { launchPermissions, expansion, permissionSchema, permissionMessage, cardDetails } from '../.test-dist/permissions.js';
 import { invocation } from '../.test-dist/providers/index.js';
 import { createReviewDriver } from '../.test-dist/providers/claude-review.js';
 import { createAppDriver } from '../.test-dist/providers/codex-app.js';
@@ -37,7 +37,7 @@ test('agy grants only specified targets after local confirmation and forgets the
   const {m,root,path,finish,args} = await setup(t);
   const request = {...args, read_paths:[path,root]};
   await assert.rejects(m.start({...request,approved:true}),/approved/);
-  await assert.rejects(m.start({...args,approval_mode:'review'}),/unavailable/);
+  await assert.rejects(m.start({...args,approval_mode:'review'},'native'),/terminal|native/i);
   await assert.rejects(m.start({...request,provider:'claude'}),/requires Antigravity/);
   let asks = 0;
   m.approvePermissions = async (identity,extra,next)=>{
@@ -239,4 +239,133 @@ test('agy path guidance and structured errors distinguish guessing from denial w
   }
   assert.equal(failureLabel({status:'completed',output:error('file does not exist')}),undefined);
   assert.equal(failureLabel({status:'failed',output:'file does not exist'}),undefined);
+});
+
+test('native approval modes respect transport, scope and explicit auto consent',async t=>{
+  const {m,args,path}=await setup(t);
+  const cfg=JSON.parse(await readFile(path,'utf8'));
+  const launched=[];
+  m.launch=async task=>{launched.push(task);return task};
+  await assert.rejects(m.start({...args,approval_mode:'auto'}),/unexpected expansion/);
+  await assert.rejects(m.start({...args,approval_mode:'auto',capabilities:['shell']}),/outside the sandbox/);
+  assert.equal(launched.length,0);
+  const identity={provider:'antigravity',contextMode:'clean'};
+  const launch=(data,parent)=>launchPermissions('antigravity',data,parent);
+  const agy=launch({approval_mode:'review'});
+  assert.equal(agy.agyAcp,true);
+  const auto=launch({approval_mode:'auto',permission_scope:'turn'},agy);
+  assert.deepEqual(expansion(identity,auto,agy),['auto_review']);
+  assert.deepEqual(launch({},auto),agy);
+  assert.equal(launch({approval_mode:'deny'},agy).agyAcp,true);
+  assert.throws(()=>launch({approval_mode:'review'},launch({})),/headless/);
+  for(const [provider,app] of [['codex',false],['dsh',false],['dsh',true]])
+    assert.throws(()=>launchPermissions(provider,{approval_mode:'auto'},undefined,undefined,app),/unavailable/);
+  const claude=launchPermissions('claude',{approval_mode:'auto'});
+  const cli=invocation({...claude,provider:'claude',cwd:'/tmp',contextMode:'clean',prompt:'x'},{claudeBin:'claude'});
+  assert.equal(cli.args[cli.args.indexOf('--permission-mode')+1],'auto');
+  assert.ok(cli.args.includes('--restricted') && cli.args.includes('stdio'));
+  assert.ok(!cli.args.includes('--allowedTools'));
+  await writeFile(path,JSON.stringify({...cfg,approval_defaults:{antigravity:'review'}}));
+  const fresh=await m.start(args);
+  assert.equal(fresh.transport,'acp');
+  assert.equal(fresh.approval_mode,'review');
+  assert.equal((await m.start({...args,approval_mode:'deny'})).transport,undefined);
+});
+
+test('ACP validates negotiated mode before sending and accepts only one-shot prompts for the active session',async t=>{
+  const {createAcpDriver}=await import('../.test-dist/providers/agy-acp.js');
+  const {randomUUID}=await import('node:crypto');
+  const {root,path}=await setup(t);
+  let asks=0;
+  const sessionId=randomUUID(),model='fixture-model-medium';
+  async function init(mode='review') {
+    const id=randomUUID();
+    const task={id,rootId:id,provider:'antigravity',model,agyAcp:true,approvalMode:mode,access:'read-only',cwd:root};
+    const d=await createAcpDriver(task,{command:'agy',input:'payload',env:{},args:[]},root,async()=>{asks++;return true});
+    const send=input=>d.handle(JSON.stringify(input));
+    assert.ok(!d.invocation.input.includes('payload'));
+    send({id:1,result:{protocolVersion:1}});
+    send({id:2,result:{sessionId,models:{availableModels:[{modelId:model}]},modes:{availableModes:[{id:'auto'},{id:'default'}]}}});
+    const setup=JSON.parse(send({id:3,result:{}}).send);
+    assert.equal(setup.params.value,mode==='auto'?'auto':'default');
+    return {d,send};
+  }
+  const ready=(send,mode)=>send({id:4,result:{configOptions:[
+    {id:'model',currentValue:'fixture-model'},{id:'thought_level',currentValue:'medium'},{id:'mode',currentValue:mode}]}});
+  assert.match(ready((await init('auto')).send,'default').event.error,/did not confirm/);
+  const {d,send}=await init();
+  assert.equal(JSON.parse(await ready(send,'default').prepare()).method,'session/prompt');
+  const toolCall={toolCallId:'id',name:'read_file',kind:'read',rawInput:{Path:path}};
+  const options=[{kind:'allow_once',optionId:'one'},{kind:'allow_always',optionId:'always'}];
+  const request=patch=>send({method:'session/request_permission',id:2,params:{sessionId,toolCall,options,...patch}});
+  for(const patch of [{sessionId:randomUUID()},{options:options.slice(1)},{toolCall:{...toolCall,args:{Path:root}}},
+    {toolCall:{...toolCall,name:'write_file',kind:'edit'}},{toolCall:{...toolCall,name:'run_command'}},
+    {toolCall:{...toolCall,rawInput:{Path:root}}}]) {
+    const result=request(patch);
+    assert.equal(JSON.parse(result.send??await result.prepare()).result.outcome.outcome,'cancelled');
+  }
+  assert.equal(asks,0);
+  assert.equal(JSON.parse(await request({}).prepare()).result.outcome.optionId,'one');
+  const pending=request({});
+  d.close();
+  assert.equal(await pending.prepare(),'');
+  assert.equal(asks,1);
+});
+
+test('permission warnings cover switching from manual review to direct workspace edits across providers',()=>{
+  for (const provider of ['antigravity','claude']) {
+    const target={provider,contextMode:'clean'};
+    const parent={...target,...launchPermissions(provider,{access:'workspace-write',approval_mode:'review'})};
+    const direct=launchPermissions(provider,{approval_mode:'deny'},parent);
+    const warning=cardDetails(target,expansion(target,direct,parent),direct,'session').warning;
+    assert.deepEqual(warning.items.map(item=>item.icon),['files']);
+    assert.equal(expansion(target,direct,{...target,...direct}),undefined);
+  }
+});
+
+test('Codex Auto needs a writable native session and respects the owner network limit',()=>{
+  const launch=(data,app=true,limits)=>launchPermissions('codex',{approval_mode:'auto',...data},undefined,limits,app);
+  assert.throws(()=>launch({}),/workspace write/);
+  assert.throws(()=>launch({access:'workspace-write'},false),/unavailable/);
+  assert.throws(()=>launch({access:'workspace-write',web:false},true,{web_tools:false}),/network/);
+  const grants=launch({access:'workspace-write'});
+  const target={provider:'codex',contextMode:'native'};
+  const parent={...target,...grants};
+  assert.equal(grants.approvalMode,'auto');
+  assert.equal(expansion(target,launchPermissions('codex',{},parent,undefined,true),parent),undefined);
+});
+
+test('Codex Auto checks the effective reviewer and sandbox before sending a turn and records scoped decisions',()=>{
+  const task={provider:'codex',appServer:true,approvalMode:'auto',access:'workspace-write',contextMode:'native',
+    sessionPolicy:'resumable',cwd:'/tmp',model:'fixture-model',resumeSessionId:'thread',prompt:'example'};
+  const cli=invocation(task,{codexBin:'codex'});
+  function resume(overrides){
+    const driver=createAppDriver(task,cli,task.cwd);
+    const send=obj=>driver.handle(JSON.stringify(obj));
+    const open=JSON.parse(send({id:'init',result:{}}).send.trim().split('\n')[1]).params;
+    assert.equal(open.approvalPolicy,'on-request');
+    assert.equal(open.approvalsReviewer,'auto_review');
+    const reply=send({id:'open',result:{thread:{id:'thread'},model:task.model,approvalPolicy:'on-request',
+      approvalsReviewer:'auto_review',sandbox:{type:'workspaceWrite',networkAccess:false},...overrides}});
+    return {reply,send};
+  }
+  for(const bad of [{approvalsReviewer:'user'},{approvalsReviewer:undefined},{approvalPolicy:'never'},
+    {sandbox:{type:'dangerFullAccess'}},{sandbox:{type:'workspaceWrite',networkAccess:true}}]){
+    const {reply}=resume(bad);
+    assert.ok(reply.finish);
+    assert.equal(reply.send,undefined);
+  }
+  const {reply,send}=resume({});
+  assert.equal(JSON.parse(reply.send).method,'turn/start');
+  assert.ok(send({id:'start',result:{turn:{id:'turn'}}}).ready);
+  const params={threadId:'thread',turnId:'turn',reviewId:'r',action:{type:'command',stdin:'secret'}};
+  const notify=(phase,overrides)=>send({method:'item/autoApprovalReview/'+phase,params:{...params,...overrides}}).event.tools;
+  assert.equal(notify('started',{threadId:'other'}),undefined);
+  const [pending]=notify('started');
+  const [done]=notify('completed',{review:{status:'approved'}});
+  assert.equal(pending.status,'running');
+  assert.equal(done.id,pending.id);
+  assert.equal(done.status,'completed');
+  assert.equal(notify('completed',{review:{status:'denied'}})[0].status,'failed');
+  assert.ok(!JSON.stringify([pending,done]).includes('secret'));
 });

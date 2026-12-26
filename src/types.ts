@@ -3,6 +3,10 @@ import type { Provider } from './platforms.js';
 import type { ModelSnapshot } from './model-config.js';
 import type { TaskCapability } from './task-capabilities.js';
 export const modelEnvironmentKeys = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_EFFORT_LEVEL'] as const;
+export type ApprovalMode = 'review' | 'auto' | 'deny';
+// Codex routes Auto decisions to its own reviewer and never waits for the card.
+export const canPrompt = (mode?: ApprovalMode, provider?: Provider) =>
+  mode === 'review' || (mode === 'auto' && provider !== 'codex');
 export type Access = 'read-only' | 'workspace-write';
 export type SessionPolicy = 'resumable' | 'single-use';
 export const inlineIdleMs = 35_000;
@@ -30,9 +34,9 @@ export interface Task {
   capabilities?: TaskCapability[];
   shellNetworkDomains?: string[];
   readPaths?: { path: string; directory: boolean }[];
-  approvalMode?: 'review' | 'deny';
+  approvalMode?: ApprovalMode;
   // Restore the prior baseline without walking history after a one-turn change.
-  resumePermissions?: { access?: Access; approvalMode?: 'review' | 'deny'; capabilities: TaskCapability[]; shellNetworkDomains: string[] };
+  resumePermissions?: { access?: Access; approvalMode?: ApprovalMode; capabilities: TaskCapability[]; shellNetworkDomains: string[] };
   operation?: 'compact';
   controlOptions?: Record<string, unknown>;
   compaction?: { trigger: 'manual' | 'auto'; pre_tokens?: number };
@@ -52,6 +56,8 @@ export interface Task {
   sessionName?: string;
   initiatorModel?: string;
   appServer?: true;
+  // An isolated ACP session stays on ACP even when prompts are disabled for a turn.
+  agyAcp?: true;
   sidebar?: { title?: string; grouped?: boolean; warning?: string };
   // Private per-worker endpoint. Never expose this key in a view or tool response.
   steerKey?: string;

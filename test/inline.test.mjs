@@ -226,19 +226,28 @@ test('inline presentation keeps summaries compact and scrolling interruptible', 
   assert.equal(step,null);
 });
 
+function wireSelects(document) {
+  // LinkeDOM exposes read-only select.value, including the lazy approval menu.
+  const wireSelect = select => {
+    let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
+    Object.defineProperties(select, {
+      value: { get: () => current, set: v => { current = String(v); } },
+      selectedOptions: { get: () => [select.querySelector(`option[value="${current}"]`) ?? select.querySelector('option')] },
+    });
+    return select;
+  };
+  for (const select of document.querySelectorAll('select')) wireSelect(select);
+  const createElement = document.createElement.bind(document);
+  document.createElement = (tag,...args) => tag === 'select' ? wireSelect(createElement(tag,...args)) : createElement(tag,...args);
+}
+
 test('inline card handles bidirectional JSON-RPC, host styles, capabilities and teardown', async () => {
   const { runInNewContext } = await import('node:vm');
   const { parseHTML } = await import('linkedom/worker');
   const html = await readCard();
   const boot = (clock = Date) => {
     const { document } = parseHTML(html);
-    for (const select of document.querySelectorAll('select')) {
-      let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
-      Object.defineProperties(select, {
-        value: { get: () => current, set: v => { current = String(v); } },
-        selectedOptions: { get: () => [select.querySelector(`option[value="${current}"]`) ?? select.querySelector('option')] },
-      });
-    }
+    wireSelects(document);
     const sent = [];
     const listeners = [];
     const timers = new Map();
@@ -481,13 +490,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
     // LinkeDOM has no compatMode. Match a browser loading our standards-mode document.
     assert.equal(document.doctype?.name, 'html');
     Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat' });
-    for (const select of document.querySelectorAll('select')) {
-      let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
-      Object.defineProperties(select, {
-        value: { get: () => current, set: v => { current = String(v); } },
-        selectedOptions: { get: () => [select.querySelector(`option[value="${current}"]`) ?? select.querySelector('option')] },
-      });
-    }
+    wireSelects(document);
     const stream = document.getElementById('stream');
     Object.defineProperties(stream, {
       scrollTop: { writable: true, value: 0 },
@@ -536,11 +539,31 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   shell.checked=true;
   details.querySelector('#choices').oninput({target:shell});
   assert.deepEqual(changes().capabilities,['shell']);
-  edit.context.showPermissions({id:'t2',permissions:{...scope,provider:'claude',review:false}});
+  edit.context.showPermissions({id:'t2',permissions:{...scope,provider:'claude',approval:{live:'tool_prompts',auto:'classifier'},mode:'deny',currentMode:'deny'}});
   assert.equal(changes(),null);
-  details.querySelector('[name=review]').checked=true;
+  const policy=details.querySelector('[name=approval_mode]');
+  policy.value='auto';
+  assert.deepEqual(changes(),{approval_mode:'auto',permission_scope:'turn'});
+  policy.value='review';
   details.querySelector('[name=session]').checked=true;
   assert.deepEqual(changes(),{approval_mode:'review',permission_scope:'session'});
+  edit.context.showPermissions({id:'a1',permissions:{...scope,approval:{live:'acp',auto:'acp'},mode:'review',currentMode:'review'}});
+  const acpMode=details.querySelector('[name=approval_mode]'), acpShell=details.querySelector('[name=shell]');
+  acpMode.value='auto';
+  details.querySelector('#choices').oninput({target:acpMode});
+  assert.equal(acpShell.disabled,true);
+  assert.deepEqual(changes(),{approval_mode:'auto',permission_scope:'turn'});
+  edit.context.showPermissions({id:'c1',permissions:{...scope,provider:'codex',approval:{live:'app_server_read_paths',auto:'auto_review'},mode:'deny',currentMode:'deny'}});
+  const codexMode=details.querySelector('[name=approval_mode]'),writes=details.querySelector('[name=write]');
+  assert.equal(codexMode.children.length,3);
+  assert.equal(codexMode.children[2].disabled,true);
+  writes.checked=true;
+  details.querySelector('#choices').oninput({target:writes});
+  assert.equal(codexMode.children[2].disabled,false);
+  codexMode.value='auto';
+  details.querySelector('#choices').oninput({target:codexMode});
+  assert.equal(writes.disabled,true);
+  assert.deepEqual(changes(),{access:'workspace-write',approval_mode:'auto',permission_scope:'turn'});
   edit.context.showPermissions({id:'t3',permissions:{blocked:true}});
   assert.equal(changes(),null);
 
