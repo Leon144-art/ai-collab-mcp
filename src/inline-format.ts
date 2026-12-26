@@ -1,3 +1,4 @@
+export { modelLabel } from './model-label.js';
 export { inlineIdleMs } from './types.js';
 
 // Plain text projections of recorded events. No evaluation, file lookups or extra model calls.

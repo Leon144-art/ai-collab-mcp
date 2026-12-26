@@ -1,10 +1,13 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
-let session;
+import { fakeTurn } from './fake-app-turn.mjs';
+let session, chat;
 const behavior = existsSync('control-behavior') ? readFileSync('control-behavior', 'utf8') : '';
 for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
+  if (request.id === 'init') chat = fakeTurn(emit, behavior);
+  if (chat) { chat(request); continue; }
   appendFileSync('control-trace.jsonl', JSON.stringify(request) + '\n');
   if (request.method === 'initialize') emit({ id: request.id, result: {} });
   if (request.method === 'thread/resume') {

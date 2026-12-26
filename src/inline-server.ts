@@ -15,7 +15,7 @@ const eventSchema = z.strictObject({
 const sendSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear']),
   notice_id: uuid.optional(),
-  silent: z.boolean().optional(),
+  silent: z.boolean().optional(), steer: z.boolean().optional(),
   prompt: z.string().trim().min(1).max(4000).optional(),
 });
 
@@ -48,7 +48,7 @@ export function registerInline(server: McpServer, manager: Manager) {
       manager.checkChild();
       const key = randomUUID();
       const task = await (await cards()).attach(key, input.task_id, input.allow_input === true);
-      return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: { key, task: task.id, initiator: input.initiator_model } } };
+      return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: { key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel } } };
     } catch (e) { return reply(diagnostic(e), true); }
   });
   const handle = async (input: InlineEvent, extra: { signal: AbortSignal }) => {

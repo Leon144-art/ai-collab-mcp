@@ -1,10 +1,18 @@
 import type { Invocation, Provider, ProviderEvent, Settings, Task } from './types.js';
 
 export type SessionOperation = 'compact';
-export interface ControlUpdate { event: ProviderEvent; send?: string; finish?: boolean }
+export interface ControlUpdate {
+  event: ProviderEvent;
+  send?: string;
+  finish?: boolean;
+  ready?: boolean;
+  prepare?: (write: (line: string) => void) => Promise<string>;
+}
 export interface ControlDriver {
   invocation: Invocation;
   keepInputOpen: boolean;
+  close?(): void;
+  steer?(text: string, reply: (ok: boolean) => void): string;
   handle(line: string): ControlUpdate;
 }
 

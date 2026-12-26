@@ -250,13 +250,7 @@ input.oninput=()=>{
 const permissions=$('#permissions');
 let caps={}, context=[], preview;
 let senderName='发起方', receiverName='接收方';
-function modelLabel(value) {
-  if(!value)return '';
-  // Preserve arbitrary model IDs. Only prettify known plain naming conventions.
-  if(!/^(gpt|gemini|claude)-[a-z0-9.]+(-[a-z0-9.]+)*$/i.test(value))return value;
-  return value.split('-').map((part,i)=>i===0&&part.toLowerCase()==='gpt'?'GPT':
-    part[0].toUpperCase()+part.slice(1)).join(' ').replace(/^GPT (\d)/,'GPT-$1');
-}
+const modelLabel = presentation.modelLabel;
 function participants(model) {
   const from=modelLabel(card.initiator), target=modelLabel(model);
   const same=from&&from.toLowerCase()===target.toLowerCase();

@@ -33,6 +33,7 @@ async function run(taskId: string) {
   let pendingPoll: Promise<void> | undefined;
   let killTimer: NodeJS.Timeout | undefined;
   let dirty = false;
+  let closeInput: (() => void) | undefined;
 
   function signalGroup(signal: NodeJS.Signals) {
     if (!child?.pid) return;
@@ -43,6 +44,7 @@ async function run(taskId: string) {
   function stop(status: Status, error?: string) {
     if (requestedStatus) return;
     requestedStatus = status;
+    closeInput?.(); closeInput = undefined;
     stopError = error;
     if (!child?.pid) return;
     signalGroup('SIGTERM');
@@ -87,8 +89,13 @@ async function run(taskId: string) {
   let executionStart: number | undefined;
   try {
     if (!requestedStatus) {
-      const driver = task.operation ? await sessionControlDriver(task, settings) : undefined;
-      const cli = driver?.invocation ?? invocation(task, settings);
+      const control = task.operation ? await sessionControlDriver(task, settings) : undefined;
+      const base = control?.invocation ?? invocation(task, settings);
+      const app = !control && task.appServer && task.provider === 'codex'
+        ? await import('./providers/codex-app.js') : undefined;
+      const driver = control ?? app?.createAppDriver(task, base, settings.stateDir);
+      const cli = driver?.invocation ?? base;
+      const live = app && !task.privateTurn ? await import('./steer.js') : undefined;
       const command = task.nativeView ? nativeInvocation(task, cli) : cli;
       let policy = await modelPolicy.assertAllowed(task.provider, task.model, task);
       if (requestedStatus || await cancelled()) {
@@ -107,6 +114,7 @@ async function run(taskId: string) {
         detached: process.platform !== 'win32',
       });
       child = provider;
+      if (driver?.close) provider.once('close', driver.close);
       const resultPromise = new Promise<typeof exit>(resolve => {
         provider.once('error', error => resolve({ code: null, error: error.message }));
         provider.once('close', code => resolve({ code }));
@@ -199,7 +207,33 @@ async function run(taskId: string) {
           provider.stdin.write(update.send);
           if (task.operation) harness.trace.input += update.send;
         }
-        if (update?.finish) provider.stdin.end();
+        if (update?.prepare && !requestedStatus) {
+          const write = (line: string) => {
+            if (!requestedStatus && !providerClosed && provider.stdin.writable) provider.stdin.write(line);
+          };
+          void update.prepare(write).then(async line => {
+            if (requestedStatus || providerClosed || await cancelled()) return;
+            const current = await modelPolicy.assertAllowed(task.provider, task.model, task);
+            if (task.reportedModel) modelPolicy.check(current, task.provider, task.reportedModel, task);
+            write(line);
+          }).catch(error => stop('failed', diagnostic(error)));
+        }
+        if (update?.ready && live && driver?.steer && !requestedStatus) {
+          try {
+            closeInput = live.listenForSteer(task, () => { dirty = true; }, async ({ source, prompt }, reply) => {
+              const current = await modelPolicy.assertAllowed(task.provider, task.model, task);
+              if (task.reportedModel) modelPolicy.check(current, task.provider, task.reportedModel, task);
+              if (source === 'card') await store.checkControl(task.rootId);
+              if (await cancelled() || requestedStatus || providerClosed || !provider.stdin.writable) return reply(false);
+              const sender = source === 'user' ? 'user (direct)' : 'user via collaboration card (unverified)';
+              provider.stdin.write(driver.steer!('Sender: ' + sender + '. Update the current turn. No extra permissions.\n\n' + prompt, reply));
+            });
+          } catch { /* No local IPC available. Keep the existing next-turn queue. */ }
+        }
+        if (update?.finish) {
+          closeInput?.(); closeInput = undefined;
+          provider.stdin.end();
+        }
       });
 
       timeout = setTimeout(() => stop('timed_out', `Task exceeded ${task.timeoutSeconds} seconds.`), task.timeoutSeconds * 1000);
@@ -226,6 +260,7 @@ async function run(taskId: string) {
       exit = await resultPromise;
       task.executionMs = Math.round(performance.now() - executionStart);
       providerClosed = true;
+      closeInput?.(); closeInput = undefined;
       clearTimeout(timeout);
       clearInterval(poll);
       await pendingPoll;
@@ -260,6 +295,7 @@ async function run(taskId: string) {
     if (executionStart !== undefined && task.executionMs === undefined) task.executionMs = Math.round(performance.now() - executionStart);
     clearTimeout(timeout);
     clearInterval(poll);
+    closeInput?.();
     clearTimeout(killTimer);
     lines?.close();
     if (!providerClosed) signalGroup('SIGKILL');

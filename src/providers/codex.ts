@@ -5,6 +5,11 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   const args = ['--no-daemon', '--ask-for-approval', 'never', '--sandbox', task.access,
     '--cd', task.cwd];
   const search = capabilities.capabilities.includes('web_search');
+  if (task.appServer && !task.operation) {
+    if (task.contextMode !== 'native' || task.sessionPolicy !== 'resumable') throw new Error('App Server requires a resumable native session.');
+    args.push('-c', search ? 'web_search="live"' : 'web_search="disabled"', 'app-server', '--stdio');
+    return { command, args, input, env };
+  }
   if (search) args.push('--search');
   args.push('exec', '--json', '--skip-git-repo-check');
   if (!search) args.push('-c', 'web_search="disabled"');
@@ -23,7 +28,7 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   return { command, args, input, env };
 };
 
-function toolCall(item: Record<string, unknown>, done: boolean): ToolUpdate | undefined {
+export function toolCall(item: Record<string, unknown>, done: boolean): ToolUpdate | undefined {
   const id = string(item.id);
   const status = item.status === 'failed' || (typeof item.exit_code === 'number' && item.exit_code !== 0)
     ? 'failed' as const : done ? 'completed' as const : 'running' as const;
