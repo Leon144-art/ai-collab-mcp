@@ -163,6 +163,8 @@ test('one inline card follows a real worker, queues once and reuses the session'
     const page=await event('earlier',extra);
     assert.deepEqual(page.turns.map(t=>t.round),[6,5,4,3]);
     assert.equal(page.turns[0].trace,null);
+    assert.equal(page.turns[0].redacted,true);
+    assert.ok(!('redacted' in page.turns[1]));
     assert.ok(!JSON.stringify(page).includes('private'));
     for(const action of ['request','tools','tool','files','usage','runtime']){
       assert.ok((await raw('inline_event',{...extra,action,task:ids[5],index:0})).isError);
@@ -450,7 +452,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.ok(!html.includes('Temml-Local'));
   assert.ok(Buffer.byteLength(html, 'utf8') < 512 * 1024);
 
-  const boot = (hostCapabilities = { openLinks: {} }) => {
+  const boot = (hostCapabilities = { openLinks: {} }, localStorage) => {
     const { document } = parseHTML(html);
     for (const select of document.querySelectorAll('select')) {
       let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
@@ -469,7 +471,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
     const listeners = [];
     const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
     const context = {
-      document, parent, URL,
+      document, parent, URL, localStorage,
       addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
       setTimeout() { return 1; }, clearTimeout() {},
       performance: { now: () => 0 },
@@ -488,6 +490,34 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
     id: 't1', round: 1, sender: '发起方', prompt: 'review', previous: null, next: undefined,
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
+
+  // Only public questions follow this local preference. Streaming preserves per-row overrides.
+  const store = new Map();
+  const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
+  const sample = { ...baseTurn, status: 'running', text: '', total: 0 };
+  const card = boot({}, storage);
+  const toggle = card.document.querySelector('#tones input');
+  const question = card.context.put(sample).article.querySelector('details');
+  assert.equal(question.hasAttribute('open'), false);
+  const sent = card.sent.length;
+  toggle.checked = true;
+  toggle.onchange();
+  assert.equal(card.sent.length, sent);
+  assert.equal(question.hasAttribute('open'), true);
+  question.removeAttribute('open');
+  card.context.put({ ...sample, progress: 'more' });
+  assert.equal(question.hasAttribute('open'), false);
+  const reopened = boot({}, storage);
+  const visible = reopened.context.put(sample).article.querySelector('details');
+  const hidden = reopened.context.put({ ...sample, id: 'hidden', redacted: true, prompt: '私聊内容已隐藏' }, true).article.querySelector('details');
+  assert.equal(visible.hasAttribute('open'), true);
+  const setting = reopened.document.querySelector('#tones input');
+  for (const open of [false, true]) {
+    setting.checked = open;
+    setting.onchange();
+    assert.equal(visible.hasAttribute('open'), open);
+    assert.equal(hidden.hasAttribute('open'), false);
+  }
 
   let loads = 0;
   const load = host.context.loadRenderer;
