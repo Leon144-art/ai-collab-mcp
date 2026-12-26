@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { createContext, runInContext } from 'node:vm';
+import { parseHTML } from 'linkedom/worker';
+
+const source = name => readFile(new URL('../src/' + name, import.meta.url), 'utf8');
+const [inline, composer, helper] = await Promise.all(['inline.html','composer.html','send-grace.js'].map(source));
+const turn = { root:'one', id:'t1', round:1, status:'completed', meta:{}, provider:'codex', canSend:true };
+const trusted = { isTrusted:true };
+
+// Exercise the editors' real click, keyboard and request paths with a virtual clock.
+function editor(kind, patch = {}) {
+  const card = kind === 'inline';
+  const { document, Event } = parseHTML(card ? inline :
+    '<html><body><span class="readonly"></span>' + composer + '</body></html>');
+  const el = selector => document.querySelector(selector);
+  for (const select of document.querySelectorAll('select')) {
+    let value = select.options[0].value;
+    Object.defineProperties(select, {
+      value:{get:() => value, set:v => { value = v; }},
+      selectedOptions:{get:() => [...select.options].filter(o => o.value === value)},
+    });
+  }
+  let now = 0, serial = 0;
+  const timers = new Map(), sent = [], events = {};
+  const ctx = createContext({
+    document, el, key:'key', current:'one', names:{}, sessions:document.createElement('select'),
+    stream:{readyState:1,addEventListener(){}}, node:tag => document.createElement(tag),
+    presentation:{modelLabel:x => x}, parent:{postMessage:m => sent.push(structuredClone(m))},
+    matchMedia:() => ({matches:true,addEventListener(){}}), ResizeObserver:class { observe(){} },
+    addEventListener:(name, fn) => { events[name] = fn; },
+    performance:{now:() => now},
+    setTimeout(fn, ms) { timers.set(++serial,{at:now+ms,fn}); return serial; },
+    clearTimeout:id => timers.delete(id),
+    fetch(url, init) { sent.push(JSON.parse(init.body)); return new Promise(() => {}); },
+    onTurn:null, task:{...turn,...patch},
+  });
+  const run = code => runInContext(code,ctx);
+  run(el('script').textContent.replace('/* send-grace */', () => helper));
+  if (card) {
+    run(`card={task:task.id,key:'key'};current=task;form.hidden=false;
+      caps={updateModelContext:{text:{}},message:{text:{}}};preview={blocked:false};updateRoute()`);
+    sent.length = 0; // Discard ui/initialize.
+  } else ctx.onTurn(ctx.task);
+  const input = el('textarea'), submit = el(card ? 'form button' : '#submit');
+  const edit = text => { input.value = text; input.dispatchEvent(new Event('input')); };
+  edit('改一下');
+  return {
+    el, run, ctx, sent, events, input, submit, edit, start:() => submit.onclick(trusted),
+    key(key, flags) {
+      input.dispatchEvent(Object.assign(new Event('keydown',{bubbles:true,cancelable:true}),trusted,{key},flags));
+    },
+    mode(value) { el('#mode').value = value; el('#mode').onchange(); },
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const [id,next] = [...timers].sort((a,b) => a[1].at-b[1].at)[0] || [];
+        if (!next || next.at > end) break;
+        timers.delete(id); now = next.at; next.fn();
+      }
+      now = end;
+    },
+  };
+}
+
+for (const kind of ['inline','composer']) {
+  test(kind + ' keeps the draft local until five seconds, even with repeated clicks', () => {
+    const page = editor(kind);
+    page.start();
+    page.advance(1200);
+    page.start();
+    page.advance(3799);
+    assert.equal(page.sent.length,0);
+    assert.match(page.el('#send-delay').textContent,/^1 /);
+    page.advance(1);
+    page.el('#send-now').onclick(trusted);
+    page.advance(5000);
+    assert.equal(page.sent.length,1);
+    const data = kind === 'inline' ? page.sent[0].params.arguments : page.sent[0];
+    assert.equal(data.action,'send');
+    assert.equal(data.prompt,'改一下');
+    assert.equal(data.task || data.target.taskId,'t1');
+  });
+
+  test(kind + ' handles undo, IME, edits, pagehide and immediate send without duplicates', () => {
+    const page = editor(kind);
+    page.submit.onclick({isTrusted:false});
+    for (const flags of [{},{ctrlKey:true,isComposing:true},{metaKey:true,repeat:true}]) page.key('Enter',flags);
+    assert.ok(page.el('#send-grace').hidden);
+    page.key('Enter',{metaKey:true});
+    assert.ok(!page.el('#send-grace').hidden);
+    page.advance(4999);
+    page.key('Escape');
+    assert.ok(page.el('#send-grace').hidden);
+    assert.equal(page.input.value,'改一下');
+    page.start();
+    page.el('#send-undo').onclick(trusted);
+    page.start();
+    page.events.pagehide();
+    page.start();
+    page.edit('保留草稿');
+    page.advance(6000);
+    assert.equal(page.sent.length,0);
+    assert.equal(page.input.value,'保留草稿');
+    page.key('Enter',{ctrlKey:true});
+    page.el('#send-now').onclick({isTrusted:false});
+    assert.equal(page.sent.length,0);
+    page.el('#send-now').onclick(trusted);
+    assert.equal(page.sent.length,1);
+    page.advance(6000);
+    assert.equal(page.sent.length,1);
+  });
+}
+
+test('inline cancels on route, task, capability, status or lifecycle changes', () => {
+  for (const change of [
+    "to.value='a';to.onchange()", "reply.value='none';reply.onchange()", "current.id='t2'",
+    'current.canSteer=false;updateRoute()', "current.status='completed';updateRoute()",
+    'current.busy=true;updateRoute()', 'current.canSend=false', 'teardown()',
+  ]) {
+    const page = editor('inline',{status:'running',canSteer:true});
+    page.start();
+    assert.ok(!page.el('#send-grace').hidden);
+    page.run(change);
+    page.advance(6000);
+    assert.equal(page.sent.length,0,change);
+    assert.equal(page.input.value,'改一下');
+    assert.ok(page.el('#send-grace').hidden);
+  }
+  const replay = editor('inline');
+  replay.run('replay={};');
+  replay.start();
+  replay.submit.onclick = null;
+  replay.key('Enter',{metaKey:true});
+  assert.ok(replay.el('#send-grace').hidden);
+});
+
+test('inline rechecks steering without invalidating matching streaming progress', () => {
+  const page = editor('inline',{status:'running',canSteer:true});
+  page.start();
+  page.advance(3000);
+  page.run("current.progress='streaming';updateRoute()");
+  page.advance(2000);
+  assert.equal(page.sent.length,1);
+  assert.equal(page.sent[0].params.arguments.steer,true);
+  assert.equal(page.sent[0].params.arguments.task,'t1');
+});
+
+test('inline holds host-only messages and sends nothing to the recipient', () => {
+  const page = editor('inline');
+  page.run("to.value='a';to.onchange()");
+  page.start();
+  page.advance(4999);
+  assert.equal(page.sent.length,0);
+  page.advance(1);
+  assert.deepEqual(page.sent.map(m => m.method),['ui/message']);
+});
+
+test('composer preserves steering, queue and private routing and never converts between turns', () => {
+  const running = {status:'running',meta:{canSteer:true}};
+  for (const [mode,patch,action] of [
+    ['send',running,'steer'],['direct',running,'queue'],['direct',{},'send'],['send',{status:'running'},'queue'],
+  ]) {
+    const page = editor('composer',patch);
+    page.mode(mode);
+    page.start();
+    page.advance(4999);
+    assert.equal(page.sent.length,0);
+    page.advance(1);
+    assert.equal(page.sent[0].action,action);
+    assert.equal(page.sent[0].prompt,'改一下');
+    if (action !== 'steer') assert.equal(page.sent[0].direct,mode === 'direct');
+  }
+  for (const change of [
+    "onTurn({...task,status:'completed'})", 'onTurn({...task,meta:{}})',
+    "onTurn({...task,id:'t2',round:2})", "mode.value='direct';mode.onchange()",
+    "current='two';onTurn({...task,root:'two',id:'b'})", 'stream.readyState=0',
+  ]) {
+    const page = editor('composer',running);
+    page.start();
+    page.run(change);
+    page.advance(5000);
+    assert.equal(page.sent.length,0,change);
+    assert.equal(page.run("drafts.get('one').text"),'改一下');
+  }
+  const long = editor('composer',running);
+  long.edit('字'.repeat(4001));
+  long.start();
+  assert.ok(long.el('#send-grace').hidden);
+});
+
+test('notify cancels the whole send if a selected conversation advances', () => {
+  const page = editor('composer');
+  page.ctx.onTurn({...turn,root:'two',id:'b'});
+  page.mode('notify');
+  for (const box of page.el('#recipients').querySelectorAll('input')) { box.checked = true; box.onchange(); }
+  page.start();
+  page.advance(4999);
+  assert.equal(page.sent.length,0);
+  page.ctx.onTurn({...turn,root:'two',id:'c',round:2});
+  page.advance(1);
+  assert.equal(page.sent.length,0);
+  assert.ok(page.el('#send-grace').hidden);
+  page.start();
+  page.advance(5000);
+  assert.deepEqual(page.sent,[{action:'notify',targets:[{conversationId:'one',taskId:'t1',round:1}],prompt:'改一下'}]);
+});
+
+test('new session uses the same grace period and checks the destination and model before launch',async ()=>{
+  const page=editor('composer');
+  const [markup,script]=(await source('session-panel.html')).split('<script>');
+  const doc=page.ctx.document;
+  doc.body.insertAdjacentHTML('beforeend',markup);
+  const dialog=page.el('#session-panel');
+  dialog.open=true;
+  page.el('#independent').hidden=false;
+  const input=page.el('#new-message'),submit=page.el('#start-independent'),model=page.el('#new-model');
+  for(const id of ['new-model','new-effort','new-policy','new-access']){
+    Object.defineProperty(page.el('#'+id),'value',{value:'initial',writable:true});
+  }
+  input.value='第一条消息';
+  // Enter the ready state without making a model-discovery request.
+  page.run(script.split('</script>')[0].replace('let selected, options, working=false, ready=false',
+    'let selected=task, options, working=false, ready=true'));
+  input.oninput();
+  submit.onclick(trusted);
+  page.advance(4999);
+  assert.equal(page.sent.length,0);
+  page.el('#new-send-undo').onclick(trusted);
+  assert.equal(input.value,'第一条消息');
+  submit.onclick(trusted);
+  model.value='other';
+  page.advance(5000);
+  assert.equal(page.sent.length,0);
+  submit.onclick(trusted);
+  page.advance(5000);
+  assert.equal(page.sent.length,1);
+  assert.equal(page.sent[0].action,'new');
+  assert.equal(page.sent[0].choice.model,'other');
+  assert.equal(page.sent[0].choice.prompt,input.value);
+});

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Manager } from './manager.js';
 
-const uri = 'ui://ai-collab/conversation-v6.html';
+const uri = 'ui://ai-collab/conversation-v7.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({

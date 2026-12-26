@@ -141,6 +141,10 @@ form[inert],#route[inert]{opacity:.48}
 form button{min-width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--paper);background:var(--accent)}
 form button svg{width:18px;height:18px;stroke-width:2}
 form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.08)}
+#send-grace{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;color:var(--muted);font-size:12px}
+#send-delay{margin-right:auto;font-variant-numeric:tabular-nums}
+#send-grace button{min-height:32px;padding-inline:5px}
+#send-undo{color:var(--accent);font-weight:600}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #receipt,footer{font-size:12px;line-height:1.65;overflow-wrap:anywhere;color:var(--muted)}
 #receipt:not(:empty),footer:has(#note:not(:empty)),footer:has(button:not([hidden])){margin-top:9px}
@@ -196,12 +200,18 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <textarea rows="1" maxlength="4000" aria-label="插话内容" placeholder="补充或纠正本次讨论"></textarea>
     <button type="button"><span class="sr">发送</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
   </form>
+  <div id="send-grace" hidden>
+    <span id="send-delay" role="timer"></span>
+    <button type="button" id="send-now">立即发送</button>
+    <button type="button" id="send-undo" aria-keyshortcuts="Escape" title="撤销发送 (Esc)">撤销</button>
+  </div>
   <div role="status" id="receipt"></div>
   <footer><span id="note" role="status"></span><button id="withdraw" hidden>撤回</button></footer>
 </section>
 </div>
 <script>
 'use strict';
+/* send-grace */
 /* inline-format */
 // Keep the renderer in the document, but initialize it only on the first finished answer.
 let renderAnswer;
@@ -277,6 +287,8 @@ function request(method,params) {
     parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
   });
 }
+let replay;
+/* replay-client */
 async function eventCall(action,args={}) {
   const name=['send','withdraw','clear'].includes(action)?'inline_message':'inline_event';
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
@@ -587,9 +599,10 @@ function put(t,backwards=false,paged=false) {
     node(summary,'b',t.sender==='发起方'?'提问':t.sender==='卡片插话'?'插话':t.sender);
     node(summary,'span',(t.prompt||'').trim().replace(/\s+/g,' '));
     node(details,'p',t.prompt+(t.promptClipped?'…（提问预览）':''));
+    const inserts=node(article,'div');
     const body=node(article,'div','','body'), errorEl=node(article,'p','','turn-error');
     errorEl.hidden=true;
-    row={id:t.id,article,body,errorEl,more:node(article,'button','继续展开'),raw:'',total:0,mode:'plain'};
+    row={id:t.id,article,inserts,body,errorEl,more:node(article,'button','继续展开'),raw:'',total:0,mode:'plain'};
     if(t.trace)inspector(row);
     rows.set(t.id,row);
     if(rows.size>16){
@@ -612,6 +625,14 @@ function put(t,backwards=false,paged=false) {
       catch(e){note.textContent=e.message}
       finally{row.more.disabled=false}
     };
+  }
+  if(t.interjections){
+    for(let n=row.inserts.children.length;n<t.interjections.length;n++){
+      const item=t.interjections[n], details=node(row.inserts,'details'), summary=node(details,'summary');
+      node(summary,'b',item.source==='user'?'本人插话':'卡片插话');
+      node(summary,'span',item.prompt.replace(/\s+/g,' '));
+      node(details,'p',item.prompt);
+    }
   }
   row.refresh?.(t);
   row.previous=t.previous;
@@ -694,7 +715,7 @@ function render(t) {
   const follow=first||!latest||following||(!frame&&nearEnd()&&later.hidden);
   const tail=edge(false);
   if(!latest||t.id!==latest.id)latest=t;
-  else latest={...latest,...t,prompt:t.prompt??latest.prompt};
+  else latest={...latest,...t,prompt:t.prompt??latest.prompt,interjections:t.interjections??latest.interjections};
   if(first||rows.has(t.id)||(tail?.next===t.id&&(rows.size<16||follow))){
     const dropping=rows.size===16&&!rows.has(t.id);
     const before=dropping?tail.article.offsetTop-stream.scrollTop:0;
@@ -708,7 +729,7 @@ function render(t) {
   participants(t.model);
   // The old turn briefly has canSend=false before the next snapshot.
   // Keep the editor mounted so the host does not shrink and regrow the iframe.
-  if(t.next){idleAt=0;submit.disabled=true;return}
+  if(t.next){idleAt=0;submit.disabled=true;grace?.update();return}
   const status=labels[t.status]||t.status;
   if(state.textContent!==status){state.textContent=status;if(!first)appear(state)}
   state.className=running?'live':t.status==='completed'?'done':'failed';
@@ -797,35 +818,37 @@ function updateRoute() {
   if(reply.selectedOptions[0].disabled)reply.value=b?'b':'a';
   const respond=reply.value;
   const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
-  permissions.hidden=form.hidden||respond!=='b';
+  const steer=live&&current?.canSteer&&respond==='b';
+  permissions.hidden=form.hidden||respond!=='b'||!!steer;
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
-    (respond==='b'&&preview?.blocked);
+    (respond==='b'&&!steer&&preview?.blocked);
   for(const select of [to,reply]){
     const label=select.previousElementSibling.firstElementChild;
     const text=select.selectedOptions[0].textContent;
     if(label.textContent!==text)label.textContent=text;
   }
-  const action=b&&live?(respond==='b'?'排队插话':'排队'):(respond==='none'?'同步':'发送');
+  const action=steer?'本轮插话':b&&live?(respond==='b'?'排队插话':'排队'):(respond==='none'?'同步':'发送');
   submit.title=action;
   submit.firstElementChild.textContent=action;
   let status=current?.note||'';
-  if(!live&&status==='已启动第 '+current.round+' 轮。')status='';
+  if(!live&&(status==='已启动第 '+current.round+' 轮。'||status.startsWith('对方已受理本轮插话')))status='';
   if(current?.pending)status+='关闭卡片不会撤回，重启 MCP 会丢失排队消息。';
   else if(current?.noticeId)status='接收方补充已保存，随下轮公开请求发出。'+(duplicate?'请先撤回再同步新内容。':'');
   if(!form.hidden&&!current?.pending){
     if(unsupported)status+=respond==='a'?'客户端无法向 '+senderName+' 提交回复请求。':'客户端无法静默同步给 '+senderName+'。';
     else if(!status)status=respond==='none'?'仅补充上下文，不启动模型。':
       respond==='a'?'由 '+senderName+' 回答。'+(b?'接收方补充随下轮公开请求发出。':''):
-      preview?.blocked?'':(live?'本轮成功后启动下一轮，排队时可撤回。':'在原会话中继续，将使用一次模型额度。');
+      steer?'沿用本轮权限，插话可能增加推理用量。':preview?.blocked?'':(live?'本轮成功后启动下一轮，排队时可撤回。':'在原会话中继续，将使用一次模型额度。');
   }
   if(note.textContent!==status)note.textContent=status;
+  grace?.update();
 }
 to.onchange=()=>{reply.value=to.value==='a'?'a':'b';updateRoute()};
 reply.onchange=updateRoute;
 async function tellHost(prompt,answer) {
-  const line=answer?'协作卡片插话，请仅由你回答，不要转发或启动其他模型。':
-    '协作卡片补充，仅供发起方知悉，请勿回应、复述或转发。';
+  const line=answer?'用户通过协作卡片向你插话。请仅由你回答，不要转发或启动其他模型。':
+    '用户通过协作卡片同步给你，仅供知悉。请勿回应、复述或转发。';
   const text=line+'\n'+prompt;
   const next=[...context,text].slice(-4);
   const result=answer?await request('ui/message',{role:'user',content:[{type:'text',text}]}):
@@ -843,7 +866,7 @@ async function post(action) {
   let sentB=false;
   try{
     if(b){
-      const fields=action==='send'?{prompt,silent:responder!=='b'}:action==='clear'?{notice_id:current.noticeId}:{};
+      const fields=action==='send'?{prompt,silent:responder!=='b',...(responder==='b'&&current.canSteer?{steer:true}:{})}:action==='clear'?{notice_id:current.noticeId}:{};
       const r=await eventCall(action,{task:id,...fields});
       sentB=true;
       if(current?.id===id){
@@ -868,9 +891,15 @@ async function post(action) {
     updateRoute();if(b)wake();
   }
 }
-submit.onclick=e=>{if(e.isTrusted)void post('send')};
-withdraw.onclick=e=>{if(e.isTrusted)void post(current?.pending?'withdraw':'clear')};
-refresh.onclick=wake;
+const grace=replay?undefined:createSendGrace({
+  input,submit,refresh:updateRoute,send:()=>post('send'),
+  target:()=>!closed&&!replay&&current?.canSend&&!current.next&&!form.hidden&&
+    JSON.stringify([current.id,current.round,current.status,!!current.canSteer,to.value,reply.value]),
+  changed:()=>{receipt.textContent='发送条件已变化，已取消发送并保留草稿。'}
+});
+submit.onclick=e=>{if(e.isTrusted)grace?.start()};
+withdraw.onclick=e=>{if(e.isTrusted){grace?.cancel();void post(current?.pending?'withdraw':'clear')}};
+refresh.onclick=()=>{grace?.cancel();wake()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function applyHostContext(ctx) {
   if(!ctx||typeof ctx!=='object')return;
@@ -884,6 +913,7 @@ function applyHostContext(ctx) {
 }
 function teardown(){
   closed=true;
+  grace?.reset();
   clearTimeout(timer);
   stopMotion();
   resize?.disconnect();

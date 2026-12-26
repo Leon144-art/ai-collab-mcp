@@ -13,6 +13,7 @@ const input = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('levels'), target, model: selection.shape.model }),
   z.strictObject({ action: z.literal('new'), target, choice: selection.extend({ prompt: z.string().trim().min(1).max(100000) }) }),
   z.strictObject({ action: z.literal('compact'), target, focus: z.string().trim().max(4000).optional(), confirm: z.literal(true) }),
+  z.strictObject({ action: z.literal('steer'), target, prompt: z.string().trim().min(1).max(4000) }),
   z.strictObject({ action: z.enum(['send', 'queue']), target, prompt: z.string().trim().min(1).max(100000), direct: z.boolean() }),
   z.strictObject({ action: z.enum(['withdraw', 'take', 'stop', 'clear']), target }),
   z.strictObject({ action: z.literal('release'), target, acknowledgeHistory: z.boolean() }),
@@ -114,6 +115,7 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
       panels.get(root)!.tracking = report.task_id;
       return '已启动原生压缩，等待平台确认。';
     }
+    if (action.action === 'steer') return manager.steer(t, action.prompt, 'user');
     if (action.action === 'send') return deliver(action);
     if (action.action === 'stop') {
       const task = await checked(t);

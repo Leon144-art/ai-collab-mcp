@@ -80,11 +80,12 @@ function send(event: string, data: unknown, source: Feed | 'dashboard' | 'all', 
   else for (const [client, scope] of clients) deliver(client, scope);
 }
 
-function metadata(task: Task) {
+function metadata(task: Task, delta = false) {
   const { cwd, access, contextMode, sessionPolicy, sessionId, resumeSessionId, effort, model, requestedModel,
     reportedModel, verbosity, reasoningSummary, autoCompactTokens, capabilities, shellNetworkDomains, timeoutSeconds,
     requireVerifiedReadBoundary, startedAt, finishedAt, executionMs, firstEventMs, exitCode, usageReports, operation, compaction } = task;
-  return { modelReport: modelReport(task), cwd, access, contextMode, sessionPolicy, sessionId, resumeSessionId, effort, model, requestedModel,
+  return { canSteer: operator && active(task.status) && !!task.steerKey || undefined, interjections: delta ? undefined : task.interjections,
+    modelReport: modelReport(task), cwd, access, contextMode, sessionPolicy, sessionId, resumeSessionId, effort, model, requestedModel,
     reportedModel, verbosity, reasoningSummary, autoCompactTokens, capabilities, shellNetworkDomains, timeoutSeconds,
     requireVerifiedReadBoundary, startedAt, finishedAt, executionMs, firstEventMs, exitCode, usageReports, operation, compaction };
 }
@@ -149,7 +150,7 @@ class Feed {
         if (task.parentId !== this.previous) throw new Error('Invalid chain.');
         if (!task.continuedBy) operator?.observe(task);
         const observed = this.subscribers || (this.onDashboard && dashboards);
-        const revision = id + (active(task.status) ? 'running' : task.status);
+        const revision = id + (active(task.status) ? 'running' + !!task.steerKey + (task.interjections?.length ?? 0) : task.status);
         const changed = this.last !== revision;
         const traceChanged = active(task.status) && task.trace && (!task.privateTurn || operator);
         // Even with every socket disconnected, an update invalidates the
@@ -163,7 +164,7 @@ class Feed {
           this.last = revision;
           if (observed) send('turn', visibleTurn(task, this), this);
         } else if (observed && traceChanged) {
-          send('trace', { id, meta: metadata(task), trace: traceSummary(task) }, this);
+          send('trace', { id, meta: metadata(task, true), trace: traceSummary(task) }, this);
         }
         if (!task.continuedBy) break;
         if (this.ids.has(task.continuedBy)) throw new Error('Invalid chain.');

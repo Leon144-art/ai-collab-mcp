@@ -522,7 +522,7 @@ function createTurn(t,thread) {
   question.setAttribute('aria-label','提问');
   const request = node('div','actions request');
   line.append(request);
-  entry.append(line,question);
+  entry.append(line,question,view.inserts = node('div'));
   disclosure(view,request,'请求详情',onDemand('request',renderRequest));
   request.append(copyButton('提问',() => view.t.question));
   const sender = node('div','sender reply');
@@ -549,6 +549,11 @@ function update(view,t,first = false) {
   const prev = view.t;
   const next = view.t = {...prev,...t,meta:{...prev.meta,...t.meta},trace:{...prev.trace,...t.trace}};
   const {model,trace,answer,status} = next;
+  for (const i of (next.meta.interjections ?? []).slice(view.inserts.children.length)) {
+    const row = node('details');
+    row.append(node('summary','',i.source === 'user' ? '本人同轮插话' : '卡片同轮插话'),node('p','',i.prompt));
+    view.inserts.append(row);
+  }
   if (first || model !== prev.model) view.model.textContent = view.model.title = model || '';
   if (first || status !== prev.status || answer !== prev.answer || next.error !== prev.error) {
     view.answer.replaceChildren();

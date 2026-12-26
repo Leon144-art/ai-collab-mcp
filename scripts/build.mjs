@@ -92,7 +92,12 @@ try {
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   const safeInlineScript = text => text.replace(/<\/(script)/gi, '<\\/$1');
   const card = await readFile(join(root, 'src/inline.html'), 'utf8');
-  const renderedCard = card
+  const grace = safeInlineScript(await readFile(join(root, 'src/send-grace.js'), 'utf8'));
+  const injectGrace = html => {
+    if (!html.includes('/* send-grace */')) throw new Error('Missing send confirmation placeholder.');
+    return html.replace('/* send-grace */', () => grace);
+  };
+  const renderedCard = injectGrace(card)
     .replace('/* inline-format */', () => safeInlineScript(format.outputFiles[0].text))
     .replace('/* inline-markdown */', () => safeInlineScript(inlineMarkdown.outputFiles[0].text));
   if (renderedCard.includes('/* inline-format */') || renderedCard.includes('/* inline-markdown */')) {
@@ -100,7 +105,7 @@ try {
   }
   await writeFile(join(staging, 'inline.html'), renderedCard);
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
-  await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
+  await writeFile(join(staging, 'composer.html'), injectGrace(await readFile(join(root, 'src/composer.html'), 'utf8')));
   await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));
   // Publish only after all entry points and notices have been generated successfully.
   if (portable) {
