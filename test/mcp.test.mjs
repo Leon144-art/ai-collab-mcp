@@ -136,14 +136,14 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     assert.equal((await client.callTool({ name: 'get_task', arguments: { task_id: waited.task_id, wait_seconds: 46 } })).isError, true);
     const statusOnly = JSON.parse((await client.callTool({ name: 'get_task', arguments: { task_id: waited.task_id, wait_seconds: 45, include_result: false } })).content[0].text);
     assert.equal(statusOnly.result, undefined);
-    const nextWaited = JSON.parse((await client.callTool({ name: 'continue_task', arguments: { task_id: waited.task_id, conversation_id: launchId, prompt: 'waited follow-up', wait_until_done: true } })).content[0].text);
+    const nextWaited = JSON.parse((await client.callTool({ name: 'continue_task', arguments: { task_id: waited.task_id, conversation_id: launchId, prompt: 'waited follow-up', effort: 'high', wait_until_done: true } })).content[0].text);
     assert.equal(nextWaited.result, 'fixture:waited follow-up');
     const continuedDetails = await client.callTool({ name: 'get_task', arguments: { task_id: nextWaited.task_id, details: true, conversation_id: launchId } });
     const route = JSON.parse(continuedDetails.content[0].text).route;
     assert.equal(route.conversation_id, launchId);
     assert.equal(route.sender, 'initiator');
     assert.equal(route.reply.in_reply_to, nextWaited.task_id);
-    assert.equal(JSON.parse(continuedDetails.content[0].text).model_parameters.effort, 'new-level');
+    assert.equal(JSON.parse(continuedDetails.content[0].text).model_parameters.effort, 'high');
     const compactWaited = JSON.parse((await client.callTool({ name: 'control_session', arguments: { task_id: nextWaited.task_id, operation: 'compact', wait_until_done: true } })).content[0].text);
     assert.equal(compactWaited.status, 'completed');
     const pending = JSON.parse((await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'HANG_FIXTURE', model: 'fixture-model', inherit_model_config: false, wait_seconds: 1 } })).content[0].text);

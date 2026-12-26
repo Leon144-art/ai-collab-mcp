@@ -64,6 +64,7 @@ export const continueSchema = z.object({
   task_id: z.string(),
   prompt: z.string().trim().min(1).max(100_000),
   context: startSchema.shape.context.describe('New reference material only.'),
+  effort: startSchema.shape.effort.describe('Optional native level for this and later turns. Omit to keep the previous level. Never changes the model ID.'),
   timeout_seconds: z.number().int().min(5).max(3600).optional(),
   web: webOverride,
   capabilities: capabilitySchema.optional().describe('Omit to keep session tools. An explicit list replaces them for this and later turns.'),
@@ -405,9 +406,24 @@ export class Manager {
     card?: TurnTarget & { preview: ReturnType<typeof turnPermissions> };
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
+    // Probe only an explicit override, outside the task lock and without loading saved defaults.
+    const checked = data.effort === undefined ? undefined : await this.store.read(data.task_id, data.conversation_id, false);
+    if (checked) {
+      const blocked = continuationBlock(checked);
+      if (blocked) throw new Error(`Cannot resume this turn: ${blocked}.`);
+      await this.modelConfiguration.resolve(checked.provider, {
+        model: checked.model, effort: data.effort, inheritModelConfig: false,
+      }, model => this.modelPolicy.assertAllowed(checked.provider, model, {
+        access: checked.access, contextMode: checked.contextMode, capabilities: data.capabilities,
+      }));
+    }
     return this.store.locked(async () => {
       const tasks = await this.capacity();
-      const parent = await this.store.read(data.task_id, data.conversation_id);
+      // Links and authorization need only metadata. Recheck the target and policy after the probe.
+      const parent = await this.store.read(data.task_id, data.conversation_id, false);
+      if (checked && (checked.rootId !== parent.rootId || checked.provider !== parent.provider || checked.model !== parent.model)) {
+        throw new Error('Continuation target changed during effort validation.');
+      }
       if (userTarget) assertTurn(parent, userTarget);
       if (card) {
         assertTurn(parent, card);
@@ -454,10 +470,10 @@ export class Manager {
         ...(control ? { operation: control.operation, controlOptions: control.options } : { source: card ? 'card' : userTarget ? 'user' : 'initiator' }),
         ...taskCapabilities,
         model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
-        effort: parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,
+        effort: data.effort ?? parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,
         autoCompactTokens: parent.autoCompactTokens, requestedModel: parent.requestedModel,
         modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
-        modelConfigSources: parent.modelConfigSources,
+        modelConfigSources: data.effort === undefined ? parent.modelConfigSources : { ...parent.modelConfigSources, effort: 'task' },
         sessionPolicy: parent.sessionPolicy ?? 'resumable', sessionName: parent.sessionName,
         ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, direct ? false : view, parent)),
         requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
