@@ -3,7 +3,9 @@ import type { Task } from '../types.js';
 import { ui } from '../locale.js';
 
 export type Confirm = (task: Task, text: string, signal: AbortSignal) => Promise<boolean>;
-const confirm: Confirm = async (task, text, signal) => (await import('../local-dialog.js')).approveAction(task, text, signal);
+const confirm: Confirm = async (task, text, signal) => process.env.AI_COLLAB_CARD_REVIEW === '1'
+  ? (await import('../worker-approval.js')).askCard(task, text, signal)
+  : (await import('../local-dialog.js')).approveAction(task, text, signal);
 
 // Each worker owns one turn. Only keep an abort handle during an actual prompt.
 // The worker revalidates cancellation and policy before sending a prepared reply.

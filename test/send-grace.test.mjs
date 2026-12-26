@@ -241,3 +241,25 @@ test('new session uses the same grace period and checks the destination and mode
   assert.equal(page.sent[0].choice.model,'other');
   assert.equal(page.sent[0].choice.prompt,input.value);
 });
+
+test('permission dialog accepts one trusted action, escapes paths and keeps the credential out of the DOM',async()=>{
+  const page=editor('inline');
+  const dialog=page.el('#approval'), allow=page.el('#allow'), deny=page.el('#deny');
+  dialog.showModal=()=>{dialog.open=true};
+  dialog.close=()=>{dialog.open=false};
+  page.run(`showApproval({token:'opaque',text:'sample',expires:Date.now()+90000,recipient:'model',
+    cwd:'/workspace',paths:[{directory:true,path:'/example/<b>data</b>'}]},task.id)`);
+  assert.equal(dialog.open,true);
+  assert.equal(dialog.querySelector('b'),null);
+  assert.equal(dialog.querySelector('code').textContent,'/example/<b>data</b>');
+  assert.ok(!dialog.outerHTML.includes('opaque'));
+  await allow.onclick({isTrusted:false});
+  assert.equal(page.sent.length,0);
+  void allow.onclick(trusted);
+  void deny.onclick(trusted);
+  assert.equal(page.sent.length,1);
+  assert.deepEqual(page.sent[0].params.arguments,{key:'key',task:'t1',action:'allow',token:'opaque'});
+  page.run('showApproval()');
+  assert.equal(dialog.open,false);
+  assert.ok(!dialog.textContent.includes('/example'));
+});
