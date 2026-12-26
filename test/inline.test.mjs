@@ -308,6 +308,32 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   });
   await capable.flush();
   assert.equal(capable.document.getElementById('to').value, 'ab');
+
+  // Teardown while a sync RPC is in-flight ignores the late response and stops polling.
+  const inflight = boot();
+  inflight.deliver({ jsonrpc: '2.0', id: 1, result: { hostCapabilities: {}, hostContext: { theme: 'light' } } });
+  await inflight.flush();
+  const key = randomUUID(), taskId = randomUUID();
+  inflight.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: { key, task: taskId } } } });
+  const syncCall = inflight.sent.find(m => m.method === 'tools/call' && m.params?.name === 'inline_event');
+  assert.ok(syncCall);
+  const countBeforeTeardown = inflight.sent.length;
+  inflight.deliver({ jsonrpc: '2.0', id: 'td-2', method: 'ui/resource-teardown', params: {} });
+  assert.deepEqual(inflight.sent[countBeforeTeardown], { jsonrpc: '2.0', id: 'td-2', result: {} });
+  inflight.deliver({
+    jsonrpc: '2.0', id: syncCall.id,
+    result: {
+      content: [{ type: 'text', text: JSON.stringify({
+        revision: 'r1', id: taskId, round: 1, previous: null, status: 'completed',
+        model: 'gpt-6.3-astra', sender: '发起方', canSend: false, prompt: 'q',
+        text: 'late reply', total: 10, offset: 0,
+      }) }],
+    },
+  });
+  await inflight.flush();
+  assert.equal(inflight.document.getElementById('turns').children.length, 0);
+  assert.equal(inflight.sent.length, countBeforeTeardown + 1);
+  assert.equal(inflight.timers.size, 0);
 });
 
 test('inline card renders safe Markdown on terminal turns, preserves pagination and gates links', async () => {
@@ -456,6 +482,27 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   host.context.put({ ...baseTurn, id: 't3', status: 'completed', text: part1, total: full.length, offset: 0 });
   assert.equal(paged.raw, full);
   assert.equal(paged.more.hidden, true);
+
+  // Truncated URL across pagination boundary must stay non-clickable until full text loads.
+  const splitLinkFull = '查看 [文档](https://example.com.org/docs?a=1&b=2) 说明';
+  const domainSplit = splitLinkFull.indexOf('.org');
+  const truncated = host.context.put({
+    ...baseTurn, id: 't5', status: 'completed',
+    text: splitLinkFull.slice(0, domainSplit), total: splitLinkFull.length, offset: 0,
+  });
+  assert.equal(truncated.more.hidden, false);
+  assert.equal(truncated.body.querySelector('button.md-link'), null);
+  host.context.moreText(truncated, {
+    ...baseTurn, id: 't5', status: 'completed',
+    text: splitLinkFull.slice(domainSplit), total: splitLinkFull.length, offset: domainSplit,
+  });
+  assert.equal(truncated.more.hidden, true);
+  const fullLinkBtn = truncated.body.querySelector('button.md-link');
+  assert.equal(fullLinkBtn?.title, 'https://example.com.org/docs?a=1&b=2');
+  const beforeFullClick = host.sent.length;
+  fullLinkBtn.onclick({ isTrusted: true });
+  assert.equal(host.sent.length, beforeFullClick + 1);
+  assert.deepEqual(host.sent.at(-1).params, { url: 'https://example.com.org/docs?a=1&b=2' });
 
   // Failed turn with partial text renders Markdown body and plain-text error separately.
   const failed = host.context.put({ ...baseTurn, id: 't4', status: 'failed', text: '**已产出部分**', total: 10, error: '<raw error>' });

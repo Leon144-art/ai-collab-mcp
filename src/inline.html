@@ -310,6 +310,7 @@ function setPlain(row,value,arriving){
     row.body.textContent=value;
     row.mode='plain';
     row.renderedRaw=undefined;
+    row.linksEnabled=false;
   }else{
     const text=row.body.firstChild;
     if(text&&text.nodeType===3&&value.startsWith(text.data)){
@@ -318,16 +319,18 @@ function setPlain(row,value,arriving){
   }
   if(arriving)appear(row.body);
 }
-function setMarkdown(row,raw,arriving){
-  if(row.mode==='markdown'&&row.renderedRaw===raw)return;
+function setMarkdown(row,raw,arriving,complete){
+  const allowLinks=!!complete&&!!caps.openLinks;
+  if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks)return;
   try{
     inlineMarkdown.renderInlineMarkdown(row.body,raw,{
-      canOpenLink:()=>!!caps.openLinks,
+      canOpenLink:()=>allowLinks,
       openLink:openExternalLink,
       jumpToNote:jumpInsideStream,
     });
     row.mode='markdown';
     row.renderedRaw=raw;
+    row.linksEnabled=allowLinks;
     if(arriving)appear(row.body);
   }catch{
     setPlain(row,raw,arriving);
@@ -341,7 +344,7 @@ function moreText(row,t) {
     row.raw=(row.raw||'')+t.text;
     row.total=t.total;
     if(live)setPlain(row,row.raw,false);
-    else setMarkdown(row,row.raw,false);
+    else setMarkdown(row,row.raw,false,row.raw.length>=row.total);
   }else{
     const preserved=!live&&row.raw&&row.raw.length>t.text.length&&t.total===row.total&&row.raw.startsWith(t.text);
     if(!preserved){
@@ -351,7 +354,7 @@ function moreText(row,t) {
     if(live){
       setPlain(row,row.raw||t.error||t.progress||'等待回复…',arriving);
     }else if(row.raw){
-      setMarkdown(row,row.raw,arriving);
+      setMarkdown(row,row.raw,arriving,row.raw.length>=row.total);
     }else{
       setPlain(row,t.error||'',arriving);
     }
@@ -594,7 +597,7 @@ function put(t,backwards=false,paged=false) {
       const offset=row.raw.length;
       try{
         const chunk=await eventCall('more',{task:row.id,offset});
-        if(rows.get(row.id)!==row||chunk.id!==row.id||chunk.offset!==row.raw.length)return;
+        if(closed||rows.get(row.id)!==row||chunk.id!==row.id||chunk.offset!==row.raw.length)return;
         stopMotion();
         const top=stream.scrollTop;
         moreText(row,chunk);
@@ -726,12 +729,14 @@ async function sync(){
     const revision=urgent?undefined:current?.revision;
     urgent=false;
     const t=await eventCall('sync',{revision});
+    if(closed)return;
     if(!t.unchanged){
       // During a rolling upgrade a v2 server has no reverse links. If
       // the host supplied the immediately preceding anchor, recover that turn.
       if(!latest&&t.previous===undefined&&requestedId&&requestedId!==t.id){
         try{
           const prior=await eventCall('sync',{task:requestedId});
+          if(closed)return;
           if(prior.next===t.id&&prior.round+1===t.round)put(prior,true,true);
         }catch{ /* the current turn is still usable */ }
       }
@@ -739,7 +744,7 @@ async function sync(){
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
     if(idleAt&&Date.now()-idleAt>=35000&&!urgent)again=false;
-  }catch(e){again=false;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
+  }catch(e){again=false;if(closed)return;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
   finally{syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}
 }
 function showPermissions(t) {
@@ -894,7 +899,7 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
   caps=result.hostCapabilities||{};
   applyHostContext(result.hostContext);
   if(!hasTextCap(caps.updateModelContext))to.value='b';
-  for(const row of rows.values())if(row.mode==='markdown'){row.renderedRaw=undefined;setMarkdown(row,row.raw,false)}
+  for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,row.raw,false,row.raw.length>=row.total);
   notify('ui/notifications/initialized');
   let previous=0;
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
