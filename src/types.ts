@@ -5,6 +5,7 @@ import type { TaskCapability } from './task-capabilities.js';
 export const modelEnvironmentKeys = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_EFFORT_LEVEL'] as const;
 export type Access = 'read-only' | 'workspace-write';
 export type SessionPolicy = 'resumable' | 'single-use';
+export const inlineIdleMs = 35_000;
 export type TaskView = boolean | 'native' | 'inline';
 export type Status = 'starting' | 'running' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
 export const active = (status: Status) => status === 'starting' || status === 'running';

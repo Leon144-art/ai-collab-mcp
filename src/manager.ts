@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { assertTurn, messageRoute, modelReport, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
-import { active, type Settings, type Task, type TaskView } from './types.js';
+import { active, inlineIdleMs, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
 import { ModelConfiguration } from './model-config.js';
 import { effortPattern } from './effort.js';
@@ -97,7 +97,7 @@ export function continuationBlock(task: Task): string | null {
   return null;
 }
 
-export function summary(original: Task) {
+export function summary(original: Task, parent?: Task) {
   const task = publicTurn(original);
   const blocked = continuationBlock(task) ?? (task.privateTurn && !task.sharedAgain ? 'private_context' : null);
   return {
@@ -105,6 +105,9 @@ export function summary(original: Task) {
     view: task.inlineView ? 'inline' as const : task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
     access: task.access, context_mode: task.contextMode, round: task.round,
     parent_id: task.parentId, continued_by: task.continuedBy,
+    // A gap is only a hint. The host owns visibility and a user can refresh any card.
+    ...(task.inlineView && parent?.finishedAt && Date.parse(task.createdAt) - Date.parse(parent.finishedAt) >= inlineIdleMs
+      ? { inlineMayBePaused: true } : {}),
     ...(task.sessionName ? { session_name: task.sessionName } : {}),
     session_id: task.sessionId, created_at: task.createdAt, started_at: task.startedAt,
     finished_at: task.finishedAt, progress: task.progress, error: task.error,
@@ -162,7 +165,7 @@ export class Manager {
   }
 
   private async currentSummaries(tasks: Task[]) {
-    const results = tasks.map(summary);
+    const results = tasks.map(task => summary(task));
     if (!results.some(result => result.can_continue)) return results;
     // One fresh policy read for an entire listing; task history eligibility is separate.
     let policy: Awaited<ReturnType<ModelPolicy['read']>> | undefined;
@@ -480,7 +483,7 @@ export class Manager {
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
       };
-      return summary(await this.launch(task, parent));
+      return summary(await this.launch(task, parent), parent);
     });
   }
 

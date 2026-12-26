@@ -1,3 +1,5 @@
+export { inlineIdleMs } from './types.js';
+
 // Plain text projections of recorded events. No evaluation, file lookups or extra model calls.
 const groups = new Map<string,string>();
 for (const [action,names] of [

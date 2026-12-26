@@ -50,9 +50,10 @@ async function startedResponse(report: ReturnType<typeof summary>, seconds: numb
   signal.throwIfAborted();
   const waiting = !!seconds || untilDone;
   const inline = report.view === 'inline' ? {
-    view: 'inline', view_hint: report.parent_id
-      ? 'Reuse the card; call show_collaboration only if absent.'
-      : 'Call show_collaboration once with task_id.',
+    view: 'inline', view_hint: !report.parent_id ? 'Call show_collaboration once with task_id.'
+      : report.inlineMayBePaused
+        ? 'Previous card may be paused. Call show_collaboration once with this task_id unless a visible card is syncing.'
+        : 'Reuse a visible syncing card. If missing, paused or out of view, call show_collaboration once with this task_id.',
   } : undefined;
   // An open page can follow immediately. Otherwise issue a fresh URL only when we can return it.
   const shown = display ? await showTask(manager.store, report.task_id, waiting ? 'connected' : 'dashboard') : undefined;
@@ -87,7 +88,7 @@ server.registerTool('get_collaboration_guidance', {
   audience: 'initiator', delivery: { mode: 'pending_tool_response', option: 'wait_until_done:true',
     answer_lookup_default: 'wait_until_stopped', default_views: await viewDefaults(manager.settings.viewDefaultsPath),
     unsolicited_model_wakeup: false, recommended_client_tool_timeout_seconds: 3660,
-    display: 'Omit view unless the user specifies it. For inline, launch without waiting, call show_collaboration once per conversation, then wait once with get_task. Do not open the dashboard for inline tasks.',
+    display: 'Omit view unless the user specifies it. For inline, launch without waiting, call show_collaboration once, then wait once with get_task. Reuse visible syncing cards on follow-up. Do not open the dashboard for inline tasks.',
     note: 'The bridge waits locally and returns the answer once the task stops. No model polling is needed. Aborting/disconnecting stops waiting, not the task; use cancel_task to stop work. The host timeout must cover task runtime (up to 3600 seconds).' },
 } : input.capability ? {
   audience: 'initiator', task_capabilities: (input.recipient ? [input.recipient] : providerIds).map(provider => describeTaskCapability(provider, input.capability!)),
@@ -140,7 +141,7 @@ server.registerTool('get_task', {
 
 server.registerTool('continue_task', {
   description: 'Resume the latest stopped turn, including failures with a session ID. Send only new instructions and evidence. '
-    + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Reuse an existing inline card. Wait once for the answer.',
+    + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Follow view_hint for inline cards. Wait once for the answer.',
   inputSchema: continueSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {

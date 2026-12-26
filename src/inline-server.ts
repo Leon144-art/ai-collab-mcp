@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Manager } from './manager.js';
 
-const uri = 'ui://ai-collab/conversation-v5.html';
+const uri = 'ui://ai-collab/conversation-v6.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -35,7 +35,7 @@ export function registerInline(server: McpServer, manager: Manager) {
   });
   server.registerTool('show_collaboration', {
     title: '协作对话',
-    description: 'Attach one inline card to an existing conversation. Reuse it for later turns. Enable input only for requested user interjections.',
+    description: 'Attach the latest turn of an existing conversation. Reuse visible syncing cards. Reattach once if paused or out of view. Enable input only for requested user interjections.',
     inputSchema: z.strictObject({
       task_id: uuid, allow_input: z.boolean().optional(),
       initiator_model: z.string().trim().min(1).max(128).regex(/^[^\p{Cc}\p{Cf}]+$/u).optional()
