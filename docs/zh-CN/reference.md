@@ -6,11 +6,11 @@
 
 示例中的平台和模型仅用于说明参数。源码路径相对仓库根目录。
 
-按工具查阅 [get_collaboration_guidance](#get_collaboration_guidance按需) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [control_session](#control_session按需原生操作) · [cancel_task](#cancel_task)
+按工具查阅 [get_collaboration_guidance](#get_collaboration_guidance按需) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [control_session](#control_session按需原生操作) · [cancel_task](#cancel_task) · [show_collaboration](#挂载与显示)
 
 ## DeepSeek Harness
 
-作为发起方，在构建后运行 `node scripts/client-config.mjs dsh`，把输出的 `servers.ai-collab` 合并到 DSH 的 `mcp-manager.config.servers` 下，保留其他服务。重新加载客户端。各端指向同一服务和状态目录即可共享协作记录。
+作为发起方，在构建后运行 `node scripts/client-config.mjs dsh`，把输出的 [`servers.ai-collab` 条目](../../examples/dsh-mcp.json)合并到 DSH 的 `mcp-manager.config.servers` 下，保留其他服务。重新加载客户端。各端使用同一状态目录和[历史空间](#历史空间与单会话清理)即可共享协作记录。
 
 作为接收方，在 DSH 的 Models 页面为 `deepseek-official` 保存凭据，或在 MCP 服务环境中设置 `DEEPSEEK_API_KEY`。默认仅 DSH 子进程接收该变量。协作任务通过临时配置层启用 DSH 内置的本地凭据插件，已保存的凭据优先于环境变量。此设置不修改全局 headless 配置。请使用支持 `headless --patch --json` 的 DSH。若服务进程找不到 `dsh`，请在各发起端的 MCP 环境中设置 `AI_COLLAB_DSH_BIN` 为可执行文件的绝对路径。保留构建输出中的 `dsh-readonly.yml`。
 
@@ -20,7 +20,7 @@ DSH 接收任务仅支持 clean、只读、可续聊模式，不支持网页、S
 
 ## 指定已有会话
 
-在 macOS 上首次调用 `start_task` 时可传 `resume_session_id`。Codex 和 Antigravity 使用 CLI 可识别的 UUID，DSH 使用 `session-UUID`。请确认会话空闲且目录一致。仅支持 clean、只读、可续聊，首次消息最多 600 字符，不附加 context、会话名或原生旁看。核对本机弹窗后确认。DSH 会应用所选模型和权限。
+在 macOS 上首次调用 `start_task` 时可传 `resume_session_id`。Codex 和 Antigravity 使用 CLI 可识别的 UUID，DSH 使用 `session-UUID`。请确认会话空闲且目录一致。仅支持 clean、只读、可续聊，首次消息使用纯文本，最多 600 个 UTF-16 码元，不附加 `context`、会话名或原生旁看。核对本机弹窗后确认。DSH 会应用所选模型和权限。
 
 确认框列出目标会话、工作目录、额外工具权限、调用方填写的发起模型和首次消息。首次接入时，CLI 返回匹配的会话 ID 后才显示回复和工具记录。若直到任务结束都未确认 ID，先检查原生会话中是否已收到消息，再按需用 `start_task` 重新确认接入，避免重复发送。使用了 `request_id` 时请为新请求换一个 ID。
 
@@ -91,6 +91,22 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 接入后应能发现 `get_collaboration_guidance`、`start_task`、`get_task`、`continue_task`、`cancel_task`、`control_session`、`show_collaboration` 七个对话工具。另有两个卡片工具 `inline_event`、`inline_message`。支持[侧栏协作回看](#侧栏协作回看)的服务还会注册 `replay_collaboration`、`replay_event`。这些页面工具可能被宿主隐藏，模型无需调用。
 
+### 界面语言
+
+每个 MCP 服务可以单独选择语言。设置覆盖工具标题、内嵌卡片、侧栏回看、本地网页、交互控件和接入已有会话的确认框。插件也使用同一服务。对话原文、文件名、工具输出和上游错误保留原样。语言设置不改变模型选择、Codex 原生会话分组或已保存的记录。
+
+| `AI_COLLAB_LOCALE` | 显示效果 |
+| --- | --- |
+| `zh-CN` 或不设置 | 简体中文，侧栏入口为「协作回看」 |
+| `en` | 英文，侧栏入口为 **Collaboration history** |
+| `auto` | 按顺序取服务进程中 `LC_ALL`、`LC_MESSAGES`、`LANG` 的首个非空值。`en_US.UTF-8` 等英文标记选择英文，其余情况回退到简体中文。桌面客户端的界面语言可能与启动环境不同。 |
+
+初次接入时，在配置命令末尾加上语言，例如 `node scripts/client-config.mjs antigravity en`。`codex`、`claude`、`dsh` 也支持同样的参数。命令只打印配置片段，不写客户端设置。
+
+已接入时，只需在 `ai-collab` 服务的 `env` 里增加该变量。Codex 的 TOML 配置在 `[mcp_servers.ai-collab.env]` 下添加 `AI_COLLAB_LOCALE = "en"`。JSON 配置在已有的 `env` 对象中加入 `"AI_COLLAB_LOCALE": "en"`，保留其他变量。重载 MCP 服务后，打开新卡片或重新打开侧栏入口。已打开的页面保留原语言。单独启动本人交互页时，POSIX 终端可运行 `AI_COLLAB_LOCALE=en npm run interact -- <task_id>`。
+
+不同语言的服务可以共用同一份历史。只读网页在同一语言内复用。切换语言不会启动模型。
+
 ### 从 Antigravity 发起 Codex 协作
 
 在 Antigravity 中按[接入客户端](#接入客户端)合并 `node scripts/client-config.mjs antigravity` 输出的配置。接收任务的是 Codex，运行 MCP 服务的机器需要安装并登录 Codex CLI。由用户按[模型开关](#模型开关)放行目标型号，再用 `get_collaboration_guidance({"topic":"targets","recipient":"codex"})` 核对许可。Antigravity App 可隐藏仅供页面调用的工具，CLI 仍可能列出这些工具。请勿从对话直接调用页面内部接口。支持独立入口的 App 可在 [Plugins → 协作回看](antigravity-replay.md) 选择公开历史。
@@ -153,13 +169,13 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 返回组织协作的简短规则、平台能力，以及自己和目标的使用观察、来源和确定性标签。只选择与当前任务相关的内容；简单任务或已有足够信息时可直接启动。设置 `include_observations: false` 可跳过观察读取。要求返回观察时需同时提供双方平台。返回内容仅供发起方准备，不会自动保存进任务或传给接收方。
 
-已清楚合作安排、只需某类信息时，设置 `topic`：`targets` 查询获准型号，`observations` 查询双方观察，`models` 查询参数格式和许可策略，`efforts` 查询指定模型的思考强度，`permissions` 只返回平台能力及约束说明，`delivery` 说明结果等待和客户端超时要求。例如：
+已清楚合作安排、只需某类信息时，设置 `topic`：`targets` 查询获准型号，`observations` 查询双方观察，`models` 查询参数格式和许可策略，`efforts` 需要同时指定 `recipient` 和 `model` 来查询思考强度，`permissions` 只返回平台能力及约束说明，`delivery` 说明结果等待、客户端超时要求和显示默认值。例如：
 
 ```json
 {"initiator":"codex","recipient":"claude","topic":"observations"}
 ```
 
-观察文件可选。已有观察保留原文、来源和确定性，其他主题不读取观察。模型主题使用 `include_model_config:true` 时才读取本地模型默认值。`topic`、单项 `capability` 和单项 `operation` 互斥；省略这些选择项仍可获取原有完整信息。
+观察文件可选。已有观察保留原文、来源和确定性，其他主题不读取观察。仅 `targets`、`models` 和完整查询支持 `include_model_config:true`，可按需读取本地模型默认值。`topic`、单项 `capability` 和单项 `operation` 互斥；省略这些选择项仍可获取原有完整信息。
 
 能力查询同时提供模型参数格式。需要查看已有模型默认值、按模型保存的设置和本地已知模型时，可显式请求：
 
@@ -194,7 +210,7 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 自定义标题限单行，最多 80 个 UTF-16 码元，会出现在会话列表、本地记录和只读页中，对方也可能看到。可恢复会话首次启动时，Claude Code 使用 `--name`，`codex exec` 和 `agy` 在首条消息前加上 `【主题】`，原生客户端决定最终标题。续聊不重发标题，也不覆盖手动改名。命名不额外调用模型。
 
-启动和续接默认只回传 `task_id` 与 `status`，详细参数保存在任务中。
+启动和续接默认回传 `task_id` 与 `status`，按显示方式附带卡片提示或查看链接等信息。详细参数保存在任务中。
 
 桥接器不设置会话总轮数上限或闲置过期时间，旧记录里的 `maxRounds` 也不再限制续接。每一轮仍需显式调用 `continue_task`，不会自动讨论。并发上限默认 2；满额时明确返回错误，不悄悄排队或重试。
 
@@ -208,6 +224,8 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 - **续聊**　每轮只启动一个 stdio 子进程，续聊用同一个原生 ID 和 `excludeTurns:true`，桥接器不回读整段历史。桌面端可能在生成期间提示会话正由另一个应用占用。等待原生连接释放后再从桌面接手，卡片仍可在本轮发送插话。
 
 ### 模型参数
+
+DSH 使用 [DeepSeek Harness 的模型 ID](#deepseek-harness)，不支持调整思考强度。下表列出其他三个接收平台的参数。
 
 | 参数 | Codex | Claude Code | Antigravity |
 | --- | --- | --- | --- |
@@ -261,7 +279,7 @@ Sonnet 5.5 使用 `claude-sonnet-5-5`。等级含义和支持情况依模型而�
 
 当前范围是上述模型控制项。`temperature / top_p / max_tokens` 等原生 CLI 未暴露的 API 参数，以及尚未接入的 fallback、结构化输出等独立功能，都会被严格参数校验拒绝，不做任意配置透传。
 
-必须有已验证的底层读取边界时，可显式设置 `require_verified_read_boundary: true`。服务在工作目录检查、任务落盘及 CLI 启动前核对能力；不满足就报错，不改用提示词代替。当前 Codex 和 Antigravity 未接入读取白名单，Claude 的原生目录拒读尚未专项实测。三者均无法满足该条件。
+必须有已验证的底层读取边界时，可显式设置 `require_verified_read_boundary: true`。服务在工作目录检查、任务落盘及 CLI 启动前核对能力；不满足就报错，不改用提示词代替。当前 Codex、Antigravity 和 DSH 未接入文件读取边界，Claude Code 的原生文件工具是否拒绝越界读取尚未专项实测。四个平台均无法满足该条件。
 
 该字段不等于文件白名单：当前仍不接受 `allowed_read_paths` 等未实现参数。启动与追问采用严格参数校验，不会静默丢弃这些字段。追问保持原任务条件；已经看过的材料不能靠新提示撤回。
 
@@ -285,11 +303,11 @@ Sonnet 5.5 使用 `claude-sonnet-5-5`。等级含义和支持情况依模型而�
 
 已经读过答案、之后只需检查状态时，设置 `include_result:false`，避免再次返回同一正文。该选项不能与章节、索引或范围选择混用；无效组合会明确报错。
 
-运行中默认只返回状态。停止后的回答不超过 8,000 字符时直接返回全文；超过阈值时先返回 `output_total_chars`、`result_index` 和读取提示，不先截取正文开头。阈值可通过宿主环境变量 `AI_COLLAB_INLINE_RESULT_CHARS` 配置，只影响首次回传方式，不限制生成长度。正文始终完整保存在本地。
+运行中默认只返回状态。停止后的回答不超过 8,000 个 UTF-16 码元时直接返回全文；超过阈值时先返回 `output_total_chars`、`result_index` 和读取提示，不先截取正文开头。阈值可通过宿主环境变量 `AI_COLLAB_INLINE_RESULT_CHARS` 配置，只影响首次回传方式，不限制生成长度。正文始终完整保存在本地。
 
-索引在本地按需提取原有 Markdown 标题；代码块中的伪标题不会当成章节。单一标题下有大段正文时，同时提供整个章节和可单独读取的小段。无标题时按段落、列表、代码块和长文本范围建立条目。条目包含 ID、标题或类型、原文短摘录及起止位置，不调用模型生成摘要，不要求接收方按固定格式写回答。索引本身较大时分批提供，使用 `index_offset` 继续读取；极端碎片化内容会明确标记索引合并，并保留剩余原文范围。
+索引在本地按需提取原有 Markdown 标题；代码块中的伪标题不会当成章节。单一标题下有大段正文时，同时提供整个章节和可单独读取的小段。无标题时按段落、列表、代码块和长文本范围建立条目。条目包含 ID、标题或类型、原文短摘录及起止位置，不调用模型生成摘要，不要求接收方按固定格式写回答。索引本身较大时分批提供，将 `result_index.next_offset` 作为 `index_offset` 继续读取；极端碎片化内容会明确标记索引合并，并保留剩余原文范围。
 
-需要模型参数、会话和权限信息、续接条件、用量或耗时时，设置 `details:true`。原有详细字段均保留；可同时设 `include_result:false`，避免重复带入正文：
+需要模型参数、会话和权限信息、续接条件、用量或耗时时，设置 `details:true`。可同时设 `include_result:false`，避免重复带入正文。
 
 普通失败回报最多给出 384 个 UTF-16 单元的诊断，列表每项最多 128 个。过长时标出 `error_truncated`，同一错误不再同时充当默认答案。需要完整已保存诊断时用 `details:true, include_result:false`。原生错误中有可取回的正文时也可显式取全文。
 
@@ -306,7 +324,7 @@ Sonnet 5.5 使用 `claude-sonnet-5-5`。等级含义和支持情况依模型而�
 {"task_id":"任务 ID","index_offset":24}
 ```
 
-显式 `include_result:true` 可一次取得全文；指定章节可一次读取多段，并按原文顺序合并重叠范围。显式范围仍带必要的截断和后续位置标记，但不再设 60,000 字符单次上限；省略 `output_limit` 表示读取剩余部分。章节选择不能与范围或索引翻页混用。`include_result:false` 只查状态和已有输出长度，不返回正文或索引。
+显式 `include_result:true` 可一次取得全文；指定章节可一次读取多段，并按原文顺序合并重叠范围。显式范围仍带必要的截断和后续位置标记，但不再设 60,000 字符单次上限；省略 `output_limit` 表示读取剩余部分。章节选择、范围读取和索引翻页需分别请求。索引翻页也不能与 `include_result:true` 混用。`include_result:false` 只查状态和已有输出长度，不返回正文或索引。
 
 范围位置按 UTF-16 单元计算；请求边界落在 emoji、部分数学字符等代理对内部时，会扩展到完整字符，并返回实际 `output_offset` 和 `next_offset`。连续读取使用返回的后续位置，避免漏字或重复。
 
@@ -447,7 +465,7 @@ CLI 进程每轮启动，回答完成后退出；逻辑会话历史另行处理�
 新协作默认开放适配器支持的网页工具，由接收模型自行决定是否使用。开关只改变原生工具权限，不向接收方添加联网指令。网页查询或读取可能向外部服务发送查询词或网址。
 
 - `start_task` 省略 `web` 和 `capabilities` 时使用下表中已接入的搜索和网页读取工具。传 `web:false` 只关闭本轮，传 `web:true` 只开启本轮。
-- `continue_task` 两项都省略时按会话设置执行。比如默认开启时，第二轮传 `web:false`，第三轮省略即可恢复开启。连续临时覆盖也不会改变会话设置。Claude 的命令联网域名在临时关闭时暂停，下一轮恢复。
+- `continue_task` 两项都省略时按会话设置执行。比如默认开启时，第二轮传 `web:false`，第三轮省略即可恢复开启。连续临时覆盖也不会改变会话设置。Claude 继承的命令联网域名在临时关闭时暂停，下一轮恢复。`web:false` 不能与非空的 `shell_network_domains` 同时传入。
 - 要持续设置会话工具，单独给出 `capabilities` 列表（包括空列表）。例如 `capabilities: []` 持续清空附加能力，某一轮临时传 `web:true` 后，下一轮仍为空。显式网页能力与 `web` 开关不要同时传。仅指定 `["shell"]` 不会额外打开网页工具。
 - 开关只管本桥接已接入的网页工具。agy 的 `read_url` 控制网页读取，未验证其能阻止独立的 `search_web`。需要严格禁止任何外部查询时，不能依靠这个设置保证 agy 断网。
 
@@ -475,7 +493,7 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 本机 Claude CLI 2.1.332 的工具开放、sandbox 写入限制和命令网络白名单已用本地模拟 API 驱动验证；网络测试访问公开示例站点，未调用真实模型。WebSearch／WebFetch 的真实服务调用尚未实测。显式编辑授权由发起客户端根据用户请求判断，MCP 服务不充当用户授权系统。
 
-本服务拒绝两个写任务同时操作相同或上下级目录；不同 Git worktree 可以并行。目录规则无法发现两个不相邻目录通过硬链接等方式共享同一文件，外部编辑也不受本服务调度。只读任务可以与写任务并行，但读取过程中内容可能变化；需要稳定审查材料时使用独立副本。
+同一历史空间内，本服务拒绝两个写任务同时操作相同或上下级目录；不同 Git worktree 可以并行。目录规则无法发现两个不相邻目录通过硬链接等方式共享同一文件，外部编辑也不受本服务调度。只读任务可以与写任务并行，但读取过程中内容可能变化；需要稳定审查材料时使用独立副本。
 
 子会话继承 `AI_COLLAB_CHILD` 标记。该标记存在时，MCP 拒绝所有工具调用，包括查询历史、准备信息和取消。这层检查只覆盖本 MCP 接口。同一系统账号下的文件访问仍取决于原生工具和系统权限。
 
@@ -502,9 +520,9 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 #### 挂载与显示
 
-Antigravity 等支持 MCP Apps 的客户端可直接在对话中展示协作卡片。发起 `start_task` 时默认省略 `view`，不等待完成。用户临时指定时才传入对应值。启动结果包含 `"view":"inline"` 时，使用任务 ID 调用一次 `show_collaboration({"task_id":"…"})`。需要本人插话时才加 `"allow_input":true`。卡片也可以附到已有任务。续聊时优先复用可见且仍在同步的卡片。显式等待仍会等待任务结束后再返回，实时展示应先挂载再用 `get_task` 等待。无内嵌能力的客户端照常用 `get_task` 取回回答。主模型需要结果时等待一次即可。
+Codex 和 Antigravity 等支持 MCP Apps 的客户端可直接在对话中展示协作卡片。发起 `start_task` 时默认省略 `view`，不等待完成。用户临时指定时才传入对应值。启动结果包含 `"view":"inline"` 时，使用任务 ID 调用一次 `show_collaboration({"task_id":"…"})`。需要本人插话时才加 `"allow_input":true`。卡片也可以附到已有任务。续聊时优先复用可见且仍在同步的卡片。显式等待仍会等待任务结束后再返回，实时展示应先挂载再用 `get_task` 等待。无内嵌能力的客户端照常用 `get_task` 取回回答。主模型需要结果时等待一次即可。
 
-卡片默认用「明暗灰阶」，明暗优先跟随客户端，未指定时跟随系统。右上角的调色盘可选「跟随客户端」，使用客户端通过 MCP Apps 提供的背景色和文字色。两色需能解析为不透明的 sRGB 颜色，与指定明暗一致，文字对比度至少为 4.5∶1。配色缺失或不适用时，该选项变灰，已选择跟随的卡片暂用明暗灰阶，收到可用配色后自动恢复。
+卡片默认用「明暗灰阶」，明暗优先跟随客户端，未指定时跟随系统。右上角的调色盘可选「跟随客户端」，使用客户端通过 MCP Apps 提供的背景色 `--color-background-primary` 和文字色 `--color-text-primary`。两色需能解析为不透明的 sRGB 颜色，与指定明暗一致，文字对比度至少为 4.5∶1。配色缺失或不适用时，该选项变灰，已选择跟随的卡片暂用明暗灰阶，收到可用配色后自动恢复。
 
 也可以手动固定为纯白、浅灰、深灰、墨黑，或选择随明暗变化的松绿、靛蓝、琥珀、鸢尾。客户端更新配色时保留手动选择。调色盘在卡片内打开，按 Esc 或点外部收起。允许本地存储的客户端会记住选择，受限环境只在当次加载有效。正文和代码分别采用客户端提供的无衬线和等宽字体，缺失时使用本机备用字体。
 
@@ -522,7 +540,7 @@ Antigravity 等支持 MCP Apps 的客户端可直接在对话中展示协作卡�
 
 卡片和回看页优先采用客户端通过 `--font-text-md-size` 提供的正文像素字号，未提供时用 14 px。公式按所在段落字号的 1.21 倍排版。卡片、回看页和独立网页优先使用本机的 Latin Modern Math，页面内置常用字符子集，缺少的符号由系统数学字体补齐。
 
-客户端支持打开外链且正文已加载完整时，点击 HTTP 或 HTTPS 链接会请求客户端打开网页；正文尚未展开完整或客户端不支持时，链接仅供查看。图片只显示文字说明，脚注在卡片对话区内跳转。
+客户端支持 `ui/open-link` 且正文已加载完整时，点击 HTTP 或 HTTPS 链接会请求客户端打开网页；正文尚未展开完整或客户端不支持时，链接仅供查看。图片只显示文字说明，脚注在卡片对话区内跳转。
 
 #### 文件引用
 
@@ -716,6 +734,7 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 | `AI_COLLAB_STATE_DIR` | 源码版 `.state/`，独立包 `~/.local/state/ai-collab-mcp` | 所有客户端共用的本地状态目录 |
 | `AI_COLLAB_CONVERSATIONS_DIR` | 源码版项目 `conversations/`，独立包或指定状态目录时为状态目录内的 `conversations/` | 供人查看的 Markdown 记录目录，与模型上下文分开 |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | 由使用者在宿主配置中指定的绝对路径；任务参数不可覆盖，共享任务的客户端应使用同一策略 |
+| `AI_COLLAB_LOCALE` | `zh-CN` | 本服务的[界面语言](#界面语言)，也可选 `en` 或 `auto`。 |
 | `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | 可选的显示配置绝对路径，独立于模型开关 |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | 自动回传全文的体积阈值；正安全整数，不是生成长度限制 |
 | `AI_COLLAB_MAX_CONCURRENT` | `2` | 活跃任务上限，允许 1–8；共享状态的客户端应使用相同值 |

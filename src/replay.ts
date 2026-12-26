@@ -1,3 +1,4 @@
+import { ui } from './locale.js';
 import { randomUUID } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,7 +17,7 @@ async function recentRoots(path: string) {
   const file = await open(path, 'r');
   try {
     const info = await file.stat();
-    if (!info.isFile()) throw new Error('无效的会话索引。');
+    if (!info.isFile()) throw new Error(ui('无效的会话索引。', 'Invalid conversation index.'));
     const { size } = info;
     const buffer = Buffer.alloc(Math.min(size, windowBytes));
     const { bytesRead } = await file.read(buffer, 0, buffer.length, size - buffer.length);
@@ -50,7 +51,7 @@ export class Replay {
     try { roots = await recentRoots(join(store.records.dir, 'README.md')); }
     catch (error) {
       return { key: this.listKey, items: [], notice: (error as NodeJS.ErrnoException).code === 'ENOENT'
-        ? '暂无会话索引，也可输入完整 ID 打开。' : '无法读取会话索引，请刷新或输入完整 ID。' };
+        ? ui('暂无会话索引，也可输入完整 ID 打开。', 'No index yet. Enter a full ID to open a conversation.') : ui('无法读取会话索引，请刷新或输入完整 ID。', 'Cannot read the index. Refresh or enter a full ID.') };
     }
     let unavailable = false;
     for (const id of roots) {
@@ -62,7 +63,7 @@ export class Replay {
           created: root.createdAt.slice(0, 32) });
       } catch { unavailable = true; }
     }
-    const notice = unavailable ? '部分索引记录不可用。' : !items.length ? '暂时没有可回看的公开会话。' : undefined;
+    const notice = unavailable ? ui('部分索引记录不可用。', 'Some entries are unavailable.') : !items.length ? ui('暂时没有可回看的公开会话。', 'No public conversations yet.') : undefined;
     return { key: this.listKey, items, notice };
   }
 
@@ -70,14 +71,14 @@ export class Replay {
     signal.throwIfAborted();
     const { action, task, key, index, offset } = input;
     if (action === 'list') return this.list(signal);
-    if (!task || !key) throw new Error('请重新选择会话。');
+    if (!task || !key) throw new Error(ui('请重新选择会话。', 'Select the conversation again.'));
     if (action === 'open') {
-      if (key !== this.listKey) throw new Error('请刷新列表后重试。');
+      if (key !== this.listKey) throw new Error(ui('请刷新列表后重试。', 'Refresh the list and try again.'));
       const binding = randomUUID();
       const tail = await this.cards.attach(binding, task, 'replay');
-      if (!tail.rootId || !Number.isSafeInteger(tail.round) || tail.round < 1) throw new Error('会话标识不完整。');
+      if (!tail.rootId || !Number.isSafeInteger(tail.round) || tail.round < 1) throw new Error(ui('会话标识不完整。', 'Incomplete conversation ID.'));
       const turn = await this.cards.handle({ action: 'sync', key: binding, task: tail.id }, signal);
-      if (!('id' in turn) || turn.next) throw new Error('会话已更新，请重新打开。');
+      if (!('id' in turn) || turn.next) throw new Error(ui('会话已更新，请重新打开。', 'The conversation changed. Reopen it.'));
       return { card: { key: binding, task: tail.id, initiator: tail.initiatorModel,
         editor: this.editor ? 'vscode' : undefined }, root: tail.rootId, turn };
     }

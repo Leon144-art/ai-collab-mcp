@@ -1,3 +1,4 @@
+import { ui } from './locale.js';
 import { diagnostic } from './diagnostics.js';
 import { appendFile, mkdir, mkdtemp, open, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -295,7 +296,8 @@ export class Store {
   async checkControl(root: string, operator = false, reclaim = false) {
     const owner = await this.owner(root);
     if (owner && !(operator && (owner.pid === process.pid || (reclaim && !alive(owner.pid))))) {
-      throw new Error(owner.held ? '用户已在另一处接管会话。' : '用户已有排队消息，请等待或先撤回。');
+      throw new Error(owner.held ? ui('用户已在另一处接管会话。', 'The user has taken control elsewhere.')
+        : ui('用户已有排队消息，请等待或先撤回。', 'A user message is queued. Wait or withdraw it first.'));
     }
     return owner;
   }

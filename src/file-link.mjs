@@ -1,3 +1,4 @@
+import { ui } from './browser-locale.mjs';
 import { fileReference } from './file-reference.js';
 
 let active;
@@ -15,7 +16,7 @@ export function fileLink(href, open) {
     active?.remove();
     const panel = active = document.createElement('dialog');
     panel.className = 'file-location';
-    panel.setAttribute('aria-label', '文件位置');
+    panel.setAttribute('aria-label', ui('文件位置', 'File location'));
     const path = document.createElement('div');
     path.textContent = ref.target;
     panel.append(path);
@@ -30,15 +31,15 @@ export function fileLink(href, open) {
       };
       panel.append(b);
     };
-    if (open) action('在 VS Code 中打开', async b => {
+    if (open) action(ui('在 VS Code 中打开', 'Open in VS Code'), async b => {
       try { await open(href); panel.close(); }
-      catch { b.textContent = '无法打开，请复制位置'; }
+      catch { b.textContent = ui('无法打开，请复制位置', 'Could not open. Copy the location instead.'); }
     });
-    action('复制位置', async b => {
-      try { await navigator.clipboard.writeText(ref.target); b.textContent = '已复制'; }
-      catch { b.textContent = '请选中上方位置复制'; }
+    action(ui('复制位置', 'Copy location'), async b => {
+      try { await navigator.clipboard.writeText(ref.target); b.textContent = ui('已复制', 'Copied'); }
+      catch { b.textContent = ui('请选中上方位置复制', 'Select the location above to copy it'); }
     });
-    action('关闭', () => panel.close());
+    action(ui('关闭', 'Close'), () => panel.close());
     panel.onclose = () => { panel.remove(); if (active === panel) active = null; };
     panel.onclick = e => { if (e.target === panel) panel.close(); };
     document.body.append(panel);

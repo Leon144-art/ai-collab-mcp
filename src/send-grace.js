@@ -48,7 +48,7 @@ function createSendGrace({ input, submit, target, refresh, send, changed, prefix
       const left = deadline - performance.now();
       if (left <= 0) { finish(job); return; }
       const seconds = Math.ceil(left / 1000);
-      countdown.textContent = seconds + ' 秒后发送';
+      countdown.textContent = ui(`${seconds} 秒后发送`, `Sending in ${seconds}s`);
       job.timer = setTimeout(tick, Math.ceil(left - (seconds - 1) * 1000));
     }
     tick();

@@ -23,6 +23,9 @@ These changes are in development for the beta. Formal version numbers and releas
 
 ### Viewing & Replay
 
+- Choose English or Simplified Chinese for the plugin, inline cards, history and local controls with [`AI_COLLAB_LOCALE`](docs/reference.md#interface-language). The default remains Simplified Chinese. The config generator also accepts `en`, `zh-CN` or `auto`.
+- Align the English and Chinese introductions, setup instructions, permission limits and result-reading examples for all four adapters.
+
 - Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
 - Default cards to light/dark grayscale, with palette options for **Follow client** theme colors and **Expand prompts by default**. Standard prompts start collapsed; private turn bodies and details stay hidden in cards and replay.
 - Show a **Resume** control when an inline card pauses after idle timeout, and allow reattaching an existing `task_id` without resending tasks.

@@ -4,7 +4,7 @@
 
 AI Collab MCP connects **Codex**, **Claude Code**, **Antigravity (`agy`)** and [DeepSeek Harness (`dsh`)](docs/reference.md#deepseek-harness) through a local Model Context Protocol server.
 
-Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
+Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model, roles and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
 
 Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGELOG.md#upgrade-notes).
 
@@ -12,8 +12,8 @@ Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGEL
 
 - **CLI credentials.** Each recipient uses its configured local account and billing. [DSH setup](docs/reference.md#deepseek-harness) covers saved credentials and the API key option.
 - **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. On macOS you can also [attach an existing session](docs/reference.md#attach-an-existing-session) after local confirmation.
-- **Conversation views.** Follow progress and tool calls in an inline card, open **协作回看** (Collaboration Replay) in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
-- **User controls.** Set model and tool limits in `model-policy.json`. The collaboration starts read-only by default. Undo a queued message within five seconds, steer an active Codex App Server turn, or take over with `npm run interact`.
+- **Conversation views.** Follow progress and tool calls in an inline card, open **Collaboration history** (协作回看) in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
+- **User controls.** Set model and tool limits in `model-policy.json`. The collaboration starts read-only by default. Undo a send within five seconds, steer an active public Codex App Server turn, or take over with `npm run interact`.
 
 ## Quick Start
 
@@ -29,7 +29,7 @@ If you have a standalone portable bundle, follow the [Portable Runtime Guide](do
    ```
 
 2. **Connect your MCP client.** Run `node scripts/client-config.mjs codex` (or replace `codex` with `claude`, `antigravity`, or `dsh`). The script prints a config snippet using your current installation path—merge only the `ai-collab` entry into your client config. Other hosts can launch `node /absolute/path/to/dist/server.js` over stdio.
-3. **Configure the model allowlist (user-managed).** Copy [examples/model-policy.json](examples/model-policy.json) to `~/.config/ai-collab-mcp/model-policy.json`. Both the top-level `enabled` switch and each target model entry must be `true`. Missing, invalid, or unlisted models are rejected. AI agents are not allowed to edit or bypass this file.
+3. **Configure the model allowlist (user-managed).** On first install, create `~/.config/ai-collab-mcp/model-policy.json` using [examples/model-policy.json](examples/model-policy.json) as a template. Both the top-level `enabled` switch and each target model entry must be `true`. Missing, invalid, or unlisted models are rejected. AI agents are not allowed to edit or bypass this file.
 4. **Verify discovery.** Confirm your client discovers the seven conversation tools below, then call `get_collaboration_guidance` with `{"topic":"targets"}` to verify your allowed models. This check does not start a model or verify remote account login.
 
 To build a standalone distributable bundle, run `npm run portable -- ../ai-collab-runtime` (the target directory must not already exist). It leaves your source `dist/` untouched. Because source installs and portable bundles use different default state directories, see [Upgrade, Rollback, and Disable](docs/portable.md#upgrade-rollback-and-disable) before switching.
@@ -40,21 +40,23 @@ Native login directories, system proxies, and CA certificates are preserved, and
 
 Optional features include [User Permission Limits](docs/reference.md#user-permission-limits) and [History Scopes & Per-Conversation Cleanup](docs/reference.md#history-scopes-and-per-conversation-cleanup). By default, existing policy and shared history paths are used. Preview cleanup locally with `npm run history -- <conversation-id>` before confirming archive or deletion.
 
+**Interface language.** The default is Simplified Chinese. For English, run `node scripts/client-config.mjs codex en` or set `AI_COLLAB_LOCALE=en` in the existing server environment. Reload the server and reopen the card. See [Interface language](docs/reference.md#interface-language) for other clients and automatic selection.
+
 ## Running a Collaboration
 
-Reuse the recipient platform and model the user explicitly chose in the current chat; ask if unclear. Pass only the task and necessary materials—parent chat history is never forwarded automatically. `read-only` (the default) restricts file writes, not file reads. Before an independent review, check [Information Boundaries](docs/collaboration-workflow.md) and [Context and Permissions](docs/reference.md#context-and-permissions).
+Reuse the recipient platform and model the user explicitly chose in the current chat; ask if unclear. Pass only the task and necessary materials—parent chat history is never forwarded automatically. The default `read-only` mode limits writes. It cannot confine reads to the files you name. Before an independent review, check [Information Boundaries](docs/collaboration-workflow.md) and [Context and Permissions](docs/reference.md#context-and-permissions).
 
 | Goal | Tool | Notes |
 | --- | --- | --- |
 | Check capabilities | `get_collaboration_guidance` | Query allowed targets, effort levels, permissions, or view defaults on demand |
 | Start a turn | `start_task` | Pass `provider`, `model`, `cwd`, `prompt`. Set `wait_until_done: true` to wait once for the reply |
-| Retrieve results | `get_task` | Passing `task_id` alone waits until stopped. Short replies return in full; long replies return a section index first |
+| Retrieve results | `get_task` | Passing `task_id` alone waits for the task to finish. Short replies return in full; long replies return a section index first |
 | Follow up | `continue_task` | Explicitly run the next turn on the same native session and model; optionally change `effort` for this and later turns |
 | Inline card | `show_collaboration` | Attach an MCP Apps inline card to a `task_id` in supported clients; add `allow_input: true` when user interjections are requested |
 | Stop work | `cancel_task` | Closing a view or disconnecting does not cancel a running task |
-| Native control | `control_session` | Run supported native session operations such as manual compaction |
+| Native control | `control_session` | Check the recipient's supported operations before requesting one, such as manual compaction |
 
-New collaborations allow web tools where the adapter supports them. DSH has no web tools. `web: false` and `web: true` apply to the current turn only and restore session defaults on the next turn. For persistent tool restrictions, pass an explicit `capabilities` array. On Antigravity (`agy`), the web switch controls URL reading (`read_url`) and has no verified toggle for standalone web search. Shell access is configured separately.
+New collaborations allow the adapter's web tools by default. The recipient decides whether to use them. DSH has no web tools. `web: false` and `web: true` apply to the current turn only and restore session defaults on the next turn. For persistent tool restrictions, pass an explicit `capabilities` array. On Antigravity (`agy`), the web switch controls URL reading (`read_url`) and has no verified toggle for standalone web search. Shell access is configured separately.
 
 Example prompt when asking **Codex** for a review from **Antigravity** (see [Starting a Codex Collaboration from Antigravity](docs/reference.md#starting-a-codex-collaboration-from-antigravity); replace `<model>` with an allowed model ID):
 
@@ -78,7 +80,7 @@ Tasks and replies are stored locally. Materials sent to a recipient still pass t
 
 ## User Intervention
 
-**Card interjections**: Pass `allow_input: true` when attaching a card, then pick **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct an active turn in place; otherwise, messages queue and re-verify permissions before launching the next turn. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
+**Card interjections**: Pass `allow_input: true` when attaching a card, then pick **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 
 **Direct private turns or takeover**: Run `npm run interact -- <task-id>` manually from the project directory (replacing `<task-id>` with a real task ID). Open the user-only local URL printed in the terminal for targeted follow-ups, public notices, private turns, takeover, or [session controls](docs/reference.md#sessions-and-independent-requests). Regular read-only links cannot write. Private turns stay hidden in inline cards and sidebar replay while remaining in native CLI history. See [User Interaction Entry](docs/reference.md#user-interaction-entry).
 

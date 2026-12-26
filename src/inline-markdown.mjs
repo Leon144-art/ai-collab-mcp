@@ -1,3 +1,4 @@
+import { ui } from './browser-locale.mjs';
 import { element, renderMarkdown } from './markdown-core.mjs';
 
 const dangerousScheme = /^\s*(?:javascript|data|blob|vbscript):/i;
@@ -71,7 +72,7 @@ export function renderInlineMarkdown(body, text, options = {}) {
       }
     },
     image(src, alt) {
-      const span = element('span', 'path', '图片 · ' + (alt || '未加载'));
+      const span = element('span', 'path', ui('图片 · ', 'Image · ') + (alt || ui('未加载', 'Not loaded')));
       const target = safeHttpUrl(src) || safePath(src);
       if (target) span.title = target;
       return span;
@@ -88,7 +89,7 @@ export function renderInlineMarkdown(body, text, options = {}) {
           box.title = math.tex;
         } catch {
           box.replaceChildren(element('code', '', math.raw));
-          box.title = '公式未能解析，已保留原文';
+          box.title = ui('公式未能解析，已保留原文', 'Could not render the formula. Showing the source.');
         }
       }
       formulas.push({ raw: math.raw, display: math.display, box });

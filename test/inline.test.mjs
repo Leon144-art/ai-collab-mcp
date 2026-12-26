@@ -1,3 +1,4 @@
+import { cardResource } from '../.test-dist/card-resource.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +8,8 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { fixturePolicy } from './fixtures/model-policy.mjs';
+
+const readCard = () => cardResource(false, new URL('../dist/', import.meta.url).href);
 
 test('one inline card follows a real worker, queues once and reuses the session', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'inline-test-'));
@@ -178,7 +181,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
 test('inline presentation keeps summaries compact and scrolling interruptible', async () => {
   const { runInNewContext } = await import('node:vm');
   const { parseHTML } = await import('linkedom/worker');
-  const { document, Event } = parseHTML(await readFile(resolve('dist/inline.html'),'utf8'));
+  const { document, Event } = parseHTML(await readCard());
   const stream=document.getElementById('stream');
   Object.defineProperties(stream,{
     scrollTop:{writable:true,value:0},scrollHeight:{value:640},clientHeight:{value:320},
@@ -217,7 +220,7 @@ test('inline presentation keeps summaries compact and scrolling interruptible', 
 test('inline card handles bidirectional JSON-RPC, host styles, capabilities and teardown', async () => {
   const { runInNewContext } = await import('node:vm');
   const { parseHTML } = await import('linkedom/worker');
-  const html = await readFile(resolve('dist/inline.html'), 'utf8');
+  const html = await readCard();
   const boot = (clock = Date) => {
     const { document } = parseHTML(html);
     for (const select of document.querySelectorAll('select')) {
@@ -450,7 +453,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
 test('inline card renders safe Markdown while streaming, preserves pagination and gates links', async () => {
   const { runInNewContext } = await import('node:vm');
   const { parseHTML } = await import('linkedom/worker');
-  const html = await readFile(resolve('dist/inline.html'), 'utf8');
+  const html = await readCard();
   // Single self-contained document without heavy viewer-only chunks or broken script tags.
   assert.equal(html.match(/<script>/g)?.length, 1);
   assert.equal(html.match(/<\/script>/g)?.length, 1);

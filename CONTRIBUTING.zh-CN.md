@@ -16,7 +16,7 @@ git fetch upstream && git switch --no-track -c fix/result-index upstream/main
 
 按实际远端和任务替换示例名称。直接克隆原仓库时通常将两处 `upstream` 换成 `origin`。
 
-纯文档改动检查链接、示例和差异即可。修改代码时使用 Node.js 22+，首次在独立克隆或开发工作树中执行 `npm ci --ignore-scripts`。构建会替换当前目录的 `dist/`，请避开日常客户端使用的目录。测试使用临时状态和模拟 CLI，无需真实模型账号。
+纯文档改动请检查链接、锚点和示例，并运行 `git diff --check`。修改代码时使用 Node.js 22+，首次在独立克隆或开发工作树中执行 `npm ci --ignore-scripts`。构建会替换当前目录的 `dist/`，请避开日常客户端使用的目录。测试使用临时状态和模拟 CLI，无需真实模型账号。
 
 按[改动定位](docs/zh-CN/development.md#改动定位)选择相关测试，涉及多个模块时补测它们之间的交互。例如，只改结果索引时可以运行以下命令。
 

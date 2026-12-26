@@ -23,6 +23,8 @@ Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` �
 
 在客户端重新加载服务，核对七个对话工具。服务另提供两个卡片工具，接入 Codex 或支持全局入口的 Antigravity App 时再提供两个回看工具。宿主可能隐藏这些页面工具。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
 
+**界面语言。** 卡片、侧栏回看和本地网页默认使用简体中文。需要英文时，运行 `node scripts/client-config.mjs codex en`，将 `codex` 换成你的客户端名，或在现有服务的环境变量中加入 `AI_COLLAB_LOCALE=en`。选择 `auto` 时依次检查服务进程的 `LC_ALL`、`LC_MESSAGES` 和 `LANG`。不支持的语言回退到简体中文。重载 MCP 并重新打开页面即可。历史消息和工具输出保留原文。
+
 ## 登录与自定义网关
 
 服务沿用原生登录目录、系统代理和证书设置，按平台筛选传给 CLI 的环境变量。自定义网关需要额外变量时，在 MCP 宿主的服务环境中设置 `AI_COLLAB_CODEX_ENV_PASS`、`AI_COLLAB_CLAUDE_ENV_PASS` 或 `AI_COLLAB_AGY_ENV_PASS`。填写逗号分隔的变量名，例如 `MY_GATEWAY_KEY,MY_GATEWAY_URL`。变量值由宿主原有环境提供。请勿把密钥填入名单或任务文本。重新加载服务后生效。

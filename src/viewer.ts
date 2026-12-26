@@ -1,3 +1,4 @@
+import { ui, uiSuffix } from './locale.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -22,10 +23,10 @@ const operator: Awaited<ReturnType<typeof import('./interact.js').createInteract
     (root: string, state: unknown) => send('panel', { root, state }, 'dashboard'), choose)
   : undefined;
 const store = operator?.store ?? new Store(process.cwd());
-let page = await readFile(new URL('./viewer.html', import.meta.url), 'utf8');
+let page = await readFile(new URL('./viewer' + uiSuffix + '.html', import.meta.url), 'utf8');
 if (operator) {
   const parts = await Promise.all(['composer', 'session-panel'].map(async name => {
-    const html = await readFile(new URL('./' + name + '.html', import.meta.url), 'utf8');
+    const html = await readFile(new URL('./' + name + uiSuffix + '.html', import.meta.url), 'utf8');
     const [ui, code] = html.split('<script>');
     if (!ui || !code) throw new Error('Missing interaction panel.');
     return { ui, code: code.replace('</script>', '') };
@@ -98,7 +99,7 @@ function visibleTurn(task: Task, feed: Feed) {
     id: task.id, root: task.rootId, round: task.round, parent: task.parentId, name: task.sessionName, preview: feed.preview, sender: sourceLabel(task),
     provider: task.provider, model: task.reportedModel ?? task.model, time: task.createdAt,
     direct: task.privateTurn, redacted: task.privateTurn && !operator ? true : undefined, question: task.prompt, status: running ? 'running' : task.status,
-    answer: running ? undefined : task.privateTurn && !operator ? '私聊内容已隐藏' : task.result, error: running ? undefined : task.error,
+    answer: running ? undefined : task.privateTurn && !operator ? ui('私聊内容已隐藏', 'Private content hidden') : task.result, error: running ? undefined : task.error,
     meta: metadata(task), trace: traceSummary(task),
   };
 }
@@ -371,6 +372,6 @@ http.listen(restore?.port ?? 0, '127.0.0.1', () => {
   const address = http.address();
   if (!address || typeof address === 'string') throw new Error('No local viewer address.');
   origin = 'http://127.0.0.1:' + address.port;
-  if (operator) console.log('本机交互链接，仅供本人打开。关闭终端服务会撤销链接和未发送的排队消息。\n' + origin + '/#' + key);
+  if (operator) console.log(ui('本机交互链接，仅供本人打开。关闭终端服务会撤销链接和未发送的排队消息。\n', 'Private local link. Closing the server revokes it and discards queued messages.\n') + origin + '/#' + key);
   else control.listen(socket, () => process.send?.('ready'));
 });

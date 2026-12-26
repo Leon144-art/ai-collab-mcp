@@ -1,3 +1,4 @@
+import { ui } from './locale.js';
 import type { TaskCapability } from './task-capabilities.js';
 import type { SessionPolicy } from './types.js';
 
@@ -34,12 +35,14 @@ const platforms = {
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
     file_read_boundary: {
       enforcement: 'none', verification: 'not_integrated', scope: 'not_limited_to_cwd',
-      note: '当前适配器的 read-only 限制写入，不是读取白名单。原生路径级读取权限尚未接入。',
+      note: ui('当前适配器的 read-only 限制写入，不是读取白名单。原生路径级读取权限尚未接入。',
+        'Read-only mode restricts writes. Native path-based read restrictions are unavailable.'),
     },
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_search', 'shell'],
-    execution_hint: '按 access 使用原生命令 sandbox；native 模式的外部 MCP/hooks 可能在 sandbox 外执行。',
+    execution_hint: ui('按 access 使用原生命令 sandbox；native 模式的外部 MCP/hooks 可能在 sandbox 外执行。',
+      'The native command sandbox follows access. External MCP tools and hooks in native mode can run outside that sandbox.'),
   },
   claude: {
     adapter: 'official Claude Code CLI',
@@ -47,12 +50,14 @@ const platforms = {
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
     file_read_boundary: {
       enforcement: 'native_tool', verification: 'configured_not_tested', scope: 'working_directories_and_some_internal_files',
-      note: '已启用 restricted 的原生文件工具目录约束，越界拒读尚未专项实测；不是所有进程的 OS 级隔离。',
+      note: ui('已启用 restricted 的原生文件工具目录约束，越界拒读尚未专项实测；不是所有进程的 OS 级隔离。',
+        'The restricted profile limits native file tools by directory. Denials outside the directory remain unverified. Other processes have no general OS-level isolation.'),
     },
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_search', 'web_fetch', 'shell'],
-    execution_hint: '新任务默认开放文件工具、WebSearch 和 WebFetch；Bash 需单独开启。外部 MCP 和递归委派仍关闭。shell 的原生读取范围宽于文件工具，不能当作目录读取白名单。',
+    execution_hint: ui('新任务默认开放文件工具、WebSearch 和 WebFetch；Bash 需单独开启。外部 MCP 和递归委派仍关闭。shell 的原生读取范围宽于文件工具，不能当作目录读取白名单。',
+      'New tasks allow file tools, WebSearch and WebFetch by default. Bash requires explicit permission. External MCP and recursive delegation stay disabled. Shell reads can exceed file tool boundaries.'),
   },
   antigravity: {
     adapter: 'official Antigravity CLI (agy)',
@@ -61,33 +66,43 @@ const platforms = {
     sessions: { resumable: 'tested', single_use: 'not_integrated', control_operations: [] },
     file_read_boundary: {
       enforcement: 'none', verification: 'not_integrated', scope: 'not_limited_to_cwd',
-      note: 'agy headless 未提供仅限 cwd 的原生文件读取白名单；read-only 通过 permissions.deny 拒绝文件写入与沙箱内写操作，不构成读取白名单。',
+      note: ui('agy headless 未提供仅限 cwd 的原生文件读取白名单；read-only 通过 permissions.deny 拒绝文件写入与沙箱内写操作，不构成读取白名单。',
+        'Headless agy cannot restrict reads to cwd. Read-only mode uses permissions.deny to block file writes and sandbox writes.'),
     },
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_fetch', 'shell'],
-    execution_hint: '默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
+    execution_hint: ui('默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
+      'Defaults to --no-server and stream-json. On macOS, view="native" uses Terminal with a trusted project or empty directory. Both modes share model and tool permissions. Clean mode may load global or workspace rules and hooks. Web reads default to on. web:false denies read_url but may not block independent search. web_fetch and shell cannot be enabled together because read_url(*) also enables sandbox network access. No native single-use sessions or manual compaction.'),
   },
   dsh: {
     adapter:'DeepSeek Harness headless JSON',
     last_checked:{version:'0.3.0-rc.5',date:'2026-12-26',os:'darwin'},
     sessions:{resumable:'tested',single_use:'not_integrated',control_operations:[]},
-    file_read_boundary:{enforcement:'none',verification:'not_integrated',scope:'not_limited_to_cwd',note:'Native read-only preset does not isolate file reads.'},
-    per_file_allowlist:{enforcement:'none',verification:'not_integrated'},prompt_file_requests:'instruction_only',
-    optional_task_capabilities:[],execution_hint:'DSH headless read-only, approval never. Native profile and file reads apply. No verified file allowlist.',
+    file_read_boundary:{enforcement:'none',verification:'not_integrated',scope:'not_limited_to_cwd',note:ui('原生只读配置不隔离文件读取。', 'Native read-only preset does not isolate file reads.')},
+      per_file_allowlist:{enforcement:'none',verification:'not_integrated'},prompt_file_requests:'instruction_only',
+    optional_task_capabilities:[],execution_hint:ui('DSH 无界面运行时只读、禁止审批。原生配置和文件读取仍生效，未经验证能按文件限制读取。',
+      'DSH headless read-only, approval never. Native profile and file reads apply. No verified file allowlist.'),
   },
 } satisfies Record<string, PlatformDescription>;
 
 export type Provider = keyof typeof platforms;
 export const providerIds = Object.keys(platforms) as [Provider, ...Provider[]];
 export const enforcementLegend = {
-  none: '当前能力没有对应的底层限制。',
-  instruction_only: '仅是给模型的要求，不能作为强制禁读。',
-  native_tool: '由平台文件工具实施约束，不等同 OS 级隔离。',
-  native_sandbox: '由原生进程 sandbox 约束；仍须核实它具体限制读取还是写入。',
-  tested: '在 last_checked 记录的环境中验证过。',
-  configured_not_tested: '已传入原生约束参数，相关拒绝行为尚未实测。',
-  not_integrated: '当前适配器未接入，不能作为可用的强制限制。',
+  none: ui('当前能力没有对应的底层限制。',
+    'No underlying enforcement for this capability.'),
+  instruction_only: ui('仅是给模型的要求，不能作为强制禁读。',
+    'Model instruction only. File read denial is not enforced.'),
+  native_tool: ui('由平台文件工具实施约束，不等同 OS 级隔离。',
+    'The native file tool enforces this restriction. OS-level isolation is not implied.'),
+  native_sandbox: ui('由原生进程 sandbox 约束；仍须核实它具体限制读取还是写入。',
+    'The native process sandbox enforces a restriction. Verify whether it covers reads or writes.'),
+  tested: ui('在 last_checked 记录的环境中验证过。',
+    'Verified in the environment recorded under last_checked.'),
+  configured_not_tested: ui('已传入原生约束参数，相关拒绝行为尚未实测。',
+    'Native restriction configured. Denial behavior has not been tested.'),
+  not_integrated: ui('当前适配器未接入，不能作为可用的强制限制。',
+    'The adapter does not implement this restriction.'),
 };
 
 export function platformDescription(provider: Provider): PlatformDescription {

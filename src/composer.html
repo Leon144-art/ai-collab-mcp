@@ -37,28 +37,28 @@ main{width:100%;flex:1;padding-bottom:28px}
   #compose .tools{gap:2px;margin-inline:-5px}
 }
 </style>
-<footer id="compose" aria-label="用户操作" hidden>
+<footer id="compose" aria-label="{{用户操作|User controls}}" hidden>
  <div class="wrap">
   <div id="feedback" role="status"></div>
   <div id="destination"></div>
   <div id="recipients" hidden></div>
   <small id="hint"></small>
-  <textarea id="draft" aria-label="用户补充" rows="2" placeholder="补充材料或纠正这一轮的理解…"></textarea>
+  <textarea id="draft" aria-label="{{用户补充|Your message}}" rows="2" placeholder="{{补充材料或纠正这一轮的理解…|Add context or correct a misunderstanding…}}"></textarea>
   <div id="send-grace" hidden>
    <span id="send-delay" role="timer"></span>
-   <button type="button" id="send-now">立即发送</button>
-   <button type="button" id="send-undo" aria-keyshortcuts="Escape" title="撤销发送 (Esc)">撤销</button>
+   <button type="button" id="send-now">{{立即发送|Send now}}</button>
+   <button type="button" id="send-undo" aria-keyshortcuts="Escape" title="{{撤销发送 (Esc)|Undo send (Esc)}}">{{撤销|Undo}}</button>
   </div>
   <div class="tools">
-   <select id="mode" aria-label="发送方式">
-    <option value="send">定向补充 ▾</option>
-    <option value="direct">私聊 ▾</option>
-    <option value="notify">公开同步 ▾</option>
+   <select id="mode" aria-label="{{发送方式|Delivery mode}}">
+    <option value="send">{{定向补充 ▾|Targeted follow-up ▾}}</option>
+    <option value="direct">{{私聊 ▾|Private turn ▾}}</option>
+    <option value="notify">{{公开同步 ▾|Public notice ▾}}</option>
    </select>
-   <button id="session-button" aria-haspopup="dialog">会话</button>
-   <button id="control">接管</button><button id="stop" hidden>停止生成</button>
-   <button id="clear" hidden>撤回同步</button><button id="withdraw" hidden>撤回排队</button>
-   <button id="submit">发送至下一轮</button>
+   <button id="session-button" aria-haspopup="dialog">{{会话|Session}}</button>
+   <button id="control">{{接管|Take over}}</button><button id="stop" hidden>{{停止生成|Stop generation}}</button>
+   <button id="clear" hidden>{{撤回同步|Withdraw note}}</button><button id="withdraw" hidden>{{撤回排队|Withdraw message}}</button>
+   <button id="submit">{{发送至下一轮|Send as next turn}}</button>
   </div>
  </div>
 </footer>
@@ -71,7 +71,8 @@ let displayed;
 const controlState = el('.readonly');
 controlState.hidden = true;
 const address = t => ({ conversationId:t.root, taskId:t.id, round:t.round });
-const label = t => (names[t.provider] || t.provider) + ' · ' + (t.model || '默认模型') + ' · ' + t.root.slice(0,8);
+const label = t => (names[t.provider] || t.provider) + ' · ' + (t.model || ui('默认模型','Default model')) + ' · ' + t.root.slice(0,8);
+const turnLabel = t => ui(`第 ${t.round} 轮`,`Turn ${t.round}`);
 const activeDraft = () => drafts.get(displayed);
 const stateFor = root => states.get(root) || {};
 const canSend = () => stream.readyState === 1 && !pending.has(displayed);
@@ -104,34 +105,41 @@ function refreshPanel(typing = false) {
       if (box.disabled || checked.get(item.root)?.taskId !== item.id) checked.delete(item.root);
       box.checked = checked.has(item.root);
       box.onchange = () => { if (box.checked) checked.set(item.root,address(item)); else checked.delete(item.root); refreshPanel(); };
-      row.append(box,document.createTextNode(' '+label(item)+' · 第 '+item.round+' 轮'));
+      row.append(box,document.createTextNode(' '+label(item)+' · '+turnLabel(item)));
       options.append(row);
     }
   }
-  el('#destination').textContent = sync ? '你 → 已选 '+checked.size+' 个会话' : '你 → '+label(t)+' · 第 '+t.round+' 轮';
+  el('#destination').textContent = sync
+    ? ui(`你 → 已选 ${checked.size} 个会话`,`You → ${checked.size} session${checked.size === 1 ? '' : 's'} selected`)
+    : ui('你 → ','You → ')+label(t)+' · '+turnLabel(t);
   el('#destination').title = t.root+'\n'+t.meta.cwd;
-  el('#hint').textContent = sync ? '仅随勾选会话的下一次公开请求附送，不单独生成回复。'
-    : direct ? '仅向当前对方发送。共享页面隐藏正文，原生历史和本地任务仍保留。'
-    : s.restricted ? '私聊历史仍在。继续私聊或确认交还后再公开发送。'
-    : steer ? '本轮插话沿用当前权限，可能增加推理用量。'
-    : (running ? '不支持即时插话。排队后仅在本轮成功结束时发送。' : '继续原会话，提问和回复在该会话内可见。')
-       + (t.meta.access === 'workspace-write' ? ' 对方有写入权限。' : '');
-  el('#feedback').textContent = [d.feedback || s.status, s.notice ? '待同步 · '+s.notice.slice(0,100) : '',
-    stale ? '会话已推进，请先确认草稿适用的轮次。' : ''].filter(Boolean).join('\n');
+  el('#hint').textContent = sync ? ui('仅随勾选会话的下一次公开请求附送，不单独生成回复。','Each selected session receives this notice with its next public request. It triggers no separate reply.')
+    : direct ? ui('仅向当前对方发送。共享页面隐藏正文，原生历史和本地任务仍保留。','Only this recipient gets your message. Shared views hide the text. Native history and local records still contain it.')
+    : s.restricted ? ui('私聊历史仍在。继续私聊或确认交还后再公开发送。','Private history remains in this session. Continue privately or release control before sending a public message.')
+    : steer ? ui('本轮插话沿用当前权限，可能增加推理用量。','Steering uses current permissions and may increase reasoning usage.')
+    : (running
+       ? ui('不支持即时插话。排队后仅在本轮成功结束时发送。','Steering is unavailable. A queued message is sent only if this turn succeeds.')
+       : ui('继续原会话，提问和回复在该会话内可见。','Continue this session. The question and reply are visible to its participants.'))
+       + (t.meta.access === 'workspace-write' ? ui(' 对方有写入权限。',' The recipient has write access.') : '');
+  el('#feedback').textContent = [d.feedback || s.status, s.notice ? ui('待同步 · ','Pending notice · ')+s.notice.slice(0,100) : '',
+    stale ? ui('会话已推进，请先确认草稿适用的轮次。','The session has advanced. Check which turn this draft is for.') : ''].filter(Boolean).join('\n');
   el('#stop').hidden = !running;
   el('#withdraw').hidden = !s.queued;
   el('#clear').hidden = !s.notice;
-  const state = s.restricted ? '私聊中' : s.held ? '已接管' : s.queued ? '已排队' : '';
+  const state = s.restricted ? ui('私聊中','Private') : s.held ? ui('已接管','You have control') : s.queued ? ui('已排队','Queued') : '';
   if (controlState.textContent !== state) {
     controlState.textContent = state;
     controlState.hidden = !state;
   }
-  el('#control').textContent = s.held || s.restricted ? '交还控制' : '接管';
+  el('#control').textContent = s.held || s.restricted ? ui('交还控制','Release control') : ui('接管','Take over');
   draft.maxLength = sync || steer ? 4000 : 100000;
   draft.readOnly = pending.has(current);
   mode.disabled = pending.has(current);
   for (const button of panel.querySelectorAll('button')) button.disabled = !canSend();
-  submit.textContent = stale ? '改为当前轮' : sync ? '确认同步' : s.queued ? '已排队' : steer ? '本轮插话' : running ? '排队至下一轮' : '发送至下一轮';
+  submit.textContent = stale ? ui('改为当前轮','Use current turn')
+    : sync ? ui('确认同步','Confirm notice') : s.queued ? ui('已排队','Queued')
+    : steer ? ui('本轮插话','Steer current turn')
+    : running ? ui('排队至下一轮','Queue for next turn') : ui('发送至下一轮','Send as next turn');
   submit.disabled = !canSend() || !draft.value.trim() || (!stale && (sync ? !checked.size || d.text.length > 4000
     : (steer && d.text.length > 4000) || !!s.queued || (!direct && s.restricted) || (direct && !!s.notice) || t.meta.sessionPolicy === 'single-use'));
   grace.update();
@@ -147,9 +155,9 @@ async function act(action) {
   const data = { action, target:address(t) };
   if (action === 'release') {
     data.acknowledgeHistory = !!s.restricted;
-    if (s.restricted && !confirm('交还后，对方的后续公开回复可能引用私聊历史。确认交还？')) return;
+    if (s.restricted && !confirm(ui('交还后，对方的后续公开回复可能引用私聊历史。确认交还？','Future public replies may refer to your private history. Release control?'))) return;
   }
-  if (action === 'stop' && !confirm('停止本轮生成？已完成的文件改动会保留。')) return;
+  if (action === 'stop' && !confirm(ui('停止本轮生成？已完成的文件改动会保留。','Stop this turn? Completed file changes will remain.'))) return;
   if (action === 'notify') {
     delete data.target;
     data.targets = [...checked.values()];
@@ -161,7 +169,7 @@ async function act(action) {
     data.direct = d.mode === 'direct';
   }
   pending.add(root);
-  d.feedback = '正在提交…';
+  d.feedback = ui('正在提交…','Submitting…');
   refreshPanel();
   try {
     const result = await operatorRequest(data);
@@ -172,7 +180,7 @@ async function act(action) {
       if (result.results.some(row => row.error)) return;
     } else d.feedback = '';
     if (data.prompt) { d.id = d.text = ''; if (root === displayed) draft.value = ''; }
-  } catch { d.feedback = '未收到确认。请先检查记录，避免重复发送。'; }
+  } catch { d.feedback = ui('未收到确认。请先检查记录，避免重复发送。','No confirmation received. Check the history before sending again.'); }
   finally { pending.delete(root); refreshPanel(); }
 }
 draft.oninput = () => {
@@ -200,7 +208,7 @@ const grace = createSendGrace({
   send:() => act(sendAction(latest.get(displayed),activeDraft())),
   changed:() => {
     if (!activeDraft()?.text) return;
-    activeDraft().feedback = '发送条件已变化，已取消发送并保留草稿。';
+    activeDraft().feedback = ui('发送条件已变化，已取消发送并保留草稿。','Sending conditions changed. Your message was cancelled. Your draft is still here.');
     refreshPanel(true);
   }
 });

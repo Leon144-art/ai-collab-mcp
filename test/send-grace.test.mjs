@@ -3,8 +3,9 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { parseHTML } from 'linkedom/worker';
+import { localize } from '../scripts/ui-templates.mjs';
 
-const source = name => readFile(new URL('../src/' + name, import.meta.url), 'utf8');
+const source = async name => localize(await readFile(new URL('../src/' + name, import.meta.url), 'utf8'));
 const [inline, composer, helper] = await Promise.all(['inline.html','composer.html','send-grace.js'].map(source));
 const turn = { root:'one', id:'t1', round:1, status:'completed', meta:{}, provider:'codex', canSend:true };
 const trusted = { isTrusted:true };

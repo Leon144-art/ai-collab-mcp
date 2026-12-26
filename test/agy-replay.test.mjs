@@ -12,7 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const agy = 'com.google.antigravity/ui';
 const apps = 'io.modelcontextprotocol/ui';
 const codex = 'codex-mcp-client';
-async function connect(t, extensions, child = false, name = 'replay-fixture', editor = false) {
+async function connect(t, extensions, child = false, name = 'replay-fixture', editor = false, locale = 'zh-CN') {
   const dir = await mkdtemp(join(tmpdir(), 'collab-replay-'));
   const workspace = join(dir, 'workspace');
   const bin = join(dir, 'bin');
@@ -24,7 +24,7 @@ async function connect(t, extensions, child = false, name = 'replay-fixture', ed
   const client = new Client({ name, version: '1' }, { capabilities: { extensions } });
   t.after(async () => { await client.close(); await rm(dir, { recursive: true, force: true }); });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.js')],
-    env: { AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0',
+    env: { AI_COLLAB_LOCALE: locale, AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0',
       ...(editor ? { PATH: bin, TEST_OPEN_LOG: log, AI_COLLAB_VSCODE_ROOT: workspace } : {}) } }));
   const call = (name, args) => client.callTool({ name, arguments: args });
   const event = async args => {
@@ -192,17 +192,29 @@ test('replay scans only recent candidates, respects scope and isolates private c
   assert.deepEqual((await event({ action: 'list' })).items, []);
 });
 
-test('standalone iframe renders the selected record, ignores card notifications and stays idle', async t => {
-  const { client, dir, call } = await connect(t, globalUI);
+for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected record, ignores card notifications and stays idle (${lang})`, async t => {
+  const { client, dir, call } = await connect(t, globalUI, false, 'replay-fixture', false, lang);
   const root = randomUUID();
   await record(dir, root, { sessionName: '<b>标题</b>', result: '**完成**，频率 $f_{N/4}$ 与 `$x$`', interjections: [{ source: 'card', prompt: '补充要求' }] });
   await mkdir(join(dir, 'conversations'));
   await writeFile(join(dir, 'conversations', 'README.md'), link(root));
-  const uri = (await client.listTools()).tools.find(tool => tool.name === 'replay_collaboration')._meta.ui.resourceUri;
+  const { tools } = await client.listTools();
+  const replay = tools.find(tool => tool.name === 'replay_collaboration');
+  const show = tools.find(tool => tool.name === 'show_collaboration');
+  assert.equal(replay.title, lang === 'en' ? 'Collaboration history' : '协作回看');
+  assert.equal(replay._meta[agy].entrypoints[0].title, replay.title);
+  assert.equal(show.title, lang === 'en' ? 'Collaboration' : '协作对话');
+  const uri = replay._meta.ui.resourceUri;
+  const card = (await client.readResource({ uri: show._meta.ui.resourceUri })).contents[0].text;
+  assert.ok(Buffer.byteLength(card) < 512 * 1024);
+  assert.ok(card.includes('<html lang="' + lang + '">'));
+  assert.ok(card.includes(lang === 'en' ? 'Add a note or correction' : '补充或纠正本次讨论'));
   const resource = (await client.readResource({ uri })).contents[0];
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
   assert.ok(Buffer.byteLength(resource.text) < 512 * 1024);
   const { document, Event } = parseHTML(resource.text);
+  assert.equal(document.documentElement.lang, lang);
+  assert.equal(document.querySelector('#library h1').textContent, replay.title);
   // linkedom does not expose compatMode. Only simulate standards mode for HTML5 documents.
   assert.equal(document.doctype?.name, 'html');
   Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat' });
@@ -240,7 +252,7 @@ test('standalone iframe renders the selected record, ignores card notifications 
   assert.equal(document.querySelector('#turns .body strong').textContent, '完成');
   assert.ok(document.querySelector('#turns .body math msub'));
   assert.equal(document.querySelector('#turns .body code').textContent, '$x$');
-  assert.match(document.querySelector('#turns').textContent, /卡片插话.*补充要求/);
+  assert.match(document.querySelector('#turns').textContent, lang === 'en' ? /Card interjection.*补充要求/ : /卡片插话.*补充要求/);
   assert.equal(document.querySelector('#editor').inert, true);
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(sent.length, 0);

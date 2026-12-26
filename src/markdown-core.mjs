@@ -1,3 +1,4 @@
+import { ui } from './browser-locale.mjs';
 import MarkdownIt from 'markdown-it';
 import cjk from 'markdown-it-cjk-friendly';
 import footnotes from 'markdown-it-footnote';
@@ -189,7 +190,7 @@ export function renderMarkdown(body, text, adapters) {
             li.classList.add('task');
             const done = task[1] !== ' ';
             const check = element('span', done ? 'check done' : 'check', done ? '✓' : '');
-            check.setAttribute('aria-label', done ? '已完成' : '待完成');
+            check.setAttribute('aria-label', done ? ui('已完成', 'Completed') : ui('待完成', 'Not completed'));
             parent.append(check, content.slice(task[0].length));
           } else if (type === 'text' && !links.length) {
             appendFileText(parent, content, adapters.openFile);

@@ -1,3 +1,4 @@
+import { ui } from './locale.js';
 import { approveAttach } from './attach.js';
 import { diagnostic } from './diagnostics.js';
 import { spawn } from 'node:child_process';
@@ -315,13 +316,13 @@ export class Manager {
         const current = await this.store.read(from.taskId, from.conversationId);
         assertTurn(current, from);
         await this.store.checkControl(current.rootId, true);
-        if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error('目标或工作目录已变化，请重新选择。');
+        if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error(ui('目标或工作目录已变化，请重新选择。', 'The target or working directory changed. Select it again.'));
         if ((data.access === 'workspace-write' && current.access !== 'workspace-write') ||
             permissions.capabilities.some(c => !current.capabilities?.includes(c)) ||
             data.shell_network_domains?.some(d => !current.shellNetworkDomains?.includes(d)) ||
             (current.requireVerifiedReadBoundary && !data.require_verified_read_boundary) ||
             (current.sessionPolicy === 'single-use' && data.session_policy !== 'single-use')) {
-          throw new Error('新会话超出了原会话的权限或历史范围。');
+          throw new Error(ui('新会话超出了原会话的权限或历史范围。', 'The new session exceeds the original permissions or history scope.'));
         }
         excludedSessionId = current.sessionId ?? current.resumeSessionId;
         await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
@@ -377,12 +378,12 @@ export class Manager {
     assertTurn(task, target);
     if (!task.appServer || task.provider !== 'codex' || task.status !== 'running' || task.privateTurn ||
         task.operation || task.continuedBy || !task.steerKey || task.sessionPolicy !== 'resumable') {
-      throw new Error('本轮不再接受插话，请刷新确认。未启动新轮。');
+      throw new Error(ui('本轮不再接受插话，请刷新确认。未启动新轮。', 'This turn no longer accepts input. Refresh to check. No new turn started.'));
     }
     await this.store.checkControl(task.rootId, source === 'user');
     await this.modelPolicy.assertAllowed(task.provider, task.model, task);
     await (await import('./steer.js')).sendSteer(task, { source, prompt }, signal);
-    return '对方已受理本轮插话，不另开一轮。';
+    return ui('对方已受理本轮插话，不另开一轮。', 'The recipient accepted the message in this turn. No new turn started.');
   }
 
   async previewCardTurn(parent: Task) {
@@ -401,9 +402,9 @@ export class Manager {
       assertTurn(parent, target);
       await this.store.checkControl(parent.rootId);
       if (parent.privateTurn || parent.status !== 'completed' || continuationBlock(parent)) {
-        throw new Error('请核对最新可续接的公开轮次。');
+        throw new Error(ui('请核对最新可续接的公开轮次。', 'Check the latest resumable public turn.'));
       }
-      if (parent.notice) throw new Error('已有待同步消息，请先处理。');
+      if (parent.notice) throw new Error(ui('已有待同步消息，请先处理。', 'Resolve the pending note first.'));
       parent.notice = prompt;
       parent.noticeFromCard = true;
       parent.noticeId = randomUUID();
@@ -418,7 +419,7 @@ export class Manager {
       await this.store.checkControl(parent.rootId);
       if (parent.privateTurn || parent.status !== 'completed' || parent.continuedBy ||
           !parent.notice || !parent.noticeFromCard || (parent.noticeId ?? parent.id) !== noticeId) {
-        throw new Error('待同步消息已变化或已随请求发出，请刷新核对。');
+        throw new Error(ui('待同步消息已变化或已随请求发出，请刷新核对。', 'The pending note changed or was sent. Refresh to check.'));
       }
       delete parent.notice;
       delete parent.noticeFromCard;
@@ -483,11 +484,11 @@ export class Manager {
       if (userTarget) assertTurn(parent, userTarget);
       if (card) {
         assertTurn(parent, card);
-        if (parent.privateTurn || parent.status !== 'completed') throw new Error('只可接续已成功完成的公开轮次。');
+        if (parent.privateTurn || parent.status !== 'completed') throw new Error(ui('只可接续已成功完成的公开轮次。', 'Only successfully completed public turns can continue.'));
       }
       await this.store.checkControl(parent.rootId, !!userTarget);
-      if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error('私聊上下文尚未交还。');
-      if (parent.notice && (direct || control)) throw new Error('请先处理待同步的公开消息。');
+      if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error(ui('私聊上下文尚未交还。', 'Control of the private session has not been released.'));
+      if (parent.notice && (direct || control)) throw new Error(ui('请先处理待同步的公开消息。', 'Resolve the pending public note first.'));
       assertReadBoundary(parent.provider, parent.requireVerifiedReadBoundary);
       assertSessionPolicy(parent.provider, parent.sessionPolicy);
       const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
@@ -510,7 +511,7 @@ export class Manager {
       const shown = card?.preview;
       if (shown && (taskCapabilities.capabilities.some(id => !shown.capabilities.includes(id)) ||
           taskCapabilities.shellNetworkDomains.some(domain => !shown.shellNetworkDomains.includes(domain)))) {
-        throw new Error('下轮权限已扩大，请刷新并核对后再发送。');
+        throw new Error(ui('下轮权限已扩大，请刷新并核对后再发送。', 'Permissions increased for the next turn. Refresh and review before sending.'));
       }
       if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
@@ -596,7 +597,7 @@ export class Manager {
       const task = await this.store.recoverTask(await this.store.read(id, conversationId));
       if (!active(task.status)) return { ...summary(task), cancellation_requested: false };
       await this.store.checkControl(task.rootId, operator);
-      if (task.privateTurn && !operator) throw new Error('私聊轮次只能由用户停止。');
+      if (task.privateTurn && !operator) throw new Error(ui('私聊轮次只能由用户停止。', 'Only the user can stop a private turn.'));
       // The durable marker covers cancellation before the worker installs signal handlers.
       await writeFile(join(this.store.path(id), 'cancel.request'), '', { mode: 0o600 });
       // Workers poll the marker; avoiding a signal here closes the startup race.

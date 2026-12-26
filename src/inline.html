@@ -39,7 +39,7 @@ header,.tools,summary,form,footer,#route,label,.choice,#state{display:flex;align
 header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #model{display:grid;align-items:center;grid-template-columns:fit-content(48%) auto minmax(0,1fr);font-size:14px;line-height:1.5;font-weight:550;gap:9px;letter-spacing:-.15px;min-width:0;overflow-wrap:anywhere}
 #sender,#receiver{min-width:0}#model svg{color:var(--muted)}#receiver{color:var(--accent)}
-.tools{gap:4px;color:var(--muted);margin:-3px -5px -3px auto}
+.tools{min-width:0;gap:4px;color:var(--muted);margin:-3px -5px -3px auto}
 #state{font-size:12px;gap:6px;margin-right:7px;min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
 #state:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--muted)}
 #state.live:before,#state.done:before{background:var(--accent)}
@@ -52,13 +52,13 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #tones{
   position:absolute;inset:-12px 0 auto auto;z-index:1;
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px;align-items:center;
-  width:min(100%,235px);padding:10px 12px;background:var(--paper);
+  width:min(100%,268px);padding:10px 12px;background:var(--paper);
   box-shadow:0 3px 20px #0002,0 0 0 1px var(--hair);border-radius:11px;
 }
-#tones label{grid-column:1/-1;padding:6px;cursor:pointer}
+#tones label{grid-column:1/-1;white-space:normal;padding:6px;cursor:pointer}
 #tones input{margin:0 0 0 auto;accent-color:var(--accent);cursor:pointer}
 #tones input:focus-visible{outline:none}
-#tones button{display:flex;align-items:center;gap:9px;color:var(--muted);padding:7px 6px;line-height:1.6;text-align:left}
+#tones button{display:flex;overflow-wrap:anywhere;align-items:center;gap:9px;color:var(--muted);padding:7px 6px;line-height:1.6;text-align:left}
 #tones button:enabled:hover{color:var(--accent)}
 #tones button:focus-visible{outline-offset:0}
 #tones button:before{content:"";width:13px;height:13px;flex:none;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px var(--hair)}
@@ -80,7 +80,7 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 .panel details+details{margin-top:6px}
 .panel summary{justify-content:space-between;color:var(--ink);padding:4px 0}
 .panel pre{font:12px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);user-select:text;margin:4px 0 12px}
-.panel dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:6px 0 12px}
+.panel dl{display:grid;grid-template-columns:fit-content(46%) 1fr;gap:3px 14px;margin:6px 0 12px}
 .panel dd{margin:0;color:var(--ink);white-space:pre-wrap}
 .panel .tool>summary{justify-content:flex-start;gap:10px;line-height:1.6}
 .panel .tool>summary small{margin-left:auto;white-space:nowrap;color:var(--muted);font-size:11px}
@@ -168,7 +168,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #receipt,footer{font-size:12px;line-height:1.65;overflow-wrap:anywhere;color:var(--muted)}
 #receipt:not(:empty),footer:has(#note:not(:empty)),footer:has(button:not([hidden])){margin-top:9px}
-#receipt{color:var(--accent)}footer{gap:8px;justify-content:space-between}footer button{white-space:nowrap;padding:0}
+#receipt{color:var(--accent)}footer{gap:8px;justify-content:space-between}footer button{flex:none;white-space:nowrap;padding:0}
 @media(max-width:530px){
   .tools{width:100%;margin:1px -4px -5px 0}#state{margin-right:auto}
   article{padding-left:27px}#route{gap:7px 16px}
@@ -197,39 +197,39 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 <!-- replay-navigation -->
 <div id="card">
 <header>
-  <div id="model"><span id="sender">协作对话</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-5-5 5 5-5 5"/></svg><span id="receiver"></span></div>
+  <div id="model"><span id="sender">{{协作对话|Collaboration}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-5-5 5 5-5 5"/></svg><span id="receiver"></span></div>
   <div class="tools">
-    <span id="state" role="status">连接中</span>
-    <button id="jump" hidden title="回到最新" aria-label="回到最新"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
-    <button id="palette" aria-expanded="false" aria-controls="tones" title="显示设置" aria-label="显示设置"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg></button>
-    <button id="refresh" disabled title="刷新会话" aria-label="刷新会话"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg><span>恢复</span></button>
+    <span id="state" role="status">{{连接中|Connecting}}</span>
+    <button id="jump" hidden title="{{回到最新|Jump to latest}}" aria-label="{{回到最新|Jump to latest}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
+    <button id="palette" aria-expanded="false" aria-controls="tones" title="{{显示设置|Display settings}}" aria-label="{{显示设置|Display settings}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg></button>
+    <button id="refresh" disabled title="{{刷新会话|Refresh conversation}}" aria-label="{{刷新会话|Refresh conversation}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg><span>{{恢复|Resume}}</span></button>
   </div>
 </header>
 <div id="history">
-  <div id="tones" role="group" aria-label="显示设置" hidden></div>
-  <main id="stream" tabindex="0" aria-label="协作记录">
-    <button id="earlier" hidden>查看更早的对话</button>
+  <div id="tones" role="group" aria-label="{{显示设置|Display settings}}" hidden></div>
+  <main id="stream" tabindex="0" aria-label="{{协作记录|Collaboration history}}">
+    <button id="earlier" hidden>{{查看更早的对话|Show earlier turns}}</button>
     <div id="turns"></div>
-    <button id="later" hidden>查看后续对话</button>
+    <button id="later" hidden>{{查看后续对话|Show later turns}}</button>
   </main>
 </div>
 <section id="editor">
   <div id="route" hidden>
-    <label>发给<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">双方</option><option value="a">发起方</option><option value="b">接收方</option></select></label>
-    <label>回答<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">接收方</option><option value="a">发起方</option><option value="none">仅同步</option></select></label>
+    <label>{{发给|To}}<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">{{双方|Both}}</option><option value="a">{{发起方|Initiator}}</option><option value="b">{{接收方|Recipient}}</option></select></label>
+    <label>{{回答|Reply}}<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></label>
   </div>
-  <details id="permissions" hidden><summary>下轮权限</summary><p></p></details>
+  <details id="permissions" hidden><summary>{{下轮权限|Next turn permissions}}</summary><p></p></details>
   <form hidden>
-    <textarea rows="1" maxlength="4000" aria-label="插话内容" placeholder="补充或纠正本次讨论"></textarea>
-    <button type="button"><span class="sr">发送</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
+    <textarea rows="1" maxlength="4000" aria-label="{{插话内容|Interjection}}" placeholder="{{补充或纠正本次讨论|Add a note or correction}}"></textarea>
+    <button type="button"><span class="sr">{{发送|Send}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
   </form>
   <div id="send-grace" hidden>
     <span id="send-delay" role="timer"></span>
-    <button type="button" id="send-now">立即发送</button>
-    <button type="button" id="send-undo" aria-keyshortcuts="Escape" title="撤销发送 (Esc)">撤销</button>
+    <button type="button" id="send-now">{{立即发送|Send now}}</button>
+    <button type="button" id="send-undo" aria-keyshortcuts="Escape" title="{{撤销发送 (Esc)|Undo send (Esc)}}">{{撤销|Undo}}</button>
   </div>
   <div role="status" id="receipt"></div>
-  <footer><span id="note" role="status"></span><button id="withdraw" hidden>撤回</button></footer>
+  <footer><span id="note" role="status"></span><button id="withdraw" hidden>{{撤回|Withdraw}}</button></footer>
 </section>
 </div>
 <script>
@@ -249,21 +249,24 @@ function loadRenderer(){
 const $=s=>document.querySelector(s), stream=$('#stream'), state=$('#state'), note=$('#note');
 const form=$('form'), input=$('textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
 const turns=$('#turns'), earlier=$('#earlier'), later=$('#later'), jump=$('#jump');
-const rpc=new Map(), rows=new Map(), labels={reported:'已报告',starting:'启动中',running:'生成中',completed:'已完成',failed:'失败',timed_out:'超时',cancelled:'已停止'};
+const rpc=new Map(), rows=new Map(), labels={
+  reported:ui('已报告','Reported'),starting:ui('启动中','Starting'),running:ui('生成中','Generating'),
+  completed:ui('已完成','Completed'),failed:ui('失败','Failed'),timed_out:ui('超时','Timed out'),cancelled:ui('已停止','Stopped')
+};
 const route=$('#route'), to=$('#to'), reply=$('#reply'), receipt=$('#receipt');
 const palette=$('#palette'), tones=$('#tones');
 const colors=[
-  ['auto','明暗灰阶','linear-gradient(135deg,#eee 50%,#414141 50%)'],
-  ['host','跟随客户端','linear-gradient(135deg,var(--host-paper,#eee) 50%,var(--host-ink,#999) 50%)'],
-  ['white','纯白','#fff'],['mist','浅灰','#ddd'],['slate','深灰','#444'],['black','墨黑','#111'],
-  ['moss','松绿','#479575'],['blue','靛蓝','#6083cc'],['amber','琥珀','#c7864e'],['iris','鸢尾','#9473c4']
+  ['auto',ui('明暗灰阶','Grayscale'),'linear-gradient(135deg,#eee 50%,#414141 50%)'],
+  ['host',ui('跟随客户端','Follow client'),'linear-gradient(135deg,var(--host-paper,#eee) 50%,var(--host-ink,#999) 50%)'],
+  ['white',ui('纯白','White'),'#fff'],['mist',ui('浅灰','Mist'),'#ddd'],['slate',ui('深灰','Slate'),'#444'],['black',ui('墨黑','Black'),'#111'],
+  ['moss',ui('松绿','Moss'),'#479575'],['blue',ui('靛蓝','Blue'),'#6083cc'],['amber',ui('琥珀','Amber'),'#c7864e'],['iris',ui('鸢尾','Iris'),'#9473c4']
 ];
 const preference='ai-collab.tone';
 function choose(value,save=false){
   const [tone,label]=colors.find(([id])=>id===value)||colors[0];
   document.documentElement.dataset.tone=tone;
   for(const button of tones.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.getAttribute('value')===tone));
-  palette.title='显示设置 · '+label+(tone==='host'&&hostTone.disabled?'（当前使用灰阶）':'');
+  palette.title=ui('显示设置 · ','Display settings · ')+label+(tone==='host'&&hostTone.disabled?ui('（当前使用灰阶）',' (using grayscale)'):'');
   palette.setAttribute('aria-label',palette.title);
   if(save)try{localStorage.setItem(preference,tone)}catch{} // Sandboxed clients may have opaque origins.
 }
@@ -281,7 +284,7 @@ for(const [id,label,color] of colors){
   button.onclick=()=>{choose(id,true);reveal(false);palette.focus({preventScroll:true})};
 }
 const promptPreference='ai-collab.expand-prompts';
-const expandPrompts=node(node(tones,'label','默认展开提问'),'input');
+const expandPrompts=node(node(tones,'label',ui('默认展开提问','Expand prompts by default')),'input');
 expandPrompts.type='checkbox';
 try{expandPrompts.checked=localStorage.getItem(promptPreference)==='1'}catch{}
 expandPrompts.onchange=()=>{
@@ -296,7 +299,7 @@ expandPrompts.onchange=()=>{
 const hostTone=tones.querySelector('[value=host]');
 function setHostAvailable(ready){
   hostTone.disabled=!ready;
-  hostTone.title=ready?'使用客户端的背景色和文字色':'客户端未提供可用配色，使用明暗灰阶';
+  hostTone.title=ready?ui('使用客户端的背景色和文字色','Use the client background and text colors'):ui('客户端未提供可用配色，使用明暗灰阶','Client colors unavailable. Using grayscale.');
 }
 setHostAvailable(false);
 palette.onclick=()=>reveal(tones.hidden);
@@ -317,13 +320,13 @@ input.oninput=()=>{
 };
 const permissions=$('#permissions');
 let caps={}, context=[], preview;
-let senderName='发起方', receiverName='接收方';
+let senderName=ui('发起方','Initiator'), receiverName=ui('接收方','Recipient');
 const modelLabel = presentation.modelLabel;
 function participants(model) {
   const from=modelLabel(card.initiator), target=modelLabel(model);
   const same=from&&from.toLowerCase()===target.toLowerCase();
-  senderName=from?(same?from+'（发起方）':from):'发起方';
-  receiverName=target?(same?target+'（接收方）':target):'接收方';
+  senderName=from?(same?from+ui('（发起方）',' (initiator)'):from):ui('发起方','Initiator');
+  receiverName=target?(same?target+ui('（接收方）',' (recipient)'):target):ui('接收方','Recipient');
   if($('#sender').textContent===senderName&&$('#receiver').textContent===receiverName)return;
   $('#sender').textContent=senderName;
   $('#receiver').textContent=receiverName;
@@ -337,10 +340,10 @@ const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params
 const replyRpc=(id,body)=>parent.postMessage({jsonrpc:'2.0',id,...body},'*');
 const hasTextCap=cap=>!!(cap&&typeof cap==='object'&&cap.text);
 function request(method,params) {
-  if(closed)return Promise.reject(Error('卡片已关闭'));
+  if(closed)return Promise.reject(Error(ui('卡片已关闭','Card closed')));
   return new Promise((resolve,reject)=>{
     const id=++n;
-    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error('连接超时，请刷新核对状态。'))},25000);
+    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},25000);
     rpc.set(id,{resolve,reject,timeout});
     parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
   });
@@ -352,7 +355,7 @@ async function eventCall(action,args={}) {
   const name=['send','withdraw','clear'].includes(action)?'inline_message':'inline_event';
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   const text=r.content?.[0]?.text;
-  if(r.isError || !text) throw Error(text||'客户端未返回数据。');
+  if(r.isError || !text) throw Error(text||ui('客户端未返回数据。','The client returned no data.'));
   return JSON.parse(text);
 }
 function node(parent,tag,text,cls) {
@@ -369,8 +372,8 @@ function appear(el){
 }
 function openExternalLink(url){
   void request('ui/open-link',{url}).then(r=>{
-    if(r?.isError)note.textContent='客户端未能打开链接。';
-  }).catch(e=>{note.textContent='未能打开链接：'+e.message});
+    if(r?.isError)note.textContent=ui('客户端未能打开链接。','The client could not open the link.');
+  }).catch(e=>{note.textContent=ui('未能打开链接：','Could not open the link. ')+e.message});
 }
 function jumpInsideStream(el){
   if(!el?.isConnected||!el.getClientRects?.().length)return;
@@ -439,13 +442,16 @@ function moreText(row,t) {
   // A preview can be the entire current snapshot and still end inside a URL.
   row.complete=!live&&row.raw.length>=row.total;
   if(row.raw)setMarkdown(row,arriving);
-  else setPlain(row,t.error||(live?t.progress||'等待回复…':''),false);
+  else setPlain(row,t.error||(live?t.progress||ui('等待回复…','Waiting for a reply…'):''),false);
   row.errorEl.textContent=!live&&row.raw&&t.error?t.error:'';
   row.errorEl.hidden=!row.errorEl.textContent;
   row.more.hidden=(row.raw?.length??0)>=(row.total??0);
-  if(!row.more.hidden)row.more.textContent='继续展开 · 已显示 '+Math.floor(row.raw.length*100/row.total)+'%';
+  if(!row.more.hidden){
+    const percent=Math.floor(row.raw.length*100/row.total);
+    row.more.textContent=ui(`继续展开 · 已显示 ${percent}%`,`Show more · ${percent}% shown`);
+  }
 }
-const sections={request:'请求详情',tools:'工具',files:'文件活动',usage:'用量',runtime:'运行信息'};
+const sections={request:ui('请求详情','Request details'),tools:ui('工具','Tools'),files:ui('文件活动','File activity'),usage:ui('用量','Usage'),runtime:ui('运行信息','Runtime')};
 const present=v=>v!==undefined&&v!==null&&v!=='';
 function fieldList(parent,fields){
   const dl=node(parent,'dl');
@@ -487,9 +493,9 @@ function showTool(body,tool,item,title){
     const fields=presentation.parameters(input,title);
     if(fields.length)fieldList(body,fields);
   }
-  if(truncated)node(body,'div','部分内容已截断');
-  if(!input&&!output)node(body,'div','未留存参数或输出');
-  rawData(body,'原始记录',[['工具',tool.name],['参数',input],['输出',output]]);
+  if(truncated)node(body,'div',ui('部分内容已截断','Some content was truncated.'));
+  if(!input&&!output)node(body,'div',ui('未留存参数或输出','No arguments or output recorded.'));
+  rawData(body,ui('原始记录','Raw record'),[[ui('工具','Tool'),tool.name],[ui('参数','Arguments'),input],[ui('输出','Output'),output]]);
 }
 function paint(panel,part,data,row){
   const tr=row.trace;
@@ -499,22 +505,27 @@ function paint(panel,part,data,row){
   if(!existing.length)panel.replaceChildren();
   else for(const hint of panel.querySelectorAll(':scope > div'))hint.remove();
   if(part==='request'){
-    if(tr.source==='legacy')hint('此轮未留存原始请求');
-    if(tr.source==='pending')hint('正在准备请求');
-    for(const [key,label] of [['prompt','提问原文'],['injection','桥接注入'],['context','上下文与材料'],['input','实际请求原文'],['command','启动命令']]){
+    if(tr.source==='legacy')hint(ui('此轮未留存原始请求','No original request recorded for this turn.'));
+    if(tr.source==='pending')hint(ui('正在准备请求','Preparing request…'));
+    for(const [key,label] of [
+      ['prompt',ui('提问原文','Original prompt')],['injection',ui('桥接注入','Bridge instructions')],
+      ['context',ui('上下文与材料','Context and materials')],['input',ui('实际请求原文','Full request')],['command',ui('启动命令','Launch command')]
+    ]){
       if(!present(data[key]))continue;
       const d=node(panel,'details');node(d,'summary',label);
       if(key==='injection'&&data.heading)node(d,'div',data.heading);
       node(d,'pre',data[key]);
-      if(key==='command'&&data.args?.length)rawData(d,'启动参数（'+data.args.length+' 项）',[['参数',JSON.stringify(data.args,null,2)]]);
+      if(key==='command'&&data.args?.length)rawData(d,ui(`启动参数（${data.args.length} 项）`,`Launch arguments (${data.args.length})`),[[ui('参数','Arguments'),JSON.stringify(data.args,null,2)]]);
     }
   }else if(part==='tools'){
-    if(!data.tools.length)hint(!tr.toolsRecorded?'此轮未留存工具事件':row.live?'暂未收到工具事件':'本轮未收到工具事件');
-    else if(!tr.details)hint('此轮仅留存工具概要');
-    if(tr.omitted)hint('另有 '+tr.omitted+' 条工具事件已省略');
+    if(!data.tools.length)hint(!tr.toolsRecorded?
+      ui('此轮未留存工具事件','No tool events recorded for this turn.'):
+      row.live?ui('暂未收到工具事件','No tool events yet.'):ui('本轮未收到工具事件','No tool events received for this turn.'));
+    else if(!tr.details)hint(ui('此轮仅留存工具概要','Only tool summaries were recorded for this turn.'));
+    if(tr.omitted)hint(ui(`另有 ${tr.omitted} 条工具事件已省略`,`Tool events omitted · ${tr.omitted}`));
     data.tools.forEach((tool,index)=>{
       const ms=tool.finishedMs>tool.atMs?' · '+(tool.finishedMs-tool.atMs)+' ms':'';
-      const status=(tool.status==='running'?'执行中':labels[tool.status]||tool.status)+ms;
+      const status=(tool.status==='running'?ui('执行中','Running'):labels[tool.status]||tool.status)+ms;
       const prior=existing[index];
       if(prior){
         const state=prior.querySelector('small');
@@ -536,7 +547,7 @@ function paint(panel,part,data,row){
         if(!d.open||loaded)return;
         loaded=true;
         const rev=revision;
-        if(!body.childNodes.length)body.textContent='读取中…';
+        if(!body.childNodes.length)body.textContent=ui('读取中…','Loading…');
         try{
           const item=await eventCall('tool',{task:row.id,index});
           if(rev!==revision||!d.isConnected)return;
@@ -547,34 +558,44 @@ function paint(panel,part,data,row){
       };
     });
   }else if(part==='files'){
-    if(!data.entries.length)hint(tr.details?'没有可确认路径的文件事件':'此轮未留存文件路径');
-    if(data.limited||tr.omitted)hint('部分事件已省略');
+    if(!data.entries.length)hint(tr.details?ui('没有可确认路径的文件事件','No file events with a confirmed path.'):ui('此轮未留存文件路径','No file paths recorded for this turn.'));
+    if(data.limited||tr.omitted)hint(ui('部分事件已省略','Some events were omitted.'));
     for(const f of data.entries){
       const d=node(panel,'details');
       node(d,'summary',f.action+' '+presentation.basename(f.path)+' · '+(labels[f.status]||f.status));
-      fieldList(d,[['路径',f.path],['工具',f.tool]]);
+      fieldList(d,[[ui('路径','Path'),f.path],[ui('工具','Tool'),f.tool]]);
     }
   }else if(part==='usage'){
-    const scope={session:'整个会话',turn_main_loop:'本轮主流程',last_reported_step:'最后报告的步骤'};
-    if(!data.reports.length)hint('平台未返回用量');
+    const scope={session:ui('整个会话','Entire conversation'),turn_main_loop:ui('本轮主流程','Main loop this turn'),last_reported_step:ui('最后报告的步骤','Last reported step')};
+    if(!data.reports.length)hint(ui('平台未返回用量','The platform did not report usage.'));
     for(const r of data.reports){
-      node(panel,'b',(scope[r.scope]||r.scope)+' · '+(r.report_status==='final'?'最终':'进行中')+' · Token');
-      fieldList(panel,[['模型',r.model],[r.input_basis==='unknown'?'输入（缓存口径未知）':r.input_basis==='includes_cache'?'输入（含缓存）':'输入（不含缓存）',r.input_tokens],
-        ['输出',r.output_tokens],['缓存读取',r.cache_read_input_tokens],['缓存写入',r.cache_write_input_tokens],['推理',r.reasoning_output_tokens]]);
+      node(panel,'b',(scope[r.scope]||r.scope)+' · '+(r.report_status==='final'?ui('最终','Final'):ui('进行中','In progress'))+ui(' · Token',' · Tokens'));
+      const basis=r.input_basis==='unknown'?ui('输入（缓存口径未知）','Input (cache accounting unknown)'):
+        r.input_basis==='includes_cache'?ui('输入（含缓存）','Input (includes cache)'):ui('输入（不含缓存）','Input (excludes cache)');
+      fieldList(panel,[[ui('模型','Model'),r.model],[basis,r.input_tokens],
+        [ui('输出','Output'),r.output_tokens],[ui('缓存读取','Cache reads'),r.cache_read_input_tokens],[ui('缓存写入','Cache writes'),r.cache_write_input_tokens],
+        [ui('推理','Reasoning'),r.reasoning_output_tokens]]);
     }
   }else{
     const m=data;
-    const time=v=>v&&new Date(v).toLocaleString('zh-CN',{hour12:false});
-    const access={'read-only':'只读','workspace-write':'工作区可写'};
-    const tools={web_search:'网络搜索',web_fetch:'网页读取',shell:'命令执行'};
-    const policy={resumable:'可续聊','single-use':'单轮'};
-    fieldList(panel,[['平台',m.provider],['发起方',card.initiator?card.initiator+'（挂载时填写，未核验）':'未提供'],
-      ['请求模型',m.requestedModel||'未指定'],['调用型号',m.model||'未记录'],
-      ['CLI 回报',m.reportedModel||'未回报，实际型号未确认'],
-      ['型号比对',({matched:'与调用型号一致',different:'与调用型号不同'})[m.modelReport]],['思考强度',m.effort],
-      ['卡片补充',m.includesCardNotice?'已附在本轮请求中，未确认已读':undefined],
-      ['目录',m.cwd],['权限',access[m.access]||m.access],['附加工具',m.capabilities?.map(id=>tools[id]||id).join('、')||'无'],['上下文',m.contextMode],['会话策略',policy[m.sessionPolicy]||m.sessionPolicy],
-      ['开始',time(m.startedAt)],['结束',time(m.finishedAt)],['首次事件 (ms)',m.firstEventMs],['耗时 (ms)',m.executionMs],['超时 (s)',m.timeoutSeconds],['退出码',m.exitCode]]);
+    const time=v=>v&&new Date(v).toLocaleString(ui('zh-CN','en-US'),{hour12:false});
+    const access={'read-only':ui('只读','Read-only'),'workspace-write':ui('工作区可写','Workspace write access')};
+    const tools={web_search:ui('网络搜索','Web search'),web_fetch:ui('网页读取','Web fetch'),shell:ui('命令执行','Shell')};
+    const policy={resumable:ui('可续聊','Resumable'),'single-use':ui('单轮','Single turn')};
+    fieldList(panel,[
+      [ui('平台','Platform'),m.provider],[ui('发起方','Initiator'),card.initiator?card.initiator+ui('（挂载时填写，未核验）',' (supplied when the card was attached, unverified)'):ui('未提供','Not provided')],
+      [ui('请求模型','Requested model'),m.requestedModel||ui('未指定','Not specified')],[ui('调用型号','Invoked model'),m.model||ui('未记录','Not recorded')],
+      [ui('CLI 回报','CLI report'),m.reportedModel||ui('未回报，实际型号未确认','No report. Actual model unconfirmed.')],
+      [ui('型号比对','Model comparison'),({matched:ui('与调用型号一致','Matches invoked model'),different:ui('与调用型号不同','Differs from invoked model')})[m.modelReport]],
+      [ui('思考强度','Reasoning effort'),m.effort],
+      [ui('卡片补充','Card note'),m.includesCardNotice?ui('已附在本轮请求中，未确认已读','Attached to this request. Read status unknown.'):undefined],
+      [ui('目录','Directory'),m.cwd],[ui('权限','Permissions'),access[m.access]||m.access],
+      [ui('附加工具','Additional tools'),m.capabilities?.map(id=>tools[id]||id).join(ui('、',', '))||ui('无','None')],
+      [ui('上下文','Context'),m.contextMode],[ui('会话策略','Session policy'),policy[m.sessionPolicy]||m.sessionPolicy],
+      [ui('开始','Started'),time(m.startedAt)],[ui('结束','Finished'),time(m.finishedAt)],
+      [ui('首次事件 (ms)','First event (ms)'),m.firstEventMs],[ui('耗时 (ms)','Duration (ms)'),m.executionMs],
+      [ui('超时 (s)','Timeout (s)'),m.timeoutSeconds],[ui('退出码','Exit code'),m.exitCode]
+    ]);
   }
 }
 function inspector(row){
@@ -597,7 +618,7 @@ function inspector(row){
     const seq=++version, part=button.value;
     if(panel.hidden){
       panel.hidden=false;
-      panel.textContent='读取中…';
+      panel.textContent=ui('读取中…','Loading…');
     }
     panel.setAttribute('aria-busy','true');
     try{
@@ -639,7 +660,7 @@ function inspector(row){
     const old=row.trace, wasLive=row.live;
     row.trace=t.trace;row.live=t.status==='running'||t.status==='starting';
     if(old?.count!==t.trace.count||old?.toolsRecorded!==t.trace.toolsRecorded){
-      toolButton.textContent=t.trace.count||t.trace.toolsRecorded?'工具 '+t.trace.count:'工具';
+      toolButton.textContent=t.trace.count||t.trace.toolsRecorded?sections.tools+' '+t.trace.count:sections.tools;
       if(old&&old.count<t.trace.count)appear(toolButton);
     }
     if(selected&&(wasLive&&!row.live||old?.source!==t.trace.source||
@@ -669,14 +690,14 @@ function put(t,backwards=false,paged=false) {
     const number=node(article,'span',String(t.round).padStart(2,'0'),'index');
     number.setAttribute('aria-hidden','true');
     const summary=node(details,'summary');
-    summary.setAttribute('aria-label','第 '+t.round+' 轮，'+t.sender+'，查看提问');
-    node(summary,'b',t.sender==='发起方'?'提问':t.sender==='卡片插话'?'插话':t.sender);
+    summary.setAttribute('aria-label',ui(`第 ${t.round} 轮，${t.sender}，查看提问`,`Turn ${t.round}, ${t.sender}, view prompt`));
+    node(summary,'b',t.senderKind==='initiator'?ui('提问','Prompt'):t.senderKind==='card'?ui('插话','Interjection'):t.sender);
     node(summary,'span',(t.prompt||'').trim().replace(/\s+/g,' '));
-    node(details,'p',t.prompt+(t.promptClipped?'…（提问预览）':''));
+    node(details,'p',t.prompt+(t.promptClipped?ui('…（提问预览）','… (prompt preview)'):''));
     const inserts=node(article,'div');
     const body=node(article,'div','','body'), errorEl=node(article,'p','','turn-error');
     errorEl.hidden=true;
-    row={id:t.id,article,inserts,body,errorEl,more:node(article,'button','继续展开'),raw:'',total:0,mode:'plain'};
+    row={id:t.id,article,inserts,body,errorEl,more:node(article,'button',ui('继续展开','Show more')),raw:'',total:0,mode:'plain'};
     if(t.trace)inspector(row);
     rows.set(t.id,row);
     if(rows.size>16){
@@ -703,7 +724,7 @@ function put(t,backwards=false,paged=false) {
   if(t.interjections){
     for(let n=row.inserts.children.length;n<t.interjections.length;n++){
       const item=t.interjections[n], details=node(row.inserts,'details'), summary=node(details,'summary');
-      node(summary,'b',item.source==='user'?'本人插话':'卡片插话');
+      node(summary,'b',item.source==='user'?ui('本人插话','Your interjection'):ui('卡片插话','Card interjection'));
       node(summary,'span',item.prompt.replace(/\s+/g,' '));
       node(details,'p',item.prompt);
     }
@@ -810,7 +831,7 @@ function render(t) {
   if(replay)return;
   if(t.permissions||preview?.id!==t.id)showPermissions(t);
   withdraw.hidden=!t.pending&&!t.noticeId;
-  withdraw.textContent=t.pending?'撤回排队':'撤回同步';
+  withdraw.textContent=t.pending?ui('撤回排队','Withdraw message'):ui('撤回同步','Withdraw note');
   form.hidden=route.hidden=!t.canSend&&!t.pending;
   form.inert=route.inert=!!t.pending;
   updateRoute();
@@ -820,9 +841,9 @@ function render(t) {
 function wake(){
   if(replay||closed)return;
   if(state.className==='paused'){
-    state.textContent='同步中';
+    state.textContent=ui('同步中','Syncing');
     state.className='';
-    refresh.title='刷新会话';
+    refresh.title=ui('刷新会话','Refresh conversation');
     refresh.setAttribute('aria-label',refresh.title);
   }
   idleAt=0;urgent=true;clearTimeout(timer);void sync();
@@ -851,12 +872,12 @@ async function sync(){
     }
     if(idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
       again=false;
-      state.textContent+=' · 已暂停同步';
+      state.textContent+=ui(' · 已暂停同步',' · Sync paused');
       state.className='paused';
-      refresh.title='刷新会话并恢复同步';
+      refresh.title=ui('刷新会话并恢复同步','Refresh conversation and resume sync');
       refresh.setAttribute('aria-label',refresh.title);
     }
-  }catch(e){again=false;if(closed)return;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
+  }catch(e){again=false;if(closed)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
   finally{syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}
 }
 function showPermissions(t) {
@@ -865,25 +886,28 @@ function showPermissions(t) {
   const title=permissions.querySelector('summary'), description=permissions.querySelector('p');
   permissions.classList.remove('changed');
   if(preview.blocked){
-    title.textContent='无法确认下轮权限，已暂停接收方作答';
-    description.textContent='请检查模型授权与权限上限，然后刷新卡片。';
+    title.textContent=ui('无法确认下轮权限，已暂停接收方作答','Next turn permissions unknown. Recipient replies paused.');
+    description.textContent=ui('请检查模型授权与权限上限，然后刷新卡片。','Check model authorization and permission limits, then refresh the card.');
     return;
   }
-  const access=p.access==='workspace-write'?'工作区可写':'工作区只读';
-  const names={web_search:'网页搜索',web_fetch:'网页读取',shell:'命令执行'};
+  const access=p.access==='workspace-write'?ui('工作区可写','Workspace write access'):ui('工作区只读','Read-only workspace');
+  const names={web_search:ui('网页搜索','Web search'),web_fetch:ui('网页读取','Web fetch'),shell:ui('命令执行','Shell')};
   const changes=[];
   for(const [id,label] of Object.entries(names)){
     if(p.nativeShell&&id==='shell')continue;
-    if(p.current.includes(id)!==p.tools.includes(id))changes.push(label+(p.tools.includes(id)?'开启':'关闭'));
+    if(p.current.includes(id)!==p.tools.includes(id))changes.push(label+(p.tools.includes(id)?ui('开启',' on'):ui('关闭',' off')));
   }
-  if(p.nextDomains.join()!==p.domains.join())changes.push('命令联网范围变化');
+  if(p.nextDomains.join()!==p.domains.join())changes.push(ui('命令联网范围变化','Shell network access changed'));
   const tools=p.tools.filter(id=>!p.nativeShell||id!=='shell').map(id=>names[id]||id);
-  if(p.nativeShell)tools.push('原生命令执行');
+  if(p.nativeShell)tools.push(ui('原生命令执行','Native shell'));
   permissions.classList.toggle('changed',!!changes.length);
-  title.textContent='下轮权限 · '+(changes.length?changes.join('、'):access);
-  const lines=[access+' · '+(p.context==='native'?'原生上下文':'精简上下文'),'工具 · '+(tools.join('、')||'无附加工具')];
-  if(p.tools.includes('shell')&&!p.nativeShell)lines.push('命令联网 · '+(p.nextDomains.join('、')||'关闭'));
-  if(p.provider==='antigravity')lines.push('平台原生搜索独立于网页读取开关。');
+  title.textContent=ui('下轮权限 · ','Next turn permissions · ')+(changes.length?changes.join(ui('、',', ')):access);
+  const lines=[
+    access+' · '+(p.context==='native'?ui('原生上下文','Native context'):ui('精简上下文','Clean context')),
+    ui('工具 · ','Tools · ')+(tools.join(ui('、',', '))||ui('无附加工具','No additional tools'))
+  ];
+  if(p.tools.includes('shell')&&!p.nativeShell)lines.push(ui('命令联网 · ','Shell network access · ')+(p.nextDomains.join(ui('、',', '))||ui('关闭','Off')));
+  if(p.provider==='antigravity')lines.push(ui('平台原生搜索独立于网页读取开关。','Web fetch settings do not affect native search.'));
   description.textContent=lines.join('\n');
 }
 function updateRoute() {
@@ -903,18 +927,31 @@ function updateRoute() {
     const text=select.selectedOptions[0].textContent;
     if(label.textContent!==text)label.textContent=text;
   }
-  const action=steer?'本轮插话':b&&live?(respond==='b'?'排队插话':'排队'):(respond==='none'?'同步':'发送');
+  const action=steer?ui('本轮插话','Steer current turn'):
+    b&&live?(respond==='b'?ui('排队插话','Queue for next turn'):ui('排队','Queue')):(respond==='none'?ui('同步','Sync'):ui('发送','Send'));
   submit.title=action;
   submit.firstElementChild.textContent=action;
-  let status=current?.note||'';
-  if(!live&&(status==='已启动第 '+current.round+' 轮。'||status.startsWith('对方已受理本轮插话')))status='';
-  if(current?.pending)status+='关闭卡片不会撤回，重启 MCP 会丢失排队消息。';
-  else if(current?.noticeId)status='接收方补充已保存，随下轮公开请求发出。'+(duplicate?'请先撤回再同步新内容。':'');
+  let status=!live&&current?.transient?'':current?.note||'';
+  const append=text=>{status+=status?ui('',' ')+text:text};
+  if(current?.pending)append(ui('关闭卡片不会撤回，重启 MCP 会丢失排队消息。','Closing the card keeps the message queued. Restarting MCP clears the queue.'));
+  else if(current?.noticeId){
+    status=ui('接收方补充已保存，随下轮公开请求发出。','Note saved for the recipient. It will go with the next public request.');
+    if(duplicate)append(ui('请先撤回再同步新内容。','Withdraw it before syncing another note.'));
+  }
   if(!form.hidden&&!current?.pending){
-    if(unsupported)status+=respond==='a'?'客户端无法向 '+senderName+' 提交回复请求。':'客户端无法静默同步给 '+senderName+'。';
-    else if(!status)status=respond==='none'?'仅补充上下文，不启动模型。':
-      respond==='a'?'由 '+senderName+' 回答。'+(b?'接收方补充随下轮公开请求发出。':''):
-      steer?'沿用本轮权限，插话可能增加推理用量。':preview?.blocked?'':(live?'本轮成功后启动下一轮，排队时可撤回。':'在原会话中继续，将使用一次模型额度。');
+    if(unsupported)append(respond==='a'?
+      ui(`客户端无法向 ${senderName} 提交回复请求。`,`The client cannot request a reply from ${senderName}.`):
+      ui(`客户端无法静默同步给 ${senderName}。`,`The client cannot silently sync with ${senderName}.`));
+    else if(!status){
+      if(respond==='none')status=ui('仅补充上下文，不启动模型。','Adds context without starting a model.');
+      else if(respond==='a'){
+        status=ui(`由 ${senderName} 回答。`,`${senderName} will reply.`);
+        if(b)append(ui('接收方补充随下轮公开请求发出。','The recipient will get the note with the next public request.'));
+      }else if(steer)status=ui('沿用本轮权限，插话可能增加推理用量。','Uses current permissions and may increase reasoning token usage.');
+      else if(!preview?.blocked)status=live?
+        ui('本轮成功后启动下一轮，排队时可撤回。','The next turn starts if this turn succeeds. You can withdraw the message while queued.'):
+        ui('在原会话中继续，将使用一次模型额度。','Continues this conversation and uses one model call.');
+    }
   }
   if(note.textContent!==status)note.textContent=status;
   grace?.update();
@@ -922,13 +959,16 @@ function updateRoute() {
 to.onchange=()=>{reply.value=to.value==='a'?'a':'b';updateRoute()};
 reply.onchange=updateRoute;
 async function tellHost(prompt,answer) {
-  const line=answer?'用户通过协作卡片向你插话。请仅由你回答，不要转发或启动其他模型。':
-    '用户通过协作卡片同步给你，仅供知悉。请勿回应、复述或转发。';
+  const line=answer
+    ?ui('用户通过协作卡片向你插话。请仅由你回答，不要转发或启动其他模型。',
+        'The user sent you a message through the collaboration card. Only you should reply. Do not forward it or start another model.')
+    :ui('用户通过协作卡片同步给你，仅供知悉。请勿回应、复述或转发。',
+        'The user shared a note through the collaboration card for your information only. Do not reply, repeat or forward it.');
   const text=line+'\n'+prompt;
   const next=[...context,text].slice(-4);
   const result=answer?await request('ui/message',{role:'user',content:[{type:'text',text}]}):
     await request('ui/update-model-context',{content:[{type:'text',text:next.join('\n\n')}]});
-  if(result?.isError)throw Error('客户端拒绝了请求。');
+  if(result?.isError)throw Error(ui('客户端拒绝了请求。','The client rejected the request.'));
   if(!answer)context=next;
 }
 async function post(action) {
@@ -946,20 +986,23 @@ async function post(action) {
       sentB=true;
       if(current?.id===id){
         current.note=r.note;
+        current.transient=r.transient;
         current.pending=r.pending;
         current.busy=true;
         withdraw.hidden=!r.pending;
-        withdraw.textContent='撤回排队';
+        withdraw.textContent=ui('撤回排队','Withdraw message');
       }
-      if(action!=='send')receipt.textContent='撤回仅对接收方生效，已提交给发起方的内容不受影响。';
+      if(action!=='send')receipt.textContent=ui('撤回仅对接收方生效，已提交给发起方的内容不受影响。','Withdrawal only affects the recipient. Messages sent to the initiator are unchanged.');
     }
     if(a){
       await tellHost(prompt,responder==='a');
-      receipt.textContent=senderName+(responder==='a'?' · 已提交回复请求':' · 已提交上下文')+'，未确认已读。';
+      receipt.textContent=senderName+(responder==='a'?ui(' · 已提交回复请求',' · Reply requested'):ui(' · 已提交上下文',' · Context submitted'))+ui('，未确认已读。','. Read status unknown.');
     }
     if(action==='send'){input.value='';input.oninput()}
   }catch(e){
-    receipt.textContent=(sentB?receiverName+' 已接受，'+senderName+' 未确认。请勿重复发送。':'投递未确认。')+e.message;
+    receipt.textContent=(sentB?
+      ui(`${receiverName} 已接受，${senderName} 未确认。请勿重复发送。`,`${receiverName} accepted the message. No confirmation from ${senderName}. Do not resend. `):
+      ui('投递未确认。','Delivery unconfirmed. '))+e.message;
     if(sentB){input.value='';input.oninput()}
   }finally{
     sending=false;withdraw.disabled=input.disabled=to.disabled=reply.disabled=false;
@@ -970,7 +1013,7 @@ const grace=replay?undefined:createSendGrace({
   input,submit,refresh:updateRoute,send:()=>post('send'),
   target:()=>!closed&&!replay&&current?.canSend&&!current.next&&!form.hidden&&
     JSON.stringify([current.id,current.round,current.status,!!current.canSteer,to.value,reply.value]),
-  changed:()=>{receipt.textContent='发送条件已变化，已取消发送并保留草稿。'}
+  changed:()=>{receipt.textContent=ui('发送条件已变化，已取消发送并保留草稿。','Sending conditions changed. Your message was canceled and kept as a draft.')}
 });
 submit.onclick=e=>{if(e.isTrusted)grace?.start()};
 withdraw.onclick=e=>{if(e.isTrusted){grace?.cancel();void post(current?.pending?'withdraw':'clear')}};
@@ -1056,7 +1099,7 @@ function teardown(){
   systemDark.removeEventListener?.('change',updateClientColors);
   for(const pending of rpc.values()){
     clearTimeout(pending.timeout);
-    pending.reject(Error('卡片已关闭'));
+    pending.reject(Error(ui('卡片已关闭','Card closed')));
   }
   rpc.clear();
 }
@@ -1075,11 +1118,14 @@ addEventListener('message',e=>{
     else if(replay)return; // A standalone reader never accepts a live card binding.
     else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
     else if(method==='ui/notifications/tool-cancelled'&&!card){
-      state.textContent='已取消';state.className='failed';
-      note.textContent=typeof params?.reason==='string'&&params.reason.trim()?params.reason.trim():'工具调用已取消。';
+      state.textContent=ui('已取消','Canceled');state.className='failed';
+      note.textContent=typeof params?.reason==='string'&&params.reason.trim()?params.reason.trim():ui('工具调用已取消。','Tool call canceled.');
     }else if(method==='ui/notifications/tool-result'&&!card){
       const binding=params?._meta?.card;
-      if(!binding?.key||!binding?.task){state.textContent='未能绑定会话';note.textContent=params?.content?.[0]?.text||'客户端未传递卡片信息。';return}
+      if(!binding?.key||!binding?.task){
+        state.textContent=ui('未能绑定会话','Could not attach to conversation');
+        note.textContent=params?.content?.[0]?.text||ui('客户端未传递卡片信息。','The client did not provide card data.');return
+      }
       card={...binding};refresh.disabled=false;wake();
     }
     return;
@@ -1107,6 +1153,6 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
     });
     resize.observe(document.body);
   }
-}).catch(e=>{if(!closed){state.textContent='连接失败';note.textContent=e.message;replay?.fail(e.message)}});
+}).catch(e=>{if(!closed){state.textContent=ui('连接失败','Connection failed');note.textContent=e.message;replay?.fail(e.message)}});
 </script>
 </html>
