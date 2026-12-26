@@ -8,26 +8,32 @@
 
 在运行包根目录按客户端选择一条命令。脚本只打印包含当前 Node 和服务绝对路径的配置片段，不读取或修改客户端配置。
 
-```sh
-node scripts/client-config.mjs codex
-node scripts/client-config.mjs dsh
-node scripts/client-config.mjs claude
-node scripts/client-config.mjs antigravity
-```
-
-DSH 用户将输出中的 `servers.ai-collab` 合并到 `mcp-manager.config.servers`。作为接收方时，DSH 使用 `deepseek-official/deepseek-flash`，只支持只读续聊。请保留 `dist/dsh-readonly.yml`，在 DSH 的 Models 页面保存凭据或在 MCP 服务环境设置 `DEEPSEEK_API_KEY`。
+| 发起客户端 | 生成配置 | 合并位置 |
+| --- | --- | --- |
+| Codex | `node scripts/client-config.mjs codex` | `mcp_servers.ai-collab` |
+| Claude Code | `node scripts/client-config.mjs claude` | `mcpServers.ai-collab` |
+| Antigravity | `node scripts/client-config.mjs antigravity` | `mcpServers.ai-collab` |
+| DeepSeek Harness | `node scripts/client-config.mjs dsh` | 将 `servers.ai-collab` 合入 `mcp-manager.config.servers` |
 
 只合并输出中的 `ai-collab` 条目，保留其他服务。兼容 stdio 的其他客户端可直接用 Node 启动包内的 `dist/server.js`，以单个参数传递完整路径。插件宿主需要支持 `mcp.json` 中的 `${PLUGIN_ROOT}`。桌面客户端找不到接收方命令时，在该条目的环境中按需指定 `AI_COLLAB_CODEX_BIN`、`AI_COLLAB_CLAUDE_BIN`、`AI_COLLAB_AGY_BIN` 或 `AI_COLLAB_DSH_BIN` 的绝对路径。
 
 Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` 或 `mcp_config.json`，两者指向同一服务。已手动配置服务的用户不必重复注册。支持 `global` 的 Antigravity App 可从左栏 **Plugins → 协作回看** 手动查看公开记录，CLI 不显示页面。
 
-在客户端重新加载服务，核对七个对话工具。服务另提供两个卡片工具，接入 Codex 或支持全局入口的 Antigravity App 时再提供两个回看工具。宿主可能隐藏这些页面工具。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
+重新加载 MCP 服务。对话中使用的七个工具包括查询与任务管理（`get_collaboration_guidance`、`start_task`、`get_task`、`continue_task`、`cancel_task`）、原生会话操作（`control_session`）和挂载卡片（`show_collaboration`）。客户端可能额外显示用于卡片、回看或打开文件的内部工具，模型无需调用它们。
 
 **界面语言。** 卡片、侧栏回看和本地网页默认使用简体中文。需要英文时，运行 `node scripts/client-config.mjs codex en`，将 `codex` 换成你的客户端名，或在现有服务的环境变量中加入 `AI_COLLAB_LOCALE=en`。选择 `auto` 时依次检查服务进程的 `LC_ALL`、`LC_MESSAGES` 和 `LANG`。不支持的语言回退到简体中文。重载 MCP 并重新打开页面即可。历史消息和工具输出保留原文。
 
 ## 登录与自定义网关
 
-服务沿用原生登录目录、系统代理和证书设置，按平台筛选传给 CLI 的环境变量。自定义网关需要额外变量时，在 MCP 宿主的服务环境中设置 `AI_COLLAB_CODEX_ENV_PASS`、`AI_COLLAB_CLAUDE_ENV_PASS` 或 `AI_COLLAB_AGY_ENV_PASS`。填写逗号分隔的变量名，例如 `MY_GATEWAY_KEY,MY_GATEWAY_URL`。变量值由宿主原有环境提供。请勿把密钥填入名单或任务文本。重新加载服务后生效。
+服务沿用原生登录目录、系统代理和证书设置，按平台筛选传给 CLI 的环境变量。自定义网关需要额外变量时，在 MCP 宿主的服务环境中设置 `AI_COLLAB_CODEX_ENV_PASS`、`AI_COLLAB_CLAUDE_ENV_PASS`、`AI_COLLAB_AGY_ENV_PASS` 或 `AI_COLLAB_DSH_ENV_PASS`。填写逗号分隔的变量名，例如 `MY_GATEWAY_KEY,MY_GATEWAY_URL`。变量值由宿主原有环境提供。请勿把密钥填入名单或任务文本。重新加载服务后生效。
+
+若选用 DSH 作为接收方，模型 ID 为 `deepseek-official/deepseek-flash`，支持只读、可续聊的任务。请保留 `dist/dsh-readonly.yml`，在 DSH 的 Models 页面保存凭据，或在 MCP 服务环境中设置 `DEEPSEEK_API_KEY`。
+
+## 模型许可与验证
+
+首次安装时，由用户参考 `examples/model-policy.json` 创建 `~/.config/ai-collab-mcp/model-policy.json`。开启总开关 `enabled`，仅放行自己选择的模型。已有策略无需覆盖。示例 ID 不代表本机可用。策略缺失时，服务拒绝启动任务。
+
+调用 `get_collaboration_guidance` 并传入 `{"topic":"targets"}`，核对接入和许可名单。此操作不调用模型，也不验证远端登录。客户端和脚本不会代改许可。
 
 ## 记录和权限
 

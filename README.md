@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-AI Collab MCP connects **Codex**, **Claude Code**, **Antigravity (`agy`)** and [DeepSeek Harness (`dsh`)](docs/reference.md#deepseek-harness) through a local Model Context Protocol server.
+AI Collab MCP connects [Codex](docs/reference.md#codex), [Claude Code](docs/reference.md#claude-code), [Antigravity (`agy`)](docs/reference.md#antigravity) and [DeepSeek Harness (`dsh`)](docs/reference.md#deepseek-harness) through a local Model Context Protocol server.
 
 Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model, roles and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
 
@@ -10,9 +10,9 @@ Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGEL
 
 ## Why AI Collab MCP
 
-- **CLI credentials.** Each recipient uses its configured local account and billing. [DSH setup](docs/reference.md#deepseek-harness) covers saved credentials and the API key option.
+- **CLI credentials.** Register the server in your [initiating client](docs/reference.md#connecting-clients) and choose a [recipient](docs/reference.md#recipient-platforms) for each task. Each recipient uses its local CLI credentials and billing.
 - **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. On macOS you can also [attach an existing session](docs/reference.md#attach-an-existing-session) after local confirmation.
-- **Conversation views.** Follow progress and tool calls in an inline card, open **Collaboration history** (协作回看) in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
+- **Conversation views.** Follow progress and tool calls in an inline card, open **Collaboration history** in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
 - **User controls.** Set model and tool limits in `model-policy.json`. The collaboration starts read-only by default. Undo a send within five seconds, steer an active public Codex App Server turn, or take over with `npm run interact`.
 
 ## Quick Start
@@ -28,7 +28,7 @@ If you have a standalone portable bundle, follow the [Portable Runtime Guide](do
    npm run build
    ```
 
-2. **Connect your MCP client.** Run `node scripts/client-config.mjs codex` (or replace `codex` with `claude`, `antigravity`, or `dsh`). The script prints a config snippet using your current installation path—merge only the `ai-collab` entry into your client config. Other hosts can launch `node /absolute/path/to/dist/server.js` over stdio.
+2. **Connect your initiating client.** Choose the command for your host in the [setup table](docs/reference.md#connecting-clients), for example `node scripts/client-config.mjs codex`. Merge only the `ai-collab` entry. Other compatible hosts can launch `node /absolute/path/to/dist/server.js` over stdio.
 3. **Configure the model allowlist (user-managed).** On first install, create `~/.config/ai-collab-mcp/model-policy.json` using [examples/model-policy.json](examples/model-policy.json) as a template. Both the top-level `enabled` switch and each target model entry must be `true`. Missing, invalid, or unlisted models are rejected. AI agents are not allowed to edit or bypass this file.
 4. **Verify discovery.** Confirm your client discovers the seven conversation tools below, then call `get_collaboration_guidance` with `{"topic":"targets"}` to verify your allowed models. This check does not start a model or verify remote account login.
 
@@ -48,15 +48,15 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 
 | Goal | Tool | Notes |
 | --- | --- | --- |
-| Check capabilities | `get_collaboration_guidance` | Query allowed targets, effort levels, permissions, or view defaults on demand |
-| Start a turn | `start_task` | Pass `provider`, `model`, `cwd`, `prompt`. Set `wait_until_done: true` to wait once for the reply |
-| Retrieve results | `get_task` | Passing `task_id` alone waits for the task to finish. Short replies return in full; long replies return a section index first |
-| Follow up | `continue_task` | Explicitly run the next turn on the same native session and model; optionally change `effort` for this and later turns |
-| Inline card | `show_collaboration` | Attach an MCP Apps inline card to a `task_id` in supported clients; add `allow_input: true` when user interjections are requested |
-| Stop work | `cancel_task` | Closing a view or disconnecting does not cancel a running task |
-| Native control | `control_session` | Check the recipient's supported operations before requesting one, such as manual compaction |
+| Check capabilities | [`get_collaboration_guidance`](docs/reference.md#get_collaboration_guidance) | Query allowed targets, effort levels, permissions, or view defaults on demand |
+| Start a turn | [`start_task`](docs/reference.md#start_task) | Pass `provider`, `model`, `cwd`, `prompt`. Set `wait_until_done: true` to wait once for the reply |
+| Retrieve results | [`get_task`](docs/reference.md#get_task) | Passing `task_id` alone waits for the task to finish. Short replies return in full; long replies return a section index first |
+| Follow up | [`continue_task`](docs/reference.md#continue_task) | Explicitly run the next turn on the same native session and model; optionally change `effort` for this and later turns |
+| Stop work | [`cancel_task`](docs/reference.md#cancel_task) | Closing a view or disconnecting does not cancel a running task |
+| Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
+| Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach an MCP Apps inline card to a `task_id` in supported clients; add `allow_input: true` when user interjections are requested |
 
-New collaborations allow the adapter's web tools by default. The recipient decides whether to use them. DSH has no web tools. `web: false` and `web: true` apply to the current turn only and restore session defaults on the next turn. For persistent tool restrictions, pass an explicit `capabilities` array. On Antigravity (`agy`), the web switch controls URL reading (`read_url`) and has no verified toggle for standalone web search. Shell access is configured separately.
+New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 
 Example prompt when asking **Codex** for a review from **Antigravity** (see [Starting a Codex Collaboration from Antigravity](docs/reference.md#starting-a-codex-collaboration-from-antigravity); replace `<model>` with an allowed model ID):
 
@@ -69,8 +69,8 @@ Omitting `view` uses your [display defaults](docs/reference.md#choosing-a-displa
 | Need | Entry Point |
 | --- | --- |
 | Watch live progress, tool traces, and history inline in chat | Select `view: "inline"` in an MCP Apps client, then call [`show_collaboration`](docs/reference.md#inline-collaboration-cards) with `task_id`. Use the top-right palette to switch themes or enable "Expand prompts by default". |
-| Browse collaborations across platforms in Codex or Antigravity | Open [Sidebar Collaboration Replay](docs/reference.md#sidebar-collaboration-replay) under **More** in Codex Desktop or **Plugins** in Antigravity App. Pick a recent session or enter a full ID, with manual refresh. |
-| Keep a native thread in the Codex Desktop sidebar | When native context is permitted, start a resumable Codex task with `context_mode: "native"`. [Codex App Server](docs/reference.md#codex-native-collaboration) titles the thread and attempts to place it in the Collaboration group; works alongside inline cards. |
+| Browse collaborations across platforms in Codex or Antigravity | Open [Collaboration history](docs/reference.md#collaboration-history) under **More** in Codex Desktop or **Plugins** in Antigravity App. Pick a recent session or enter a full ID, with manual refresh. |
+| Keep a native thread in the Codex Desktop sidebar | When native context is permitted, start a resumable Codex task with `context_mode: "native"`. [Codex App Server](docs/reference.md#codex-native-collaboration) titles the thread and attempts to place it in the native collaboration group; works alongside inline cards. |
 | Open a local read-only web page | Use `view: true` to reuse the shared dashboard, or pass [`view: "conversation"`](docs/reference.md#single-page-viewer) to `get_task` for a single-thread read-only link. |
 | Watch Antigravity in Terminal.app | Antigravity tasks on macOS support `view: "native"` (controls display only). |
 
@@ -86,8 +86,9 @@ Tasks and replies are stored locally. Materials sent to a recipient still pass t
 
 ## Documentation
 
+[Client setup](docs/reference.md#connecting-clients) · [Recipients](docs/reference.md#recipient-platforms) · [Conversation tools](docs/reference.md#conversation-tools) · [Sessions and usage](docs/reference.md#sessions-history-and-usage) · [Views and records](docs/reference.md#viewing-conversations-and-records) · [State and recovery](docs/reference.md#state-concurrency-and-recovery)
+
 - [Report a Bug or Feature Request](https://github.com/Leon144-art/ai-collab-mcp/issues/new/choose) · [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
-- [Tool Reference & Examples](docs/reference.md#initiator-preparation-and-task-management) · [Sessions & Usage](docs/reference.md#sessions-history-and-usage) · [Display & Records](docs/reference.md#viewing-conversations-and-records) · [State & Recovery](docs/reference.md#state-concurrency-and-recovery)
 - [Maintainer Conventions](AGENTS.md) · [Development & Testing Guide](docs/development.md) · [Git Workflow](docs/development.md#git-workflow)
 - [Interactive Collaboration Plan](docs/interactive-collaboration-plan.md) tracks phase status, native capabilities, and verification results.
 

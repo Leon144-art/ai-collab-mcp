@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 **Codex**、**Claude Code**、**Antigravity（`agy`）** 和 [DeepSeek Harness（`dsh`）](docs/zh-CN/reference.md#deepseek-harness)。
+AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](docs/zh-CN/reference.md#codex)、[Claude Code](docs/zh-CN/reference.md#claude-code)、[Antigravity（`agy`）](docs/zh-CN/reference.md#antigravity)、[DeepSeek Harness（`dsh`）](docs/zh-CN/reference.md#deepseek-harness)。
 
 你可以从任意兼容的 MCP 客户端委派任务、征求第二意见或续接原生 CLI 会话。接收平台、模型、分工和权限由你选择。服务转发任务和选定的材料，续接的会话还可以利用自己的历史记录。
 
@@ -10,7 +10,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 **Codex**�
 
 ## 主要功能
 
-- **沿用 CLI 账号。** 各平台使用本机已配置的账号和计费方式。[DSH 接入说明](docs/zh-CN/reference.md#deepseek-harness)介绍了已保存凭据和 API 密钥两种方式。
+- **沿用 CLI 账号。** 在[发起客户端](docs/zh-CN/reference.md#接入客户端)注册服务，按任务指定[接收平台](docs/zh-CN/reference.md#接收平台)。接收端沿用本机 CLI 的登录状态和计费方式。
 - **续接会话。** 用 `continue_task` 追问，在支持的平台上可调整思考强度 `effort`。macOS 上还可经本机确认后[接入已有会话](docs/zh-CN/reference.md#指定已有会话)。
 - **查看协作。** 在聊天卡片中跟踪进度和工具调用，在 Codex 或 Antigravity 中打开「协作回看」，或使用本地只读网页。macOS 上还可在「终端」中查看 Antigravity 的运行过程。
 - **设置权限和介入。** 任务默认只读，可用 `model-policy.json` 限制模型和工具。消息发出前有 5 秒可撤销。公开的 Codex App Server 轮次支持本轮插话，也可用 `npm run interact` 接管会话。
@@ -28,7 +28,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 **Codex**�
    npm run build
    ```
 
-2. **接入客户端。** 运行 `node scripts/client-config.mjs codex`，也可将最后一个参数换成 `claude`、`antigravity` 或 `dsh`。命令按当前安装目录打印配置，只合并 `ai-collab` 条目。其他宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
+2. **接入发起客户端。** 从[配置表](docs/zh-CN/reference.md#接入客户端)选择对应命令，例如 `node scripts/client-config.mjs codex`。仅合并输出中的 `ai-collab` 条目。其他兼容的宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
 3. **由用户设置模型许可。** 参考[策略示例](examples/model-policy.json)手动配置 `~/.config/ai-collab-mcp/model-policy.json`。总开关 `enabled` 和目标模型条目都须设为 `true`。策略文件缺失、格式错误或型号未列出时，服务会拒绝调用。AI 无权修改或绕过该文件。
 4. **检查接入。** 确认客户端能发现下表七个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
 
@@ -48,15 +48,15 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 **Codex**�
 
 | 目的 | 工具 | 使用要点 |
 | --- | --- | --- |
-| 查询可用能力 | `get_collaboration_guidance` | 按需查询模型、档位、权限或显示默认值 |
-| 发起 | `start_task` | 传 `provider`、`model`、`cwd`、`prompt`。可用 `wait_until_done: true` 一次等到回答 |
-| 取回 | `get_task` | 已拿到 ID 时只传 `task_id` 即可等待完成。短回答直接返回，长回答先返回索引 |
-| 续聊 | `continue_task` | 显式发起下一轮，沿用原会话和模型，可用 `effort` 调整本轮及后续轮次的思考强度 |
-| 对话内嵌 | `show_collaboration` | 在支持 MCP Apps 的客户端中，传已有任务 ID 挂载卡片。需要插话时加 `allow_input:true` |
-| 停止 | `cancel_task` | 关闭页面或断开连接不会取消任务 |
-| 原生操作 | `control_session` | 先核对目标平台支持的操作，例如手动压缩 |
+| 查询可用能力 | [`get_collaboration_guidance`](docs/zh-CN/reference.md#get_collaboration_guidance) | 按需查询模型、档位、权限或显示默认值 |
+| 发起 | [`start_task`](docs/zh-CN/reference.md#start_task) | 传 `provider`、`model`、`cwd`、`prompt`。可用 `wait_until_done: true` 一次等到回答 |
+| 取回 | [`get_task`](docs/zh-CN/reference.md#get_task) | 已拿到 ID 时只传 `task_id` 即可等待完成。短回答直接返回，长回答先返回索引 |
+| 续聊 | [`continue_task`](docs/zh-CN/reference.md#continue_task) | 显式发起下一轮，沿用原会话和模型，可用 `effort` 调整本轮及后续轮次的思考强度 |
+| 停止 | [`cancel_task`](docs/zh-CN/reference.md#cancel_task) | 关闭页面或断开连接不会取消任务 |
+| 原生操作 | [`control_session`](docs/zh-CN/reference.md#control_session) | 先核对目标平台支持的操作，例如手动压缩 |
+| 对话内嵌 | [`show_collaboration`](docs/zh-CN/reference.md#show_collaboration) | 在支持 MCP Apps 的客户端中，传已有任务 ID 挂载卡片。需要插话时加 `allow_input:true` |
 
-新协作默认开放接收平台已接入的网页工具，不要求每轮使用。DSH 未开放网页工具。`web:false` 和 `web:true` 只影响本轮，下一轮自动恢复会话设置。持续限制用 `capabilities` 指定工具列表。agy 的开关控制网页读取（`read_url`），独立搜索没有经验证的禁用开关。命令权限单独设置。
+新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 
 在 [Antigravity 中请 Codex 协作](docs/zh-CN/reference.md#从-antigravity-发起-codex-协作)时，可以这样说（把括号中的内容换成已许可的型号）：
 
@@ -86,8 +86,9 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 **Codex**�
 
 ## 按需查阅
 
+[接入客户端](docs/zh-CN/reference.md#接入客户端) · [接收平台](docs/zh-CN/reference.md#接收平台) · [对话工具](docs/zh-CN/reference.md#对话工具) · [会话与用量](docs/zh-CN/reference.md#会话历史与用量) · [显示与记录](docs/zh-CN/reference.md#查看问答记录) · [状态与恢复](docs/zh-CN/reference.md#状态并发与恢复)
+
 - [报告问题或建议](https://github.com/Leon144-art/ai-collab-mcp/issues/new/choose) · [私下报告安全问题](SECURITY.zh-CN.md) · [参与开发](CONTRIBUTING.zh-CN.md) · [更新记录](CHANGELOG.zh-CN.md)
-- [工具调用与示例](docs/zh-CN/reference.md#发起方准备与任务管理) · [会话与用量](docs/zh-CN/reference.md#会话历史与用量) · [显示与记录](docs/zh-CN/reference.md#查看问答记录) · [状态与恢复](docs/zh-CN/reference.md#状态并发与恢复)
 - [项目协作规则](AGENTS.zh-CN.md) · [开发规范与测试定位](docs/zh-CN/development.md) · [Git 工作流](docs/zh-CN/development.md#git-工作流)
 - [交互客户端开发计划](docs/zh-CN/interactive-collaboration-plan.md) 记录各阶段进度、原生能力和验收条件。
 

@@ -2,84 +2,22 @@
 
 **English** | [简体中文](zh-CN/reference.md)
 
-[Quick Start](../README.md) · [Model Allowlist](#model-allowlist) · [Connecting Clients](#connecting-clients) · [Task Tools](#initiator-preparation-and-task-management) · [Sessions & Usage](#sessions-history-and-usage) · [Permissions](#context-and-permissions) · [Display & Records](#viewing-conversations-and-records) · [State & Env Vars](#state-concurrency-and-recovery)
+[Quick start](../README.md) · [Client setup](#connecting-clients) · [Recipients](#recipient-platforms) · [Model allowlist](#model-allowlist) · [Tools](#conversation-tools) · [Permissions](#context-and-permissions) · [Sessions and records](#sessions-history-and-usage) · [Views](#viewing-conversations-and-records) · [Intervention](#user-interaction-entry) · [Recovery](#state-concurrency-and-recovery)
+
+Register the MCP server in the client you use to start a collaboration. Choose the recipient separately for each task. For example, to request a Codex review from Antigravity, generate the `antigravity` client configuration and set `provider` to `codex`. A platform can play either role.
 
 Platform and model names in examples illustrate parameter syntax only. Source paths are relative to the repository root.
 
-Jump to tool: [get_collaboration_guidance](#get_collaboration_guidance-on-demand) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [control_session](#control_session-on-demand-native-operations) · [cancel_task](#cancel_task) · [show_collaboration](#attaching-and-display)
-
-## DeepSeek Harness
-
-To start collaborations from DSH, run `node scripts/client-config.mjs dsh` after building. Merge the [`servers.ai-collab` entry](../examples/dsh-mcp.json) into `mcp-manager.config.servers`, keep existing servers and reload the client. Clients using the same state directory and [history scope](#history-scopes-and-per-conversation-cleanup) share collaboration records.
-
-To receive tasks, use a DSH version with `headless --patch --json` and keep `dsh-readonly.yml` next to the built worker. Set `AI_COLLAB_DSH_BIN` to the absolute path of `dsh` if needed. Save credentials for `deepseek-official` in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment. The bridge passes this key only to DSH by default. Its temporary profile enables the built-in credentials plugin, which prefers saved credentials. The global headless profile stays unchanged.
-
-The user must enable the policy and set `"dsh": {"deepseek-official/deepseek-flash": true}` under `models`. Use `provider: "dsh"` with `model: "deepseek-official/deepseek-flash"`. The underlying version of this alias may change.
-
-DSH supports only clean, read-only, resumable sessions. Read access may extend beyond the working directory. Web tools, shell, workspace writes, effort overrides and native viewing are unavailable. The viewer shows tool status and the final answer. Usage covers only the last reported step.
-
-## Attach an Existing Session
-
-On macOS, pass `resume_session_id` to `start_task` for an idle Codex or Antigravity session (UUID) or a DSH session (`session-UUID`). Verify the working directory and make sure no other client is writing to that session. Use clean, read-only, resumable mode and a plain first prompt of up to 600 UTF-16 code units. Omit `context` and `session_name` and avoid `view: "native"`.
-
-Review the destination, sender model if supplied, tools and first message in the local dialog. DSH applies the selected model and read-only settings. Replies and tool records appear only after the CLI confirms the requested ID. If the attempt ends without confirmation, check whether the native session received the message before retrying `start_task` with fresh approval. If you use `request_id`, generate a new one.
-
-After attachment, pass the latest `task_id` to `continue_task`. Prior native history can influence the answer. The bridge records new turns from attachment onward. Desktop synchronization depends on the client. The bridge cannot prevent other clients from writing to the same native session.
-
-## Model Allowlist
-
-The external policy file defaults to `~/.config/ai-collab-mcp/model-policy.json`. The server reads this file read-only; on first install, create it manually based on [examples/model-policy.json](../examples/model-policy.json). The server never creates, repairs, or enables it automatically. The top-level switch starts off:
-
-```json
-{
-  "version": 1,
-  "enabled": false,
-  "models": {
-    "dsh": {"deepseek-official/deepseek-flash": false},
-    "codex": {"gpt-6.1-sol": true, "gpt-6.2-sol": true},
-    "claude": {"claude-opus-5-5": true, "claude-sonnet-5-5": true}
-  }
-}
-```
-
-- Top-level `enabled: false` disables all models. After manually setting it to `true`, each target model entry must also be `true`.
-- Setting a model to `false` disables it; unlisted models are also rejected. Policy entries control invocation permission only and do not verify account eligibility.
-- New tasks must explicitly select a platform and model. Reuse a clear, still-applicable choice from the current chat; otherwise ask first. Allowlists and local defaults are not user selections. Continuations reuse the original model. New models must be enabled individually by the user.
-- Missing, unreadable, or malformed policies reject all runs. Checked on new starts, resumes, and right before workers spawn CLIs; never overridable via task arguments. When rejected, the user adjusts the file manually—AI agents must not edit it, redirect it, or switch models to bypass a refusal.
-- Edits take effect without restarting MCP. Running workers re-check roughly once per second and terminate the CLI process group if disabled or invalid (escalating to `SIGKILL` after 2 seconds). Already-sent requests and consumed quota cannot be undone.
-
-Full `get_collaboration_guidance` and `topic: "models"` queries return the active switch state, allowlist, and file path without exposing any edit capability. History queries and `cancel_task` keep working while disabled; resumable sessions blocked by policy report `cannot_continue_reason: "model_access_denied"`.
-
-This policy enforces MCP-server-side model gating. Terminals, source files, and native CLIs under the same OS user remain governed by their own permissions; it does not provide OS isolation or control provider-internal routing or auxiliary CLI requests. If native events report an unauthorized model, the worker stops the process.
-
-### User Permission Limits
-
-Optional. Add a top-level `limits` object to a version 1 policy file (replace placeholders with actual allowed model IDs):
-
-```json
-{
-  "limits": {
-    "global": { "workspace_write": false },
-    "providers": { "antigravity": { "shell": false } },
-    "models": { "claude": { "MODEL_ID": { "native_context": false, "web_tools": false } } }
-  }
-}
-```
-
-Every layer is optional. Any `false` at any layer denies that capability; `true` never overrides a `false` in another layer or authorizes a new model. Unknown keys, providers, or non-boolean values invalidate the entire policy. Query `get_collaboration_guidance` with `{"topic":"targets"}` to inspect merged limits per allowed model. Upgrade all clients and workers sharing the policy file before adding `limits`.
-
-| Field | When `false` |
-| --- | --- |
-| `workspace_write` | Rejects `access: "workspace-write"` and resuming existing writable sessions (start a new read-only session instead). |
-| `shell` | Disables shell tools. Because Codex's built-in shell cannot be disabled individually by this bridge, Codex launches and continuations are rejected. |
-| `web_tools` | Disables bridged web tools. On `agy`, controls URL reading only and cannot guarantee disabling standalone search. Shell networking is controlled separately. |
-| `native_context` | Rejects `context_mode: "native"`. Independent of `view: "native"`. |
-
-Explicitly requesting a denied capability throws an error. Default and inherited optional tools narrow automatically and do not silently widen later if limits relax. Limits apply across new starts, continuations, inline cards, user interaction, and native controls, and are checked both before launch and during execution (revoking an in-use permission stops execution). History reads remain available. Native configs, hooks, and other processes under the same OS account remain separate.
-
 ## Connecting Clients
 
-After building, run `node scripts/client-config.mjs codex`, `node scripts/client-config.mjs claude`, `node scripts/client-config.mjs antigravity`, or `node scripts/client-config.mjs dsh` from the install directory. The script fills in your current Node path and `dist/server.js` path and prints only the snippet. Merge the `ai-collab` entry into your client config while keeping other servers. For manual setup, see [examples/codex.toml](../examples/codex.toml), [examples/claude-mcp.json](../examples/claude-mcp.json), or [examples/antigravity-mcp.json](../examples/antigravity-mcp.json). Add the CLI path env vars listed at the end if your host cannot find a CLI on `PATH`.
+From the install directory, choose the row for your initiating client. The script prints a snippet with absolute paths to Node and the server entry point. Merge only the `ai-collab` entry and keep other services. Client names link to the manual templates.
+
+| Initiating client | Generate configuration | Where to merge |
+| --- | --- | --- |
+| [Codex](../examples/codex.toml) | `node scripts/client-config.mjs codex` | `mcp_servers.ai-collab` |
+| [Claude Code](../examples/claude-mcp.json) | `node scripts/client-config.mjs claude` | `mcpServers.ai-collab` |
+| [Antigravity](../examples/antigravity-mcp.json) | `node scripts/client-config.mjs antigravity` | `mcpServers.ai-collab` |
+| [DeepSeek Harness](../examples/dsh-mcp.json) | `node scripts/client-config.mjs dsh` | Merge `servers.ai-collab` into `mcp-manager.config.servers` |
 
 For a temporary Claude Code session:
 
@@ -89,7 +27,7 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 The repository ships `plugin.json`, `mcp.json`, and Antigravity's native `mcp_config.json`; plugin loaders pick one manifest. Do not register twice if you configured the server manually. Ordinary MCP setups do not require plugin installation—use absolute paths when registering directly, since `${PLUGIN_ROOT}` expansion depends on plugin hosts.
 
-After connecting, confirm discovery of the seven conversation tools: `get_collaboration_guidance`, `start_task`, `get_task`, `continue_task`, `cancel_task`, `control_session`, and `show_collaboration`. Two internal card tools (`inline_event`, `inline_message`) and, on hosts supporting [Sidebar Collaboration Replay](#sidebar-collaboration-replay), two replay tools (`replay_collaboration`, `replay_event`) are also registered; hosts may hide these app-only tools and models should not call them.
+Reload the server and check for the [seven conversation tools](#conversation-tools). The client uses additional [app-only tools](#app-only-tools) depending on host capabilities and local settings. Clients using the same state directory and [history scope](#history-scopes-and-per-conversation-cleanup) share records.
 
 ### Interface language
 
@@ -97,7 +35,7 @@ Choose a language for each MCP server. The setting covers tool titles, the inlin
 
 | `AI_COLLAB_LOCALE` | Result |
 | --- | --- |
-| `zh-CN` or unset | Simplified Chinese, including **协作回看** |
+| `zh-CN` or unset | Simplified Chinese (default) |
 | `en` | English, including **Collaboration history** |
 | `auto` | Check the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG` in the server process. English tags such as `en_US.UTF-8` select English. Other or missing values fall back to Simplified Chinese. The desktop client's own language may differ. |
 
@@ -126,9 +64,110 @@ When the user asks to watch a review inline in chat, call [`start_task`](#start_
 
 Once `task_id` returns, attach the card per [Inline Collaboration Cards](#inline-collaboration-cards), wait once for the answer with [`get_task`](#get_task), summarize for the user, and use [`continue_task`](#continue_task) for follow-ups on the same session.
 
-## Initiator Preparation and Task Management
+## Recipient Platforms
 
-### get_collaboration_guidance (On Demand)
+[Codex](#codex) · [Claude Code](#claude-code) · [Antigravity](#antigravity) · [DeepSeek Harness](#deepseek-harness)
+
+The `provider` field selects the native CLI. Install and sign in to the CLIs you plan to call. If the host cannot find a binary on `PATH`, set its absolute path in the [server environment](#state-concurrency-and-recovery). Check the [model allowlist](#model-allowlist) separately.
+
+### Codex
+
+Use `provider: "codex"`. The default path uses `codex exec`. Select `single-use` for an ephemeral session. On macOS you can also [attach an idle session](#attach-an-existing-session).
+
+#### Codex Native Collaboration
+
+Starting a new task with `provider: "codex"`, `context_mode: "native"`, and default `session_policy: "resumable"` uses [Codex App Server](https://learn.chatgpt.com/docs/app-server). `view` independently chooses cards, web viewer, or background (`view: "native"` does not switch transports). Because native context loads local config, external tools, and hooks, never switch to `native` solely to show a sidebar thread. Default `clean`, `single-use`, and existing `exec` sessions stay on `exec`.
+
+- **Grouping**: Newly created native threads are titled and placed into the native collaboration group in the sidebar (creating the group under its own lock if absent). Name collisions, long lists, or API errors keep the task running without retrying the model (max 10 pages × 100 groups, 3-second shared budget). Check `transport`, `sidebar.title`, `sidebar.grouped`, and any error via `get_task` with `details: true`. Desktop sidebars may refresh with a slight delay after cross-process moves.
+- **Titling**: Explicit `session_name` is used verbatim; otherwise the opening prompt line is shortened and, when both models are known and fit, suffixed with `Initiator → Recipient` (e.g. `Check charts · Gemini 4 Hydrogen → GPT-6.3 Astra`) with zero extra model calls. Continuations never rename or regroup. Provide an explicit safe title for sensitive tasks.
+- **Resumption**: Each turn spawns one stdio subprocess using the same native ID and `excludeTurns: true` (without re-reading full history). Codex Desktop may note the thread is busy in another app while generating; wait for the turn to finish before taking over in Desktop, or use card mid-turn corrections.
+
+### Claude Code
+
+Use `provider: "claude"`. The `claude` CLI defaults to safe mode in this adapter and keeps local authentication. Resumable and single-use sessions are supported. Enable `shell` explicitly for Bash. For manual compaction, [control_session](#control_session) accepts a focus instruction.
+
+### Antigravity
+
+Use `provider: "antigravity"` with the `agy` CLI. This adapter supports resumable sessions. Single-use sessions and manual compaction are unavailable. The `web` switch controls URL reads. See [Context and Permissions](#context-and-permissions) for independent search and shell networking.
+
+#### Antigravity Native Terminal
+
+Verified on macOS with `agy` 1.6.3 for first turns and continuations (`"view": "native"`). Opens macOS Terminal.app to watch the interactive `agy` session (reusing the window on resume, reopening if closed). Display-only: closing the window does not cancel the task (`cancel_task` does). Uses 94×32 viewport; full Q&A remains in local records/web viewer.
+
+Uses macOS `Terminal`, `osascript`, `expect`, and `nc` (may request Automation permission on first run). Empty directories may auto-confirm `agy`'s folder-trust prompt after verification; non-empty untrusted projects must be trusted in `agy` manually. Never auto-approves tool/login prompts; rejects inputs starting with `/` or `!` or containing terminal control characters. Uses [agy session settings](https://antigravity.google/docs/cli/reference/) for a [statusLine command](https://antigravity.google/docs/cli/statusline/) without editing global configs or project hooks. Tool traces/usage are not backfilled to web views—use `view: true` if you need detailed traces stored.
+
+### DeepSeek Harness
+
+Set `provider: "dsh"`. Use a version of `dsh` that supports `headless --patch --json`. Keep `dsh-readonly.yml` next to the built worker. Set `AI_COLLAB_DSH_BIN` to the absolute path of `dsh` if needed. Save credentials for `deepseek-official` in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment. The bridge passes this key only to DSH by default. Its temporary profile enables the built-in credentials plugin, which prefers saved credentials. The global headless profile stays unchanged.
+
+Enable the policy and set `"dsh": {"deepseek-official/deepseek-flash": true}` under `models`. Pass this ID as `model`. The underlying version of the alias may change.
+
+DSH supports only clean, read-only, resumable sessions. Read access may extend beyond the working directory. Web tools, shell, workspace writes, effort overrides and native viewing are unavailable. The viewer shows tool status and the final answer. Usage covers only the last reported step.
+
+## Model Allowlist
+
+The external policy file defaults to `~/.config/ai-collab-mcp/model-policy.json`. The server reads this file read-only; on first install, create it manually based on [examples/model-policy.json](../examples/model-policy.json). The server never creates, repairs, or enables it automatically. The top-level switch starts off:
+
+```json
+{
+  "version": 1,
+  "enabled": false,
+  "models": {
+    "dsh": {"deepseek-official/deepseek-flash": false},
+    "codex": {"gpt-6.1-sol": true, "gpt-6.2-sol": true},
+    "claude": {"claude-opus-5-5": true, "claude-sonnet-5-5": true}
+  }
+}
+```
+
+- Top-level `enabled: false` disables all models. After manually setting it to `true`, each target model entry must also be `true`.
+- Setting a model to `false` disables it; unlisted models are also rejected. Policy entries control invocation permission only and do not verify account eligibility.
+- New tasks must explicitly select a platform and model. Reuse a clear, still-applicable choice from the current chat; otherwise ask first. Allowlists and local defaults are not user selections. Continuations reuse the original model. New models must be enabled individually by the user.
+- Missing, unreadable, or malformed policies reject all runs. Checked on new starts, resumes, and right before workers spawn CLIs; never overridable via task arguments. When rejected, the user adjusts the file manually—AI agents must not edit it, redirect it, or switch models to bypass a refusal.
+- Edits take effect without restarting MCP. Running workers re-check roughly once per second and terminate the CLI process group if disabled or invalid (escalating to `SIGKILL` after 2 seconds). Already-sent requests and consumed quota cannot be undone.
+
+Call `get_collaboration_guidance` with `topic: "models"` or request the full response to see the active switch, allowlist and file path. The tool cannot edit the policy. History queries and `cancel_task` remain available when the switch is off.
+
+This policy enforces MCP-server-side model gating. Terminals, source files, and native CLIs under the same OS user remain governed by their own permissions; it does not provide OS isolation or control provider-internal routing or auxiliary CLI requests. If native events report an unauthorized model, the worker stops the process.
+
+If the policy blocks an otherwise resumable task, `get_task` reports `cannot_continue_reason: "model_access_denied"`.
+
+### User Permission Limits
+
+Optional. Add a top-level `limits` object to a version 1 policy file (replace placeholders with actual allowed model IDs):
+
+```json
+{
+  "limits": {
+    "global": { "workspace_write": false },
+    "providers": { "antigravity": { "shell": false } },
+    "models": { "claude": { "MODEL_ID": { "native_context": false, "web_tools": false } } }
+  }
+}
+```
+
+Every layer is optional. Any `false` at any layer denies that capability; `true` never overrides a `false` in another layer or authorizes a new model. Unknown keys, providers, or non-boolean values invalidate the entire policy. Query `get_collaboration_guidance` with `{"topic":"targets"}` to inspect merged limits per allowed model. Upgrade all clients and workers sharing the policy file before adding `limits`.
+
+| Field | When `false` |
+| --- | --- |
+| `workspace_write` | Rejects `access: "workspace-write"` and resuming existing writable sessions (start a new read-only session instead). |
+| `shell` | Disables shell tools. Because Codex's built-in shell cannot be disabled individually by this bridge, Codex launches and continuations are rejected. |
+| `web_tools` | Disables bridged web tools. On `agy`, controls URL reading only and cannot guarantee disabling standalone search. Shell networking is controlled separately. |
+| `native_context` | Rejects `context_mode: "native"`. Independent of `view: "native"`. |
+
+Explicitly requesting a denied capability throws an error. Default and inherited optional tools narrow automatically and do not silently widen later if limits relax. Limits apply across new starts, continuations, inline cards, user interaction, and native controls, and are checked both before launch and during execution (revoking an in-use permission stops execution). History reads remain available. Native configs, hooks, and other processes under the same OS account remain separate.
+
+<a id="initiator-preparation-and-task-management"></a>
+
+## Conversation Tools
+
+[get_collaboration_guidance](#get_collaboration_guidance) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [cancel_task](#cancel_task) · [control_session](#control_session) · [show_collaboration](#show_collaboration)
+
+Start with `start_task` and retrieve the result with `get_task`. Skip the second call if you already waited for and received the full answer. Use `continue_task` for a follow-up.
+
+<a id="get_collaboration_guidance-on-demand"></a>
+
+### get_collaboration_guidance
 
 Query `{"topic":"targets"}` to read only the external allowlist and list allowed model IDs per platform (optionally scoped with `recipient`). To include local config changes:
 
@@ -138,7 +177,17 @@ Query `{"topic":"targets"}` to read only the external allowlist and list allowed
 
 This lists allowed models, saved local defaults, whether defaults are allowed, and locally discovered disallowed models without probing logins or remote availability. The server always requires an explicit `model` and never persists "last chosen" across chats.
 
-Pass `{}` for the registered adapter catalog, or `{"recipient":"claude"}` for a single platform's capabilities without reading observations. Results reflect registered adapters and `last_checked` metadata—never spawning CLIs or making network requests.
+List registered adapters and their last verified versions without launching a CLI or reading local observations.
+
+```json
+{}
+```
+
+For the capabilities of one recipient, specify its platform.
+
+```json
+{"recipient":"claude"}
+```
 
 | Capability Status | Meaning |
 | --- | --- |
@@ -149,13 +198,29 @@ Pass `{}` for the registered adapter catalog, or `{"recipient":"claude"}` for a 
 | `configured_not_tested` | Native flags passed, but denial behavior not yet live-tested |
 | `not_integrated` | Not integrated in this adapter; cannot be treated as available |
 
-Pass both `initiator` and `recipient` (e.g. `{"initiator":"codex","recipient":"claude"}`) to retrieve short collaboration rules, platform capabilities, and local observations (set `include_observations: false` to skip observations). For observations alone, add `"topic":"observations"`. The files are optional. Guidance stays with the initiator unless it explicitly shares selected material in the request.
+To plan a collaboration, specify both roles. The response includes collaboration guidance, platform capabilities and any local observations. Set `include_observations: false` to skip the observations.
 
-Narrow queries with `topic`: `targets`, `observations` (requires both participants), `models`, `efforts` (requires `recipient` and `model`), `permissions`, or `delivery` (wait/timeout/view defaults). `topic`, single `capability`, and single `operation` are mutually exclusive. Pass `include_model_config: true` on `targets`, `models`, or full guidance to read whitelisted local model defaults (for example, `{"recipient":"claude","include_model_config":true}`). For Antigravity, discovery may run `agy models` and use the network.
+```json
+{"initiator":"codex","recipient":"claude"}
+```
+
+To request observations alone, use the following call. Observation files are optional and stay with the initiator unless it explicitly shares selected material.
+
+```json
+{"initiator":"codex","recipient":"claude","topic":"observations"}
+```
+
+Choose a single `topic`, `capability` or `operation`. Topics include `targets`, `observations` (requires both roles), `models`, `efforts` (requires `recipient` and `model`), `permissions` and `delivery` (waiting, timeouts and view defaults).
+
+Use `include_model_config: true` with `targets`, `models` or a full query to inspect supported local defaults and model settings. Antigravity discovery may run `agy models` and use the network.
+
+```json
+{"recipient":"claude","include_model_config":true}
+```
 
 ### start_task
 
-Starts a turn and returns `task_id` immediately by default. See [Attach an existing session](#attach-an-existing-session) for `resume_session_id` on macOS and [DeepSeek Harness](#deepseek-harness) for DSH limits.
+Starts a turn and returns `task_id` immediately by default. Choose a [recipient](#recipient-platforms) and [model parameters](#model-parameters). On macOS, read [Attach an Existing Session](#attach-an-existing-session) before using `resume_session_id`.
 
 ```json
 {
@@ -170,31 +235,30 @@ Required fields: `provider`, `model`, `cwd` (existing absolute directory), `prom
 
 To prevent duplicate first turns across reconnects, pass a client-generated UUIDv4 as `request_id` (becomes lowercase `task_id`). Already-used IDs in the same state directory are rejected even if the prompt changed; after disconnecting, query `get_task` with that ID. Omitting `request_id` generates a fresh random ID. Deleting local state removes this duplicate protection.
 
-Usually omit `session_name` so native clients title the session (except Codex native mode below). Keep user-supplied titles verbatim; custom titles must be single-line, ≤ 80 UTF-16 code units, and may be visible to the recipient. On first launch of resumable sessions, Claude Code uses `--name` while `codex exec` and `agy` prepend `【title】` to the opening message without extra model calls; continuations never overwrite manual renames.
+Usually omit `session_name` so native clients title the session (except in [Codex native mode](#codex-native-collaboration)). Keep user-supplied titles verbatim; custom titles must be single-line, ≤ 80 UTF-16 code units, and may be visible to the recipient. On first launch of resumable sessions, Claude Code uses `--name` while `codex exec` and `agy` prepend `【title】` to the opening message without extra model calls; continuations never overwrite manual renames.
 
 Start and continue responses return only `task_id` and `status` by default (plus inline/view hints when applicable). There is no round cap or bridge idle expiry; legacy `maxRounds` no longer blocks continuations. Concurrency defaults to 2 and errors explicitly when full rather than silently queuing or retrying.
 
-#### Codex Native Collaboration
+#### Attach an Existing Session
 
-Starting a new task with `provider: "codex"`, `context_mode: "native"`, and default `session_policy: "resumable"` uses [Codex App Server](https://learn.chatgpt.com/docs/app-server). `view` independently chooses cards, web viewer, or background (`view: "native"` does not switch transports). Because native context loads local config, external tools, and hooks, never switch to `native` solely to show a sidebar thread. Default `clean`, `single-use`, and existing `exec` sessions stay on `exec`.
+On macOS, pass `resume_session_id` to `start_task` for an idle Codex or Antigravity session (UUID) or a DSH session (`session-UUID`). Verify the working directory and make sure no other client is writing to that session. Use clean, read-only, resumable mode and a plain first prompt of up to 600 UTF-16 code units. Omit `context` and `session_name` and avoid `view: "native"`.
 
-- **Grouping**: Newly created native threads are titled and placed into the Collaboration sidebar group (creating the group under its own lock if absent). Name collisions, long lists, or API errors keep the task running without retrying the model (max 10 pages × 100 groups, 3-second shared budget). Check `transport`, `sidebar.title`, `sidebar.grouped`, and any error via `get_task` with `details: true`. Desktop sidebars may refresh with a slight delay after cross-process moves.
-- **Titling**: Explicit `session_name` is used verbatim; otherwise the opening prompt line is shortened and, when both models are known and fit, suffixed with `Initiator → Recipient` (e.g. `Check charts · Gemini 4 Hydrogen → GPT-6.3 Astra`) with zero extra model calls. Continuations never rename or regroup. Provide an explicit safe title for sensitive tasks.
-- **Identity**: Any platform accepts optional `initiator_model` (known model display name, never a client name) for framing, cards, and auto-titling without changing permissions. Recipients see clear origin metadata distinguishing initiating AI, direct user entry, and unverified card input.
-- **Resumption**: Each turn spawns one stdio subprocess using the same native ID and `excludeTurns: true` (without re-reading full history). Codex Desktop may note the thread is busy in another app while generating; wait for the turn to finish before taking over in Desktop, or use card mid-turn corrections.
+Review the destination, sender model if supplied, tools and first message in the local dialog. DSH applies the selected model and read-only settings. Replies and tool records appear only after the CLI confirms the requested ID. If the attempt ends without confirmation, check whether the native session received the message before retrying `start_task` with fresh approval. If you use `request_id`, generate a new one.
 
-### Model Parameters
+After attachment, pass the latest `task_id` to `continue_task`. Prior native history can influence the answer. The bridge records new turns from attachment onward. Desktop synchronization depends on the client. The bridge cannot prevent other clients from writing to the same native session.
 
-For DSH, use the [DeepSeek Harness model ID](#deepseek-harness). DSH does not support effort overrides. The table covers the other three recipients.
+#### Model Parameters
 
-| Parameter | Codex | Claude Code | Antigravity |
-| --- | --- | --- | --- |
-| `model` | Native model ID | Prefer full ID; short aliases resolve via explicit local mapping or unique match | Native model ID (preserves built-in effort suffix) |
-| `effort` | Looked up by ID in local model catalog | Parsed from `claude --help` | Parsed from `agy --help`, combined with `agy models` variants when probed |
-| `verbosity` | `low / medium / high` | Unsupported (`--verbose` is logging) | Unsupported |
-| `reasoning_summary` | `auto / concise / detailed / none` | Unsupported | Unsupported |
-| `auto_compact_tokens` | Native compaction threshold | Native `--autocompact` threshold (100,000–1,000,000) | Unsupported |
-| `inherit_model_config` | Reads whitelisted settings by default | Reads per-model saved settings and whitelisted model env vars | Reads local model settings |
+Check parameters by recipient. Model authorization and locally available effort levels are separate checks.
+
+| Parameter | Codex | Claude Code | Antigravity | DeepSeek Harness |
+| --- | --- | --- | --- | --- |
+| `model` | Native model ID | Prefer full ID; short aliases resolve via explicit local mapping or unique match | Native model ID (preserves built-in effort suffix) | [`deepseek-official/deepseek-flash`](#deepseek-harness) |
+| `effort` | Looked up by ID in local model catalog | Parsed from `claude --help` | Parsed from `agy --help`, combined with `agy models` variants when probed | Unsupported |
+| `verbosity` | `low / medium / high` | Unsupported (`--verbose` is logging) | Unsupported | Unsupported |
+| `reasoning_summary` | `auto / concise / detailed / none` | Unsupported | Unsupported | Unsupported |
+| `auto_compact_tokens` | Native compaction threshold | Native `--autocompact` threshold (100,000–1,000,000) | Unsupported | Unsupported |
+| `inherit_model_config` | Reads whitelisted settings by default | Reads per-model saved settings and whitelisted model env vars | Reads local model settings | Fixed profile, no local model settings |
 
 **Querying effort levels on demand**
 
@@ -229,8 +293,6 @@ Explicit values override saved per-model defaults. On Claude, both the CLI flag 
 
 With `get_task(..., details: true)`, `model_parameters` reports resolved inputs, sources, snapshot status, `reported_model` (only when actually reported by the CLI), and `model_report` (`matched`, `different`, `reported`, or `unreported`). `matched` and `different` compare the reported and invoked IDs as strings. Aliases or version suffixes can cause differences. This cannot independently verify the provider's underlying model. API-only parameters (`temperature`, `top_p`, `max_tokens`) and unintegrated features are strictly rejected.
 
-Set `require_verified_read_boundary: true` to reject launches without a verified native file-read boundary. No current adapter qualifies. Codex, Antigravity and DSH lack an integrated read boundary. Claude Code's tool-level directory restrictions remain unverified. Both starts and continuations reject unimplemented fields like `allowed_read_paths`.
-
 ### get_task
 
 `start_task`, `continue_task`, and `control_session` return `task_id` immediately by default. Add `wait_until_done: true` to wait until completion in the same call, or `wait_seconds` (0–45) for a short wait (mutually exclusive). Waiting runs after releasing the launch lock so other clients stay responsive.
@@ -249,7 +311,13 @@ Running tasks return status by default. Request partial text explicitly if neede
 
 Standard errors truncate to 384 UTF-16 code units (128 in list summaries, flagged with `error_truncated`); use `details: true, include_result: false` for full saved diagnostics.
 
-Selective read examples:
+For saved diagnostics without returning the answer again, request metadata only.
+
+```json
+{"task_id":"<task-id>","details":true,"include_result":false}
+```
+
+Each line below is a separate request.
 
 ```jsonl
 {"task_id":"<task-id>","include_result":true}
@@ -264,16 +332,6 @@ Sections and index pages are available after the task stops. For another index p
 
 Marking a turn `completed` requires normal CLI exit, native turn-completion confirmation, and a non-empty reply; missing confirmation marks the turn failed while preserving partial text and resumable session IDs. Status values: `starting`, `running`, `completed`, `failed`, `cancelled`, `timed_out`.
 
-### Message Attribution
-
-Pass `details: true` (optionally with `include_result: false`) to `get_task` to inspect `route`:
-
-- `conversation_id` is the root task ID; `message_id` is the current turn's task ID; `round` is the local turn count. Completed replies link via `reply.in_reply_to`. Native session IDs, models, and editable titles are never used to address local conversations.
-- `sender` is assigned strictly by trusted entrypoints: `initiator` (MCP start/continue), `system` (native control), `user` (direct interaction entry), `card` (inline card turn), or `unknown` (legacy records). Neither prompt text nor tool args can set identity.
-- [In-turn interjections](#card-interjections-and-undo) stay on the active turn's ID and round without altering the original `sender`; detailed `get_task` results report confirmed counts in `interjections`, while full entries appear in cards and readable Markdown records.
-- `recipient` is `agent`, `visibility` is `conversation` (or `direct` for private turns), and `reply_required` indicates whether a reply is requested.
-- `get_task`, `continue_task`, `control_session`, and `cancel_task` accept an optional expected `conversation_id` to guard against targeting the wrong thread. Clients sharing a state directory can still query those tasks. To show a viewer only one thread, use a [single-conversation link](#single-page-viewer).
-
 ### continue_task
 
 Pass new instructions in `prompt` and optional new evidence in `context`; the native session preserves prior turns.
@@ -286,7 +344,17 @@ Returns a new `task_id` on the same platform, `cwd`, model, and permissions whil
 
 To change reasoning effort from this turn onward, pass `effort` (e.g. `{"task_id":"…","prompt":"Recheck edge cases.","effort":"high"}`). Subsequent turns inherit the new level; omitting `effort` inherits the previous turn without re-reading local defaults. Uses the same validation rules as [Model Parameters](#model-parameters) and rejects conflicting fixed-effort Antigravity model IDs without swapping models.
 
-### control_session (On-Demand Native Operations)
+### cancel_task
+
+```json
+{"task_id":"<running-task-id>"}
+```
+
+Requests cancellation and stops the worker's CLI process group (escalating to `SIGKILL` if ignored). Confirm final status with `get_task`. Completed file edits are not rolled back.
+
+<a id="control_session-on-demand-native-operations"></a>
+
+### control_session
 
 Query operation capabilities with `get_collaboration_guidance` without reading observations or model settings or starting a CLI.
 
@@ -304,65 +372,42 @@ Creates a new `task_id` tracked with `get_task` / `cancel_task` and resumable af
 
 | Platform | Native Compaction Path | Options & Boundaries |
 | --- | --- | --- |
-| Claude Code | Resumes session and sends native `/compact` | Optional single-line `options.focus` (≤ 4,000 chars); safe mode, tools disabled; requires manual `compact_boundary` event to confirm success |
 | Codex | Short-lived App Server: `thread/resume` → `thread/compact/start` | `options` must be `{}`; allowed only on `native` sessions (`clean` sessions are rejected explicitly rather than silently downgraded); requires thread compaction item + successful turn completion |
+| Claude Code | Resumes session and sends native `/compact` | Optional single-line `options.focus` (≤ 4,000 chars); safe mode, tools disabled; requires manual `compact_boundary` event to confirm success |
+| Antigravity | Unavailable | Manual compaction is unavailable |
+| DeepSeek Harness | Unavailable | Manual compaction is unavailable |
 
-Both paths are verified against official protocols and mock CLIs (plus Codex live init/exit); real quota-spending compaction has not been live-tested and is marked accordingly in capability queries. Generic success without native compaction evidence never reports compaction success.
+The Codex and Claude Code paths are verified against official protocols and mock CLIs (plus Codex live init/exit); real quota-spending compaction has not been live-tested and is marked accordingly in capability queries. Generic success without native compaction evidence never reports compaction success.
 
-### cancel_task
+### show_collaboration
+
+Attach an inline card to an existing `task_id` in a client with MCP Apps support. Set `allow_input: true` only when the user wants to interject. Supply `initiator_model` if known. Attaching a card does not start a model.
 
 ```json
-{"task_id":"<running-task-id>"}
+{"task_id":"<task-id>"}
 ```
 
-Requests cancellation and stops the worker's CLI process group (escalating to `SIGKILL` if ignored). Confirm final status with `get_task`. Completed file edits are not rolled back.
-
-## Sessions, History, and Usage
-
-CLIs spawn per turn and exit when finished; native session history is managed separately with no idle keep-alive processes.
-
-| `session_policy` | Native History | Follow-up |
-| --- | --- | --- |
-| `resumable` (default) | Persisted by CLI | Continue with `continue_task` while history remains useful |
-| `single-use` | Disabled via `--ephemeral` (Codex) or `--no-session-persistence` (Claude) | Cannot resume; results stay readable by `task_id` |
-
-`single-use` keeps local bridge records while disabling native CLI session persistence. Provider logs and prompt caches remain under provider control. Unsupported CLIs fail explicitly without falling back to `resumable`. Start a fresh session with `start_task` for independent second opinions or unrelated tasks. `history_mode` in detailed `get_task` distinguishes `new`, `resumed`, `resume_unconfirmed`, and `session_mismatch` (which stops execution to prevent cross-branch corruption).
-
-Check `can_continue` and `cannot_continue_reason` in `get_task` with `details: true`. A timeout or a cache miss alone does not expire the native session. Local Markdown exports cannot restore a native session that the CLI has removed.
-
-### Usage Semantics
-
-Native CLIs include system prompts and tool context, so even short prompts can show high input tokens. Compare cache hits, reported tokens, and actual billing separately. `usage_reports` keeps only CLI-reported fields with `source`, `scope`, `input_basis`, and `interim`/`final` status (preserving reported `0`, omitting unreported fields, never claiming zero usage from missing data).
-
-| Source | `scope` | `input_basis` | Notes |
-| --- | --- | --- | --- |
-| DSH `dsh.step_end.usage` | `last_reported_step` | `unknown` | The last step is an interim report. Cache accounting is unspecified. |
-| Codex App Server `thread/tokenUsage/updated` | `session` | `includes_cache` | Native session `total`; in-turn steering may add inference requests |
-| Codex `turn.completed.usage` | `session` | `includes_cache` | Native session cumulative snapshot—do not sum across rounds |
-| Claude `result.usage` | `turn_main_loop` | `excludes_cache` | Current turn main loop; cache reads/writes listed separately |
-| Claude `result.modelUsage` | `session` | `excludes_cache` | Per-model cumulative snapshot across broader query activity—not additive with `result.usage` |
-| Claude `assistant.message.usage` | `last_reported_step` | `excludes_cache` | Last received step; kept as `interim` if final report never arrives |
-
-Never sum reports with different scopes/sources or treat CLI USD estimates as subscription billing. `timing` reports `worker_start_delay_ms`, `execution_ms`, and `first_event_ms` (usually session metadata, not first token; `null` if unknown). Resuming a session does not guarantee prompt cache hits.
+When a start or follow-up returns `"view":"inline"`, reuse a visible card that is still syncing. Call this tool once if a new card is needed. Retrieve the answer with `get_task`. For display, paging and resuming, see [Inline Collaboration Cards](#inline-collaboration-cards).
 
 ## Context and Permissions
 
-[DSH](#deepseek-harness) accepts only clean, read-only, resumable tasks without extra tools. The tables below compare the other three recipients.
-
 Parent chat history is never forwarded automatically. Platform capabilities live in [src/platforms.ts](../src/platforms.ts), separate from optional local `guidance/<platform>.md` observations (cached lazily once per platform in the MCP process; restart MCP after edits; inaccessible to workers). Recipients receive only short execution rules, permission summary, and explicit `prompt`/`context`.
+
+Set `require_verified_read_boundary: true` to reject launches without a verified native file-read boundary. No current adapter qualifies. Codex, Antigravity and DSH lack an integrated read boundary. Claude Code's tool-level directory restrictions remain unverified. Both starts and continuations reject unimplemented fields like `allowed_read_paths`.
 
 `clean` (default):
 
-- **Codex**: Skips user config and `execpolicy`, disables memory read/write and project `AGENTS` injection per run, marks `cwd` untrusted per run without writing user config; preserves CLI login.
+- **Codex**: Skips user config and `execpolicy`, disables memory read/write and project `AGENTS.md` injection per run, marks `cwd` untrusted per run without writing user config; preserves CLI login.
 - **Claude**: Uses `--safe-mode` to skip memory, `CLAUDE.md`, plugins, external MCP, and slash skills while keeping login auth.
 - **Antigravity**: Denies MCP tool calls; native CLI may still load global/workspace rules and hooks even in `clean`.
+- **DeepSeek Harness**: Uses a temporary read-only profile with native credentials and file reads. Only `clean` is supported.
 
 `native` retains native platform context (on Codex, configs, MCP, and hooks may run outside the built-in sandbox—keep `clean` for reliable write containment). Neither mode guarantees reading only files inside `cwd`; isolate materials in a dedicated directory for blind independent reviews.
 
-| `access` | Codex | Claude Code | Antigravity |
-| --- | --- | --- | --- |
-| `read-only` (default) | Official read-only sandbox, auto-approval off | `Read`, `Glob`, `Grep` (`restricted` / `dontAsk`) | Denies `write_file(*)`; no file-read allowlist |
-| `workspace-write` | Official workspace-write sandbox, auto-approval off | Adds `Edit`, `Write` (`restricted` / `acceptEdits`) | `accept-edits`, keeping task tool limits |
+| `access` | Codex | Claude Code | Antigravity | DeepSeek Harness |
+| --- | --- | --- | --- | --- |
+| `read-only` (default) | Official read-only sandbox, auto-approval off | `Read`, `Glob`, `Grep` (`restricted` / `dontAsk`) | Denies `write_file(*)`; no file-read allowlist | Native read-only profile, approvals disabled |
+| `workspace-write` | Official workspace-write sandbox, auto-approval off | Adds `Edit`, `Write` (`restricted` / `acceptEdits`) | `accept-edits`, keeping task tool limits | Unsupported |
 
 New tasks enable each adapter's integrated web tools by default without instructing the model to browse:
 
@@ -371,11 +416,11 @@ New tasks enable each adapter's integrated web tools by default without instruct
 - Pass explicit `capabilities` for persistent settings. `capabilities: []` clears optional tools and leaves Codex's built-in shell available. `["shell"]` alone enables no web tools. Do not pass `web` alongside explicit web capabilities.
 - On `agy`, the switch controls `read_url` only and does not guarantee disabling standalone `search_web`.
 
-| Capability | Claude Code | Codex | Antigravity |
-| --- | --- | --- | --- |
-| `web_search` | Enables and pre-authorizes native `WebSearch` | Enables `--search` (`web_search="disabled"` when off) | Standalone search toggle not integrated |
-| `web_fetch` | Enables and pre-authorizes native `WebFetch` | Not integrated (errors if requested) | Allows `read_url(*)`; cannot combine with `shell` |
-| `shell` | Enables `Bash` with mandatory native sandbox | Built-in `exec` shell retains native sandbox | Terminal sandbox, shell network denied, no `shell_network_domains` |
+| Capability | Codex | Claude Code | Antigravity | DeepSeek Harness |
+| --- | --- | --- | --- | --- |
+| `web_search` | Enables `--search` (`web_search="disabled"` when off) | Enables and pre-authorizes native `WebSearch` | Standalone search toggle not integrated | Unsupported |
+| `web_fetch` | Not integrated (errors if requested) | Enables and pre-authorizes native `WebFetch` | Allows `read_url(*)`; cannot combine with `shell` | Unsupported |
+| `shell` | Built-in `exec` shell retains native sandbox | Enables `Bash` with mandatory native sandbox | Terminal sandbox, shell network denied, no `shell_network_domains` | Unsupported |
 
 Example enabling only Claude web search:
 
@@ -387,76 +432,74 @@ Enable `shell` when compilation or tests are needed (`access: "workspace-write"`
 
 Two concurrent write tasks in the same scope targeting the same or nested directories are rejected. Separate Git worktrees may run in parallel. This check cannot detect hard links across unrelated directories or prevent external edits. A read-only review can overlap with writes, so use a separate copy for a stable snapshot. Child workers inherit `AI_COLLAB_CHILD` and are blocked from calling any MCP tool on this server.
 
+## Sessions, History, and Usage
+
+CLIs spawn per turn and exit when finished; native session history is managed separately with no idle keep-alive processes.
+
+| `session_policy` | Native History | Follow-up |
+| --- | --- | --- |
+| `resumable` (default) | Persisted by CLI | Continue with `continue_task` while history remains useful |
+| `single-use` | Disabled via `--ephemeral` (Codex) or `--no-session-persistence` (Claude) | Cannot resume; results stay readable by `task_id` |
+
+Antigravity and DeepSeek Harness support only `resumable`.
+
+`single-use` keeps local bridge records while disabling native CLI session persistence. Provider logs and prompt caches remain under provider control. Unsupported CLIs fail explicitly without falling back to `resumable`. Start a fresh session with `start_task` for independent second opinions or unrelated tasks. `history_mode` in detailed `get_task` distinguishes `new`, `resumed`, `resume_unconfirmed`, and `session_mismatch` (which stops execution to prevent cross-branch corruption).
+
+Check `can_continue` and `cannot_continue_reason` in `get_task` with `details: true`. A timeout or a cache miss alone does not expire the native session. Local Markdown exports cannot restore a native session that the CLI has removed.
+
+### Message Attribution
+
+Any platform accepts optional `initiator_model` (known model display name, never a client name) for framing, cards, and auto-titling without changing permissions. Recipients see clear origin metadata distinguishing initiating AI, direct user entry, and unverified card input.
+
+Pass `details: true` (optionally with `include_result: false`) to `get_task` to inspect `route`:
+
+- `conversation_id` is the root task ID; `message_id` is the current turn's task ID; `round` is the local turn count. Completed replies link via `reply.in_reply_to`. Native session IDs, models, and editable titles are never used to address local conversations.
+- `sender` is assigned strictly by trusted entrypoints: `initiator` (MCP start/continue), `system` (native control), `user` (direct interaction entry), `card` (inline card turn), or `unknown` (legacy records). Neither prompt text nor tool args can set identity.
+- [In-turn interjections](#card-interjections-and-undo) stay on the active turn's ID and round without altering the original `sender`; detailed `get_task` results report confirmed counts in `interjections`, while full entries appear in cards and readable Markdown records.
+- `recipient` is `agent`, `visibility` is `conversation` (or `direct` for private turns), and `reply_required` indicates whether a reply is requested.
+- `get_task`, `continue_task`, `control_session`, and `cancel_task` accept an optional expected `conversation_id` to guard against targeting the wrong thread. Clients sharing a state directory can still query those tasks. To show a viewer only one thread, use a [single-conversation link](#single-page-viewer).
+
+### Usage Semantics
+
+Native CLIs include system prompts and tool context, so even short prompts can show high input tokens. Compare cache hits, reported tokens, and actual billing separately. `usage_reports` keeps only CLI-reported fields with `source`, `scope`, `input_basis`, and `interim`/`final` status (preserving reported `0`, omitting unreported fields, never claiming zero usage from missing data).
+
+| Source | `scope` | `input_basis` | Notes |
+| --- | --- | --- | --- |
+| Codex App Server `thread/tokenUsage/updated` | `session` | `includes_cache` | Native session `total`; in-turn steering may add inference requests |
+| Codex `turn.completed.usage` | `session` | `includes_cache` | Native session cumulative snapshot—do not sum across rounds |
+| Claude `result.usage` | `turn_main_loop` | `excludes_cache` | Current turn main loop; cache reads/writes listed separately |
+| Claude `result.modelUsage` | `session` | `excludes_cache` | Per-model cumulative snapshot across broader query activity—not additive with `result.usage` |
+| Claude `assistant.message.usage` | `last_reported_step` | `excludes_cache` | Last received step; kept as `interim` if final report never arrives |
+| Antigravity `step_update.usage` | `last_reported_step` | `excludes_cache` | Interim report for the last step |
+| Antigravity `result.usage` | `session` | `excludes_cache` | Final session report. Do not add step reports to it. |
+| DSH `dsh.step_end.usage` | `last_reported_step` | `unknown` | The last step is an interim report. Cache accounting is unspecified. |
+
+Never sum reports with different scopes/sources or treat CLI USD estimates as subscription billing. `timing` reports `worker_start_delay_ms`, `execution_ms`, and `first_event_ms` (usually session metadata, not first token; `null` if unknown). Resuming a session does not guarantee prompt cache hits.
+
+### Local Markdown Records
+
+Human-readable exports live under `conversations/`: `README.md` (index), `<conversation-id>/README.md` (turns), and per-turn Markdown files, created with `0700`/`0600` permissions and excluded from Git. Exports update at launch and completion. Export failures are logged to stderr and do not block tasks. Raw state lives under `.state/<task-id>/` (`task.json`, optional `material.json` for large prompts/context, optional `tools.bin` for large tool payloads). Back up or migrate entire directories. Viewing records never calls a model; retrieve paths via `record_path` in `get_task(..., details: true)`. To backfill or refresh exports, run the following command locally. It also works in compact mode and prints only the turn count and index location.
+
+```bash
+npm run records
+```
+
+### History Scopes and Per-Conversation Cleanup
+
+Clients sharing a state directory share lists, public history, and resumption by default. Set `AI_COLLAB_HISTORY_SCOPE` (1–48 chars: lowercase letters, digits, `_`, `-`, starting with a letter/digit) in a host's MCP env and reload to partition state and readable copies under `.scopes/scope-<name>` without migrating existing data; unset to return. Concurrency, write-conflict checks, and `request_id` deduplication are scoped independently (use the same scope when working on the same directory). Scopes do not isolate OS users, native CLI histories, or model policy.
+
+Run local cleanup with matching dir/scope env vars using the root task ID (`route.conversation_id`, not native session ID) after closing views, finishing/cancelling tasks, and clearing queues/notices/takeovers:
+
+```sh
+npm run history -- <conversation-id>
+npm run history -- <conversation-id> --archive <confirmation>
+```
+
+The first command previews paths, timestamps, turn/private counts, and a confirmation token without printing Q&A. The second moves raw turns, tool payloads, and readable copies into hidden archive directories (still on disk, no longer active or resumable). For permanent deletion, back up first and replace `--archive` with `--delete`. Cleanup re-verifies under lock, rejects stale previews, broken chains, unknown files, or symlinks, preserves minimal ID indexes for deduplication, and never deletes native CLI history or external copies.
+
 ## Viewing Conversations and Records
 
 Tool arguments contain the delegated prompt and tool results contain the reply—do not call `get_task` a second time solely to re-display the same text.
-
-### Sidebar Collaboration Replay
-
-Open **Collaboration history** from hosts supporting global entrypoints to pick a recent public session or open any full conversation/task ID. Displays from the latest turn with on-demand backward paging, long-reply expansion, and tool inspection—making zero model calls and attaching nothing to chat.
-
-| Client | Entry & Scope |
-| --- | --- |
-| Codex Desktop | **More → Collaboration history** (if not pinned in the left sidebar). Shows local collaborations across all platforms. The native Collaboration [sidebar thread group](#codex-native-collaboration) shows qualifying Codex threads only. |
-| Antigravity App | [Plugins → Collaboration history](antigravity-replay.md) opens the same view. |
-| Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
-
-- **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
-- **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
-- **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
-- **Missing entries**: The list inspects at most the 20 most recent root turns; enter a full ID for older threads or missing indexes. Reload MCP and reopen the page after upgrades.
-
-### Inline Collaboration Cards
-
-#### Attaching and Display
-
-MCP Apps hosts such as Antigravity and Codex render collaboration cards directly inside chat. Omit `view` on `start_task` (or pass `view: "inline"`) without waiting; when the response includes `"view":"inline"`, call `show_collaboration({"task_id":"…"})` once (adding `"allow_input":true` only when user interjections are requested). Prefer reusing a visible, actively syncing card on follow-ups, then wait once with `get_task` for the answer.
-
-Cards default to light/dark grayscale following the host theme (or system scheme). The top-right palette offers **Follow client** (reading MCP Apps `--color-background-primary` and `--color-text-primary`, validated as opaque sRGB matching the scheme with ≥ 4.5:1 secondary text contrast, graying out and falling back cleanly when unavailable), fixed tones (white, mist, slate, black), adaptive accent themes (moss, blue, amber, iris), and **Expand prompts by default** (off initially; toggling updates loaded public prompts immediately while respecting manual per-turn collapse and keeping private turns hidden). Body and code inherit host sans/mono fonts when valid. Cards and replay use the client's `--font-text-md-size` in pixels (14 px by default). Open **Request details** for the full text of a long prompt. Preferences persist when `localStorage` is available.
-
-The transcript scrolls within a fixed 320 px pane, loading the latest turn plus up to 4 prior turns (paging 4 turns at a time, retaining up to 16 turns mounted, with **Jump to latest**). Long answers expand on demand with loaded-ratio indicators. Auto-follow smoothly tracks the bottom only when near the end and yields to wheel, touch, or keyboard input (instant when reduced motion is enabled).
-
-Expand **Request details**, **Tools**, **File activity**, **Usage**, or **Runtime** per turn. Inline tasks follow the web viewer's capture and redaction rules. Open a tool to load saved arguments and outputs. Summaries are generated locally without model calls. A count of zero means no tool events were received. Private turn details stay hidden.
-
-The card formats Markdown as fragments arrive (`agent_response.text_delta` on Antigravity; `item/agentMessage/delta` on Codex App Server; up to 8,192 UTF-16 code units coalesced ~every 500 ms; `codex exec` shows only the final reply).
-
-Cards and replay support Markdown (headings, lists, task lists, tables, blockquotes, code blocks, footnotes; expanding long replies re-renders accumulated text cleanly; code blocks have no syntax highlighting; progress/errors stay plain text) with local **LaTeX math typesetting** via bundled Temml (`$…$`, `\(…\)`, `$$…$$`, `\[…\]`, common math environments, and `math` fences—scaling at 1.21× body font size using local Latin Modern Math + bundled character subset; code stays literal and unparseable math stays raw).
-
-Clickable `http`/`https` links use `ui/open-link` only when the host supports it **and** the full reply is loaded; partial pages and unsupported hosts show non-clickable links. Images stay as placeholders without network requests. Footnotes scroll within the card.
-
-#### File References
-
-Inline cards, replay and the local web viewer show compact locations such as `Icon.cpp:324`. Click to inspect or copy the path and starting line and column. If clipboard access is unavailable, select the text manually. Markdown links can use `file:///`, absolute or project-relative paths, and VS Code or Cursor file URIs. Positions include `#L10-L15`, `#L10C3` and `:10:3`. Code examples stay literal. Formatting references requires no filesystem access.
-
-**Optional VS Code navigation.** On a trusted local MCP server, set `AI_COLLAB_VSCODE_ROOT` to the absolute project directory and ensure `code` is on the server's `PATH`. Reload the server and reopen the card. Unset the variable and reload to disable the tool. The standalone viewer always offers only the location.
-
-In a client that supports sidebar replay, click a file in a completed public answer and choose **Open in VS Code** (在 VS Code 中打开). The server checks the card binding and the citation in that turn. The working directory must be inside the allowed root. The file must exist and resolve inside the working directory. A range opens at the first line. Private turns are excluded.
-
-Enabling the tool authorizes clients connected to that server to request file opens. Card keys and app-only visibility cannot authenticate a person. Keep this disabled on shared or untrusted clients.
-
-#### Pause and Resume
-
-Cards bind to a session via a per-process random key, holding at most one 12-second long-poll wait that returns immediately on file change. Hidden pages stop waiting and resume when visible. Idle completed cards with no active queue/delivery pause auto-sync after 35 seconds, showing **Sync paused** with a **Resume** button (pausing or closing never cancels tasks or withdraws queues).
-
-If an earlier card paused, scrolled out of view, or was evicted, call `show_collaboration` once with the new `task_id` returned by `continue_task` to attach the session at the current message (`view_hint` notes when the prior turn ended ≥ 35 s ago). Reattaching never resends tasks or closes older cards. Each server retains up to 32 cards (evicting idle entries); restarting MCP requires reattaching with an existing `task_id`.
-
-#### Card Interjections and Undo
-
-Pass `initiator_model` on `show_collaboration` to override only the card's display label (omitting reuses the launch value or falls back to "Initiator"); the recipient shows CLI-reported model first, falling back to invoked model, disambiguating identical names with roles.
-
-Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-only) independently. Initiator messages submit via `ui/message`; silent initiator context uses `ui/update-model-context` (keeping the last 4 notes). Unsupported combinations are disabled. Delivery statuses display per side without auto-retrying on partial failure. Silent recipient notices store one note attached to the next public request. Because local records under the same OS account are shared, use the dedicated user entry for confidential messages.
-
-**5-second undo window**: Both writable cards and the user interaction composer hold sends locally for 5 seconds (`Ctrl/Cmd+Enter` to start, `Esc` to undo and keep the draft, or **Send now** to skip). Editing, switching targets, or turn changes cancel the countdown; reloading/closing drops unsent drafts. New independent sessions in the user entry share the same window; control commands and model-initiated turns do not.
-
-**In-turn corrections (steering)**: When a writable card asks the recipient to reply (or user entry sends a targeted follow-up) during an active public Codex App Server turn, the UI offers **Steer current turn**, re-verifying control, policy, and turn ID before calling [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) under current permissions (≤ 4,000 chars, max 16 per turn). Acceptance shares the active turn's answer and may increase reasoning usage; failures or stale turns never auto-retry or convert into a next turn. Sync-only, initiator-reply, and private turns never steer.
-
-**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. If permissions widened since preview, sending halts until you refresh and confirm.
-
-- **Queued**: When steering is unavailable, each card can queue one message while a turn runs. The next turn starts only after the current turn succeeds and permissions and session state pass a fresh check. Click **Withdraw message** to cancel; closing the card keeps the queue while restarting MCP drops undelivered queues.
-- **Saved**: Silent recipient notices persist locally and can be withdrawn (**Withdraw note**) from any writable card on that session until attached to the next public request.
-- **Attached**: Once sent with the next public turn (visible in **Runtime**), notices can no longer be withdrawn. Withdrawing recipient items never retracts content already submitted to the initiator.
-
-Cards run with standard continuation permissions (`source: "card"`) and never grant operator/private-turn rights.
 
 ### Choosing a Display Mode
 
@@ -485,13 +528,103 @@ Values may be `true`, `false`, `"inline"`, or `"native"`. Reload MCP once after 
 
 Query `get_collaboration_guidance({"topic":"permissions","recipient":"…"})` for `capabilities.native_view`; unsupported combinations fail before task creation. Display errors never retry tasks.
 
-### Antigravity Native Terminal
+### Inline Collaboration Cards
 
-Verified on macOS with `agy` 1.6.3 for first turns and continuations (`"view": "native"`). Opens macOS Terminal.app to watch the interactive `agy` session (reusing the window on resume, reopening if closed). Display-only: closing the window does not cancel the task (`cancel_task` does). Uses 94×32 viewport; full Q&A remains in local records/web viewer.
+#### Attaching and Display
 
-Uses macOS `Terminal`, `osascript`, `expect`, and `nc` (may request Automation permission on first run). Empty directories may auto-confirm `agy`'s folder-trust prompt after verification; non-empty untrusted projects must be trusted in `agy` manually. Never auto-approves tool/login prompts; rejects inputs starting with `/` or `!` or containing terminal control characters. Uses [agy session settings](https://antigravity.google/docs/cli/reference/) for a [statusLine command](https://antigravity.google/docs/cli/statusline/) without editing global configs or project hooks. Tool traces/usage are not backfilled to web views—use `view: true` if you need detailed traces stored.
+For live updates, start without waiting for completion. Follow the returned display mode, attach with [show_collaboration](#show_collaboration), then wait with `get_task`. If the start call already waited for completion, the card opens on the recorded result.
 
-### User Interaction Entry
+Cards default to light/dark grayscale following the host theme (or system scheme). The top-right palette offers **Follow client** (reading MCP Apps `--color-background-primary` and `--color-text-primary`, validated as opaque sRGB matching the scheme with ≥ 4.5:1 secondary text contrast, graying out and falling back cleanly when unavailable), fixed tones (white, mist, slate, black), adaptive accent themes (moss, blue, amber, iris), and **Expand prompts by default** (off initially; toggling updates loaded public prompts immediately while respecting manual per-turn collapse and keeping private turns hidden). Body and code inherit host sans/mono fonts when valid. Cards and replay use the client's `--font-text-md-size` in pixels (14 px by default). Open **Request details** for the full text of a long prompt. Preferences persist when `localStorage` is available.
+
+The transcript scrolls within a fixed 320 px pane, loading the latest turn plus up to 4 prior turns (paging 4 turns at a time, retaining up to 16 turns mounted, with **Jump to latest**). Long answers expand on demand with loaded-ratio indicators. Auto-follow smoothly tracks the bottom only when near the end and yields to wheel, touch, or keyboard input (instant when reduced motion is enabled).
+
+Expand **Request details**, **Tools**, **File activity**, **Usage**, or **Runtime** per turn. Inline tasks follow the web viewer's capture and redaction rules. Open a tool to load saved arguments and outputs. Summaries are generated locally without model calls. A count of zero means no tool events were received. Private turn details stay hidden.
+
+The card formats Markdown as fragments arrive (`agent_response.text_delta` on Antigravity; `item/agentMessage/delta` on Codex App Server; up to 8,192 UTF-16 code units coalesced ~every 500 ms; `codex exec` shows only the final reply).
+
+Cards and replay support Markdown (headings, lists, task lists, tables, blockquotes, code blocks, footnotes; expanding long replies re-renders accumulated text cleanly; code blocks have no syntax highlighting; progress/errors stay plain text) with local **LaTeX math typesetting** via bundled Temml (`$…$`, `\(…\)`, `$$…$$`, `\[…\]`, common math environments, and `math` fences—scaling at 1.21× body font size using local Latin Modern Math + bundled character subset; code stays literal and unparseable math stays raw).
+
+Clickable `http`/`https` links use `ui/open-link` only when the host supports it **and** the full reply is loaded; partial pages and unsupported hosts show non-clickable links. Images stay as placeholders without network requests. Footnotes scroll within the card.
+
+#### File References
+
+Inline cards, replay and the local web viewer show compact locations such as `Icon.cpp:324`. Click to inspect or copy the path and starting line and column. If clipboard access is unavailable, select the text manually. Markdown links can use `file:///`, absolute or project-relative paths, and VS Code or Cursor file URIs. Positions include `#L10-L15`, `#L10C3` and `:10:3`. Code examples stay literal. Formatting references requires no filesystem access.
+
+**Optional VS Code navigation.** On a trusted local MCP server, set `AI_COLLAB_VSCODE_ROOT` to the absolute project directory and ensure `code` is on the server's `PATH`. Reload the server and reopen the card. Unset the variable and reload to disable the tool. The standalone viewer always offers only the location.
+
+In a client that supports sidebar replay, click a file in a completed public answer and choose **Open in VS Code**. The server checks the card binding and the citation in that turn. The working directory must be inside the allowed root. The file must exist and resolve inside the working directory. A range opens at the first line. Private turns are excluded.
+
+Enabling the tool authorizes clients connected to that server to request file opens. Card keys and app-only visibility cannot authenticate a person. Keep this disabled on shared or untrusted clients.
+
+#### Pause and Resume
+
+Cards bind to a session via a per-process random key, holding at most one 12-second long-poll wait that returns immediately on file change. Hidden pages stop waiting and resume when visible. Idle completed cards with no active queue/delivery pause auto-sync after 35 seconds, showing **Sync paused** with a **Resume** button (pausing or closing never cancels tasks or withdraws queues).
+
+If an earlier card paused, scrolled out of view, or was evicted, call `show_collaboration` once with the new `task_id` returned by `continue_task` to attach the session at the current message (`view_hint` notes when the prior turn ended ≥ 35 s ago). Reattaching never resends tasks or closes older cards. Each server retains up to 32 cards (evicting idle entries); restarting MCP requires reattaching with an existing `task_id`.
+
+#### Card Interjections and Undo
+
+Pass `initiator_model` on `show_collaboration` to override only the card's display label (omitting reuses the launch value or falls back to "Initiator"); the recipient shows CLI-reported model first, falling back to invoked model, disambiguating identical names with roles.
+
+Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-only) independently. Initiator messages submit via `ui/message`; silent initiator context uses `ui/update-model-context` (keeping the last 4 notes). Unsupported combinations are disabled. Delivery statuses display per side without auto-retrying on partial failure. Silent recipient notices store one note attached to the next public request. Because local records under the same OS account are shared, use the dedicated user entry for confidential messages.
+
+**5-second undo window**: Both writable cards and the user interaction composer hold sends locally for 5 seconds (`Ctrl/Cmd+Enter` to start, `Esc` to undo and keep the draft, or **Send now** to skip). Editing, switching targets, or turn changes cancel the countdown; reloading/closing drops unsent drafts. New independent sessions in the user entry share the same window; control commands and model-initiated turns do not.
+
+**In-turn corrections (steering)**: When a writable card asks the recipient to reply (or user entry sends a targeted follow-up) during an active public Codex App Server turn, the UI offers **Steer current turn**, re-verifying control, policy, and turn ID before calling [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) under current permissions (≤ 4,000 chars, max 16 per turn). Acceptance shares the active turn's answer and may increase reasoning usage; failures or stale turns never auto-retry or convert into a next turn. Sync-only, initiator-reply, and private turns never steer.
+
+**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. If permissions widened since preview, sending halts until you refresh and confirm.
+
+- **Queued**: When steering is unavailable, each card can queue one message while a turn runs. The next turn starts only after the current turn succeeds and permissions and session state pass a fresh check. Click **Withdraw message** to cancel; closing the card keeps the queue while restarting MCP drops undelivered queues.
+- **Saved**: Silent recipient notices persist locally and can be withdrawn (**Withdraw note**) from any writable card on that session until attached to the next public request.
+- **Attached**: Once sent with the next public turn (visible in **Runtime**), notices can no longer be withdrawn. Withdrawing recipient items never retracts content already submitted to the initiator.
+
+Cards run with standard continuation permissions (`source: "card"`) and never grant operator/private-turn rights.
+
+<a id="sidebar-collaboration-replay"></a>
+
+### Collaboration history
+
+Choose a recent public session or enter a full conversation or task ID. The reader opens on the latest turn. Load earlier turns, expand long replies and inspect tools on demand. Opening history makes no model calls and adds nothing to the chat.
+
+| Client | Entry & Scope |
+| --- | --- |
+| Codex Desktop | **More → Collaboration history** (if not pinned in the left sidebar). Shows local collaborations across all platforms. The native [sidebar thread group](#codex-native-collaboration) shows qualifying Codex threads only. |
+| Antigravity App | [Plugins → Collaboration history](antigravity-replay.md) opens the same view. |
+| Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
+
+- **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
+- **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
+- **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
+- **Missing entries**: The list inspects at most the 20 most recent root turns; enter a full ID for older threads or missing indexes. Reload MCP and reopen the page after upgrades.
+
+### Single-Page Viewer
+
+- **Single conversation**: `get_task({"task_id":"…","view":"conversation"})` returns a read-only link scoped strictly to that thread (`view_reused` when already open) without adding it to the dashboard. This choice applies only to `get_task` and leaves launch defaults unchanged. To keep a task off the dashboard from the start, launch with `view: false`. The link remains scoped to that conversation even if it later joins the dashboard.
+- **Dashboard**: `view: true` reuses one shared read-only page per state dir (`127.0.0.1` only, SSE updates on local file changes, exits ~90 s after last disconnect). Open only returned `view_url` values (`view_pending` / `view_reused` mean already opening/connected). Display failures return `view_error` while keeping `task_id`. Reopen the view with this ID instead of starting another task.
+- **Open a dashboard** by launching without waiting, opening `view_url`, then waiting once via `get_task`. A launch that waits can return the URL only when the call finishes. For an existing task, `get_task({"task_id":"…","view":true})` returns status and display details immediately by default. Request the reply explicitly if needed.
+- On `agy` 1.6.3, `--server`, `--hub`, and background `stream-json` cannot combine; this viewer runs independently without spawning a second `agy` instance.
+
+### Collaboration View and File Activity
+
+Open returned local URLs in a browser on the same machine if your host lacks an embedded pane (do not forward URLs—they include local read tokens). Each thread loads up to 8 recent turns first (paging backward on demand; skipping unchanged replay on brief auto-reconnect; zero CLI launches or model callbacks).
+
+- **Request details**: Original prompt, bridge framing, explicit context, actual CLI input, and launch args (captures bridge input only—not internal provider prompts or private reasoning).
+- **Tools**: Merges start/end events by call ID; `view: true` at start records args and available payloads (inherited on resume; max 128 calls/turn, 16,384 code units per payload, 262,144 total; common secrets partially redacted). Opening the page later cannot recover details that were never saved.
+- **File activity**: Explicit paths, actions, and statuses from saved file-tool events (max 128/turn; never opens listed paths or infers reads from replies).
+- **Usage** and **Runtime**: Raw CLI token reports, cwd, permissions, model report, session ID, timing, plus **Raw reply** and the copy button for Markdown source.
+- **Typography**: Supports CJK/English Markdown, tables, checklists, footnotes, syntax highlighting, and local MathML (Temml) with raw HTML treated as text and remote images shown as links only. Top-right **Aa** adjusts font sizes or follows `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) without changing Codex. The viewer follows fonts and `desktop` settings `sansFontSize` and `codeFontSize`, defaulting to 14 and 12 px. Manual overrides are stored locally for that page origin.
+
+### App-Only Tools
+
+These tools serve MCP Apps and the host. A model requests an inline card through [show_collaboration](#show_collaboration). It should never call the tools below directly.
+
+| Surface | Tools | Availability |
+| --- | --- | --- |
+| Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
+| Sidebar history | `replay_collaboration` opens the page. `replay_event` lists and reads records. | Codex or Antigravity clients with global entry points. |
+| File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
+
+## User Interaction Entry
 
 Launch manually from the project directory with the same state dir, model policy, CLI, and login environment as MCP (rebuild and update all shared processes before first use):
 
@@ -507,7 +640,7 @@ Pass 1–8 existing task IDs separated by spaces. Each ID grants access to its t
 | Queue for next turn | While busy, drafts stay local. Explicitly queue or withdraw one item per thread. Only successful completion triggers target, permission and policy checks. Failures, timeouts, cancellations, changed turns and full capacity stop delivery without retries. |
 | Public notice | Select stopped threads manually (≤ 1 pending notice per thread, ≤ 4,000 chars, withdrawable). Attached to the next public turn with `route.notice.reply_required: false`; saving spawns no CLI. Clear pending notices before private turns or compaction. |
 | Private turn | Runs a background follow-up in the native session while hiding body, tool details, and errors from shared pages, MCP, and exports (readable only in user entry). Blocks normal resumes and compaction until control is released. |
-| Takeover & release | Reserves subsequent actions while active generation finishes; blocks other entrypoints from resuming, compacting, or cancelling (use **Stop generation** to cancel). Withdraw pending sends before switching control. Takeover persists across process exit until explicitly released. |
+| Take over / Release control | Reserves subsequent actions while active generation finishes; blocks other entrypoints from resuming, compacting, or cancelling (use **Stop generation** to cancel). Withdraw pending sends before switching control. Takeover persists across process exit until explicitly released. |
 
 **Private-turn scope**: Native CLI history, local task files, and other authorized user-entry windows still contain the turn, and subsequent public turns in the same native session may reference it. Do not use private turns on a shared session when strict isolation is required.
 
@@ -524,40 +657,6 @@ Click **Session** in the user-entry composer to view recent usage reports (never
 | New session | Keeps platform and `cwd`; choose an allowed model, defaulting to read-only with no extra tools (never wider than original) | 5-second undo / Send now from round 1; no prior history, drafts, or queues carry over |
 
 New sessions use a separate composer and identify the user as sender. Choose a model to load its effort options. Omit effort to let the CLI decide. New sessions use `clean` context and can still read workspace files. A new session created from a `single-use` session must also use `single-use`. The server rechecks model policy at launch. If confirmation is missing, check task history before resending.
-
-### Single-Page Viewer
-
-- **Single conversation**: `get_task({"task_id":"…","view":"conversation"})` returns a read-only link scoped strictly to that thread (`view_reused` when already open) without adding it to the dashboard. This choice applies only to `get_task` and leaves launch defaults unchanged. To keep a task off the dashboard from the start, launch with `view: false`. The link remains scoped to that conversation even if it later joins the dashboard.
-- **Dashboard**: `view: true` reuses one shared read-only page per state dir (`127.0.0.1` only, SSE updates on local file changes, exits ~90 s after last disconnect). Open only returned `view_url` values (`view_pending` / `view_reused` mean already opening/connected). Display failures return `view_error` while keeping `task_id`. Reopen the view with this ID instead of starting another task.
-- **Open a dashboard** by launching without waiting, opening `view_url`, then waiting once via `get_task`. A launch that waits can return the URL only when the call finishes. For an existing task, `get_task({"task_id":"…","view":true})` returns status and display details immediately by default. Request the reply explicitly if needed.
-- On `agy` 1.6.3, `--server`, `--hub`, and background `stream-json` cannot combine; this viewer runs independently without spawning a second `agy` instance.
-
-### Collaboration View and File Activity
-
-Open returned local URLs in a browser on the same machine if your host lacks an embedded pane (do not forward URLs—they include local read tokens). Each thread loads up to 8 recent turns first (paging backward on demand; skipping unchanged replay on brief auto-reconnect; zero CLI launches or model callbacks).
-
-- **Request details**: Original prompt, bridge framing, explicit context, actual CLI input, and launch args (captures bridge input only—not internal provider prompts or private reasoning).
-- **Tools**: Merges start/end events by call ID; `view: true` at start records args and available payloads (inherited on resume; max 128 calls/turn, 16,384 code units per payload, 262,144 total; common secrets partially redacted). Opening the page later cannot recover details that were never saved.
-- **File activity**: Explicit paths, actions, and statuses from saved file-tool events (max 128/turn; never opens listed paths or infers reads from replies).
-- **Usage & Runtime**: Raw CLI token reports, cwd, permissions, model report, session ID, timing, plus **Raw** and copy for Markdown source.
-- **Typography**: Supports CJK/English Markdown, tables, checklists, footnotes, syntax highlighting, and local MathML (Temml) with raw HTML treated as text and remote images shown as links only. Top-right **Aa** adjusts font sizes or follows `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) without changing Codex. The viewer follows fonts and `desktop` settings `sansFontSize` and `codeFontSize`, defaulting to 14 and 12 px. Manual overrides are stored locally for that page origin.
-
-### Local Markdown Records
-
-Human-readable exports live under `conversations/`: `README.md` (index), `<conversation-id>/README.md` (turns), and per-turn Markdown files, created with `0700`/`0600` permissions and excluded from Git. Exports update at launch and completion. Export failures are logged to stderr and do not block tasks. Raw state lives under `.state/<task-id>/` (`task.json`, optional `material.json` for large prompts/context, optional `tools.bin` for large tool payloads). Back up or migrate entire directories. Viewing records never calls a model; retrieve paths via `record_path` in `get_task(..., details: true)`. Run `npm run records` to backfill or refresh exports locally (works in compact mode).
-
-### History Scopes and Per-Conversation Cleanup
-
-Clients sharing a state directory share lists, public history, and resumption by default. Set `AI_COLLAB_HISTORY_SCOPE` (1–48 chars: lowercase letters, digits, `_`, `-`, starting with a letter/digit) in a host's MCP env and reload to partition state and readable copies under `.scopes/scope-<name>` without migrating existing data; unset to return. Concurrency, write-conflict checks, and `request_id` deduplication are scoped independently (use the same scope when working on the same directory). Scopes do not isolate OS users, native CLI histories, or model policy.
-
-Run local cleanup with matching dir/scope env vars using the root task ID (`route.conversation_id`, not native session ID) after closing views, finishing/cancelling tasks, and clearing queues/notices/takeovers:
-
-```sh
-npm run history -- <conversation-id>
-npm run history -- <conversation-id> --archive <confirmation>
-```
-
-The first command previews paths, timestamps, turn/private counts, and a confirmation token without printing Q&A. The second moves raw turns, tool payloads, and readable copies into hidden archive directories (still on disk, no longer active or resumable). For permanent deletion, back up first and replace `--archive` with `--delete`. Cleanup re-verifies under lock, rejects stale previews, broken chains, unknown files, or symlinks, preserves minimal ID indexes for deduplication, and never deletes native CLI history or external copies.
 
 ## State, Concurrency, and Recovery
 

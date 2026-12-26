@@ -1,14 +1,14 @@
-# Antigravity Sidebar Collaboration Replay
+# Collaboration history in the Antigravity sidebar
 
 **English** | [简体中文](zh-CN/antigravity-replay.md)
 
-In an Antigravity App that supports standalone entrypoints, choose **Plugins → Collaboration history** (协作回看) in the left sidebar to open the read-only full-page view. Pick a recent session or enter a full conversation ID or task ID to inspect public collaborations started from Codex, Antigravity, or other clients. See [Sidebar Collaboration Replay](reference.md#sidebar-collaboration-replay) for shared history scope, refresh, and private-turn rules.
+In an Antigravity App that supports standalone entrypoints, choose **Plugins → Collaboration history** in the left sidebar to open the read-only full-page view. Pick a recent session or enter a full conversation ID or task ID to inspect public collaborations started from Codex, Antigravity, or other clients. See [Collaboration history](reference.md#collaboration-history) for shared history scope, refresh, and private-turn rules.
 
 Inline chat cards and the replay page share [answer formatting and display settings](reference.md#attaching-and-display). After reloading an updated MCP server, reopen the replay page to render math formulas in historical answers.
 
 If installing as a plugin, both the repository root and portable runtime bundle include standard `mcp.json` and native `mcp_config.json`; the loader picks one. Do not register the server twice if you already configured it manually. You can validate the manifest in the plugin directory with `agy plugin validate .` (note that validation does not confirm whether desktop menus have loaded).
 
-The [interface language](reference.md#interface-language) controls the plugin entry and page. Use `AI_COLLAB_LOCALE=en` for **Plugins → Collaboration history**. Reload the same server and reopen the page. Existing records stay in place.
+The entry and the page use the [server interface language](reference.md#interface-language). For English, set `AI_COLLAB_LOCALE=en` on the existing server, reload it and reopen the page. This preserves saved records.
 
 ## Entrypoint Declaration
 

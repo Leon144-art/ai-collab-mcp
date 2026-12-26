@@ -8,26 +8,32 @@ Requires Node.js 22 or newer. Extract into a stable directory and keep the folde
 
 Run one of the following commands from the portable bundle root. The script only prints a config snippet with absolute paths to your current Node binary and server entry; it never reads or modifies client config files.
 
-```sh
-node scripts/client-config.mjs codex
-node scripts/client-config.mjs claude
-node scripts/client-config.mjs antigravity
-node scripts/client-config.mjs dsh
-```
-
-For DSH, merge `servers.ai-collab` into `mcp-manager.config.servers`. As a recipient, DSH uses `deepseek-official/deepseek-flash` in read-only, resumable sessions. Keep `dist/dsh-readonly.yml`. Save credentials in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment.
+| Initiating client | Generate configuration | Where to merge |
+| --- | --- | --- |
+| Codex | `node scripts/client-config.mjs codex` | `mcp_servers.ai-collab` |
+| Claude Code | `node scripts/client-config.mjs claude` | `mcpServers.ai-collab` |
+| Antigravity | `node scripts/client-config.mjs antigravity` | `mcpServers.ai-collab` |
+| DeepSeek Harness | `node scripts/client-config.mjs dsh` | Merge `servers.ai-collab` into `mcp-manager.config.servers` |
 
 Merge only the `ai-collab` entry into your client config while preserving existing servers. Other stdio-compatible MCP hosts can launch `dist/server.js` directly with Node using a single absolute path argument. Plugin hosts must support `${PLUGIN_ROOT}` in `mcp.json`. If a desktop client cannot locate a recipient CLI on `PATH`, set `AI_COLLAB_CODEX_BIN`, `AI_COLLAB_CLAUDE_BIN`, `AI_COLLAB_AGY_BIN`, or `AI_COLLAB_DSH_BIN` to the CLI's absolute path in the server's `env`.
 
-Antigravity's plugin loader selects either `mcp.json` or `mcp_config.json` depending on Agent Plugins compatibility mode; both point to the same server. If you already registered the server manually, do not add a duplicate. Antigravity App versions supporting `global` entrypoints expose read-only public history under **Plugins → Collaboration history** (协作回看) in the left sidebar; the CLI does not render that page.
+Antigravity's plugin loader selects either `mcp.json` or `mcp_config.json` depending on Agent Plugins compatibility mode; both point to the same server. If you already registered the server manually, do not add a duplicate. Antigravity App versions supporting `global` entrypoints expose read-only public history under **Plugins → Collaboration history** in the left sidebar; the CLI does not render that page.
 
-Reload the MCP server in your client and confirm the seven conversation tools are discovered. The server also defines two internal card tools, plus two replay tools when connected to Codex or a `global`-capable Antigravity App; hosts may hide these app-only tools. Call `get_collaboration_guidance` with `{"topic":"targets"}` to verify connectivity and local policy without calling a model. Calls must be rejected when the policy file is missing. Copy `examples/model-policy.json` to `~/.config/ai-collab-mcp/model-policy.json` and enable only the models you authorize (example IDs do not imply local availability). Neither clients nor scripts edit this policy for you.
+Reload the MCP server. Check for seven conversation tools. Use `get_collaboration_guidance`, `start_task`, `get_task`, `continue_task` and `cancel_task` for planning and task management, `control_session` for native operations and `show_collaboration` to attach a card. Hosts may also list internal tools for cards, history and file navigation. Models should not call those tools.
 
 **Language.** Cards, sidebar history and the local viewer default to Simplified Chinese. To use English, run `node scripts/client-config.mjs codex en` with your host name, or add `AI_COLLAB_LOCALE=en` to the existing server environment. Use `auto` for the server's locale (`LC_ALL`, then `LC_MESSAGES`, then `LANG`). Unsupported locales fall back to Simplified Chinese. Reload MCP and reopen the view. Saved messages and tool output keep their original language.
 
 ## Login & Custom Gateways
 
-The server preserves native login directories, system proxies, and CA certificates, filtering subprocess environment variables per platform. If a custom gateway requires additional variables, set `AI_COLLAB_CODEX_ENV_PASS`, `AI_COLLAB_CLAUDE_ENV_PASS`, or `AI_COLLAB_AGY_ENV_PASS` in the MCP server's `env` as a comma-separated list of variable names (for example `MY_GATEWAY_KEY,MY_GATEWAY_URL`). Values come from the host's existing environment—never paste secrets into the allowlist or prompts. Reload the server for changes to take effect.
+The server preserves native login directories, system proxies, and CA certificates, filtering subprocess environment variables per platform. If a custom gateway requires additional variables, set `AI_COLLAB_CODEX_ENV_PASS`, `AI_COLLAB_CLAUDE_ENV_PASS`, `AI_COLLAB_AGY_ENV_PASS`, or `AI_COLLAB_DSH_ENV_PASS` in the MCP server's `env` as a comma-separated list of variable names (for example `MY_GATEWAY_KEY,MY_GATEWAY_URL`). Values come from the host's existing environment—never paste secrets into the allowlist or prompts. Reload the server for changes to take effect.
+
+When DSH receives tasks, use `deepseek-official/deepseek-flash` for read-only, resumable sessions. Keep `dist/dsh-readonly.yml`. Save credentials in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment.
+
+## Model Authorization and Verification
+
+On first install, create `~/.config/ai-collab-mcp/model-policy.json` using `examples/model-policy.json` as a template. Set `enabled` to `true` and allow only the models you choose. Keep any existing policy. Example IDs do not indicate local availability. The server rejects new tasks if the policy is missing.
+
+Call `get_collaboration_guidance` with `{"topic":"targets"}` to check connectivity and local authorization. This does not start a model or verify a remote login. Neither clients nor scripts change the policy for you.
 
 ## Records & Permissions
 
