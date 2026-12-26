@@ -15,6 +15,7 @@ async function setup(t, behavior='', overrides={}) {
   const policy=await fixturePolicy(cwd);
   const manager=new Manager({ stateDir:join(cwd,'state'),conversationsDir:join(cwd,'records'),modelPolicyPath:policy,
     codexBin:resolve('test/fixtures/fake-provider.mjs'),maxConcurrent:2 });
+  manager.approvePermissions = async () => {};
   const finish = id=>manager.get(id,undefined,undefined,0,undefined,undefined,undefined,{untilDone:true});
   t.after(async()=>{
     for (const task of (await manager.get()).tasks) if (['starting','running'].includes(task.status)) {

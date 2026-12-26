@@ -4,10 +4,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { cardResource } from './card-resource.js';
 import { z } from 'zod';
+import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v11' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v12' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -17,6 +18,7 @@ const eventSchema = z.strictObject({
 const sendSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear']),
   notice_id: uuid.optional(),
+  permissions: permissionSchema.optional(),
   silent: z.boolean().optional(), steer: z.boolean().optional(),
   prompt: z.string().trim().min(1).max(4000).optional(),
 });

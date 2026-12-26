@@ -144,12 +144,12 @@ const getTool = server.registerTool('get_task', {
 
 const continueTool = server.registerTool('continue_task', {
   description: 'Resume the latest stopped turn, including failures with a session ID. Send only new instructions and evidence. '
-    + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Follow view_hint for inline cards. Wait once for the answer.',
+    + 'New task ID, same history, model and directory. Permission increases need local approval. No bridge idle expiry. Follow view_hint for inline cards. Wait once for the answer.',
   inputSchema: continueSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(extra._meta, async () => {
   extra.signal.throwIfAborted();
-  return startedResponse(await manager.continue(input, view), wait_seconds, wait_until_done, extra.signal, view === true);
+  return startedResponse(await manager.continue(input, view, extra.signal), wait_seconds, wait_until_done, extra.signal, view === true);
 }));
 
 const cancelTool = server.registerTool('cancel_task', {

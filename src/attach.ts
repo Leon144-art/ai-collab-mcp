@@ -1,5 +1,5 @@
 import { ui } from './locale.js';
-import { spawn } from 'node:child_process';
+import { confirmLocal } from './local-dialog.js';
 
 type Target = {
   provider: string; model: string; cwd: string; prompt: string; id: string;
@@ -22,26 +22,6 @@ export function attachmentMessage(t: Target): string {
 // No subprocess arguments contain the user's message. Only literal JSON is inserted.
 export async function approveAttach(t: Target, signal?: AbortSignal): Promise<void> {
   if (process.platform !== 'darwin') throw new Error('Native session attachment requires macOS confirmation.');
-  const message = attachmentMessage(t);
-  const confirm = JSON.stringify(ui('确认接入', 'Attach'));
-  const cancel = JSON.stringify(ui('取消', 'Cancel'));
-  const title = JSON.stringify(ui('AI Collab · 指定会话', 'AI Collab · Attach session'));
-  const script = [
-    'const app = Application.currentApplication(); app.includeStandardAdditions = true;',
-    'const answer = app.displayDialog(' + JSON.stringify(message) +
-    `, {withTitle:${title}, buttons:[${cancel},${confirm}], defaultButton:1, cancelButton:1, givingUpAfter:90});`,
-    `answer.buttonReturned === ${confirm} && !answer.gaveUp ? "accepted" : "rejected";`,
-  ].join('\n');
-  const ok = await new Promise<boolean>(resolve => {
-    const p = spawn('/usr/bin/osascript', ['-l', 'JavaScript', '-'], {
-      stdio: ['pipe','pipe','ignore'], timeout: 95000, signal,
-    });
-    let result = '';
-    p.stdout.on('data', chunk => { result += chunk; });
-    p.on('error', () => resolve(false));
-    p.stdin.on('error', () => resolve(false));
-    p.on('close', code => resolve(code === 0 && result.trim() === 'accepted'));
-    p.stdin.end(script);
-  });
+  const ok = await confirmLocal(attachmentMessage(t), ui('AI Collab · 指定会话', 'AI Collab · Attach session'), ui('确认接入', 'Attach'), signal);
   if (!ok) throw new Error('Session attachment cancelled or confirmation unavailable. No task started.');
 }

@@ -14,6 +14,7 @@ interface ReadBoundary {
 
 export interface PlatformDescription {
   adapter: string;
+  approvals?: { live?: 'app_server_read_paths' | 'tool_prompts'; preflight_read_paths?: 'turn' };
   live_session?: { transport: string; new_sessions: string; sidebar: string; live_input: string };
   native_view?: { surface: string; platforms: readonly NodeJS.Platform[] };
   last_checked: { version: string; date: string; os: string };
@@ -61,6 +62,7 @@ const platforms = {
   },
   antigravity: {
     adapter: 'official Antigravity CLI (agy)',
+    approvals: { preflight_read_paths: 'turn' },
     native_view: { surface: 'Terminal.app', platforms: ['darwin'] },
     last_checked: { version: '1.6.3', date: '2026-12-23', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'not_integrated', control_operations: [] },

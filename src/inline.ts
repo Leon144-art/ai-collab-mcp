@@ -2,7 +2,9 @@ import { ui } from './locale.js';
 import { diagnostic } from './diagnostics.js';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Manager } from './manager.js';
+import { continuationBlock, type Manager } from './manager.js';
+import { supportsReview, type PermissionRequest } from './permissions.js';
+import { platformDescription } from './platforms.js';
 import type { InlineEvent } from './inline-server.js';
 import { modelReport, publicTurn, sourceLabel, sourceOf } from './routing.js';
 import { actionTitle } from './inline-format.js';
@@ -12,7 +14,7 @@ import { TaskChanges } from './task-wait.js';
 import { active, type Task } from './types.js';
 import { hasBaselineShell } from './task-capabilities.js';
 
-type Preview = Awaited<ReturnType<Manager['previewCardTurn']>>;
+type Preview = Awaited<ReturnType<Manager['previewCardTurn']>> & { request?: PermissionRequest };
 interface Card {
   preview?: { id: string; permissions: Preview };
   root: string;
@@ -70,14 +72,17 @@ export class InlineCards {
     const t = publicTurn(await this.manager.store.read(id, c.root, withPrompt));
     const running = active(t.status);
     const canSend = c.input && !t.privateTurn && !t.continuedBy && t.sessionPolicy !== 'single-use'
-      && (running || (t.status === 'completed' && !!(t.sessionId || t.resumeSessionId)));
+      && (running || ((t.status === 'completed' || t.status === 'failed') && !continuationBlock(t)));
     // Full attachment/refresh only. No policy reads on streaming deltas or history pages.
     let permissions;
     if (canSend && withPrompt && revision) {
       const next = await this.manager.previewCardTurn(t).catch(() => undefined);
       c.preview = next && { id, permissions: next };
       permissions = next ? {
-        provider: t.provider, access: t.access, context: t.contextMode, nativeShell: hasBaselineShell(t.provider),
+        provider: t.provider, access: next.access, currentAccess: t.access,
+        available: platformDescription(t.provider).optional_task_capabilities,
+        review: supportsReview(t.provider, t.appServer) ? next.approvalMode === 'review' : undefined,
+        context: t.contextMode, nativeShell: hasBaselineShell(t.provider),
         current: t.capabilities ?? [], domains: t.shellNetworkDomains ?? [],
         tools: next.capabilities, nextDomains: next.shellNetworkDomains,
       } : { blocked: true };
@@ -163,6 +168,7 @@ export class InlineCards {
     if (!c) throw new Error(ui('卡片已断开，请重新打开协作卡片。', 'Card disconnected. Reopen the collaboration card.'));
     signal.throwIfAborted();
     if (e.action === 'send' || e.action === 'withdraw' || e.action === 'clear') {
+      if (e.permissions && (e.action !== 'send' || e.steer || e.silent)) throw Error('Only a new recipient turn can request permissions.');
       if (!c.input || c.busy) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
       if (e.action === 'withdraw') {
         if (!c.pending) throw new Error(ui('没有待撤回的插话。', 'No message to withdraw.'));
@@ -183,7 +189,7 @@ export class InlineCards {
             if (e.steer) {
               const t = await this.manager.store.read(e.task, c.root, false);
               this.notify(c, t.id, await this.manager.steer(target(t), e.prompt, 'card', signal), true);
-            } else await this.submit(c, e.task, e.prompt, !!e.silent, signal);
+            } else await this.submit(c, e.task, e.prompt, !!e.silent, signal, e.permissions);
           }
         } finally { c.busy = false; c.version++; }
       }
@@ -228,23 +234,23 @@ export class InlineCards {
     c.waiting?.abort();
   }
 
-  private async apply(c: Card, t: Task, prompt: string, preview?: Preview) {
+  private async apply(c: Card, t: Task, prompt: string, preview: Preview | undefined, signal: AbortSignal) {
     if (!preview) {
       await this.manager.noteFromCard(target(t), prompt);
       this.notify(c, t.id, ''); // Derive saved state from the turn, including changes on other cards.
     } else {
-      const next = await this.manager.continueFromCard(target(t), prompt, preview);
+      const next = await this.manager.continueFromCard(target(t), prompt, preview, preview.request, signal);
       this.notify(c, next.task_id, ui(`已启动第 ${t.round + 1} 轮。`, `Started turn ${t.round + 1}.`), true);
     }
   }
 
-  private async submit(c: Card, id: string, prompt: string, silent: boolean, signal: AbortSignal) {
+  private async submit(c: Card, id: string, prompt: string, silent: boolean, signal: AbortSignal, request?: PermissionRequest) {
     const t = await this.manager.store.read(id, c.root, false);
     if (t.privateTurn || t.continuedBy || t.sessionPolicy === 'single-use') throw new Error(ui('请核对最新公开轮次。', 'Check the latest public turn.'));
     signal.throwIfAborted();
-    const preview = !silent && c.preview?.id === id ? c.preview.permissions : undefined;
+    const preview = !silent && c.preview?.id === id ? { ...c.preview.permissions, request } : undefined;
     if (!silent && !preview) throw new Error(ui('请刷新并核对下轮权限。', 'Refresh and review permissions for the next turn.'));
-    if (!active(t.status)) return this.apply(c, t, prompt, preview);
+    if (!active(t.status)) return this.apply(c, t, prompt, preview, signal);
     if (silent && t.notice) throw new Error(ui('已有待同步消息。', 'A note is already pending.'));
     await this.manager.modelPolicy.assertAllowed(t.provider, t.model);
     await this.manager.store.checkControl(t.rootId);
@@ -265,7 +271,7 @@ export class InlineCards {
       c.pending = undefined;
       c.busy = true;
       if (!('status' in result) || result.status !== 'completed') throw new Error(ui('原轮未成功。', 'The previous turn did not succeed.'));
-      await this.apply(c, task, prompt, preview);
+      await this.apply(c, task, prompt, preview, ticket.signal);
     } catch (e) {
       if (!ticket.signal.aborted) this.notify(c, task.id, ui('排队已停止。', 'Queue stopped. ') + diagnostic(e));
     } finally {

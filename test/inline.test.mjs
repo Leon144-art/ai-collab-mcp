@@ -60,6 +60,8 @@ test('one inline card follows a real worker, queues once and reuses the session'
     await denied({ key:randomUUID() });
     await denied({ task:randomUUID() });
     await denied({ source:'user' });
+    await denied({ permissions:{approved:true} });
+    await denied({ silent:true,permissions:{access:'read-only'} });
     let current = await event('sync');
     assert.ok(['running','starting'].includes(current.status));
     assert.equal(current.canSend,true);
@@ -515,6 +517,32 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
     id: 't1', round: 1, sender: '发起方', prompt: 'review', previous: null, next: undefined,
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
+
+  // Permission controls are lazy, never persisted, and scoped to a new recipient turn.
+  const edit = boot({});
+  const details = edit.document.querySelector('#permissions');
+  const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],
+    nextDomains:[],domains:[],context:'clean'};
+  edit.context.showPermissions({id:'t1',permissions:scope});
+  assert.equal(details.querySelector('input'),null);
+  details.open=true;
+  details.ontoggle();
+  const changes=()=>JSON.parse(runInNewContext('JSON.stringify(permissionChange?.()??null)',edit.context));
+  assert.equal(changes(),null);
+  const file=details.querySelector('textarea');
+  file.value='/tmp/example.txt';
+  assert.deepEqual(changes(),{read_paths:['/tmp/example.txt'],permission_scope:'turn'});
+  const shell=details.querySelector('[name=shell]');
+  shell.checked=true;
+  details.querySelector('#choices').oninput({target:shell});
+  assert.deepEqual(changes().capabilities,['shell']);
+  edit.context.showPermissions({id:'t2',permissions:{...scope,provider:'claude',review:false}});
+  assert.equal(changes(),null);
+  details.querySelector('[name=review]').checked=true;
+  details.querySelector('[name=session]').checked=true;
+  assert.deepEqual(changes(),{approval_mode:'review',permission_scope:'session'});
+  edit.context.showPermissions({id:'t3',permissions:{blocked:true}});
+  assert.equal(changes(),null);
 
   // Only public questions follow this local preference. Streaming preserves per-row overrides.
   const store = new Map();

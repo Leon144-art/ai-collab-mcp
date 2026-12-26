@@ -29,8 +29,10 @@ export interface Task {
   storedMaterial?: true;
   capabilities?: TaskCapability[];
   shellNetworkDomains?: string[];
-  // Present only if this turn temporarily replaced the session's web permissions.
-  resumePermissions?: { capabilities: TaskCapability[]; shellNetworkDomains: string[] };
+  readPaths?: { path: string; directory: boolean }[];
+  approvalMode?: 'review' | 'deny';
+  // Restore the prior baseline without walking history after a one-turn change.
+  resumePermissions?: { access?: Access; approvalMode?: 'review' | 'deny'; capabilities: TaskCapability[]; shellNetworkDomains: string[] };
   operation?: 'compact';
   controlOptions?: Record<string, unknown>;
   compaction?: { trigger: 'manual' | 'auto'; pre_tokens?: number };

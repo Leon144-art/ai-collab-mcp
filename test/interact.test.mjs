@@ -284,6 +284,7 @@ test('independent session options are scoped, dynamic and cannot elevate access 
 
 test('operator compaction requires explicit confirmation and follows original session under takeover', {timeout:10000},async t=>{
   const {open,manager,finish,cwd}=await setup(t);
+  manager.approvePermissions = async () => {};
   const first=await finish((await manager.start({provider:'codex',cwd,model:'fixture-model',prompt:'start',
     context_mode:'native',inherit_model_config:false},false)).task_id);
   const {post}=await open(first);

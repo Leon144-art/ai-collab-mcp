@@ -377,6 +377,7 @@ test('a failed continuation reservation cannot run the provider or prevent a ret
 
 test('overlapping writers are blocked, independent readers can run in parallel', async () => {
   const m = await manager(3);
+  m.approvePermissions = async () => {};
   const task = await start(m, 'DELAY_FIXTURE', { access: 'workspace-write' });
   await assert.rejects(start(m, 'second writer', { access: 'workspace-write' }), /overlapping directory/);
   const reader = await start(m, 'reader');

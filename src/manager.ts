@@ -1,4 +1,5 @@
 import { ui } from './locale.js';
+import { readTargets } from './local-dialog.js';
 import { approveAttach } from './attach.js';
 import { diagnostic } from './diagnostics.js';
 import { spawn } from 'node:child_process';
@@ -16,20 +17,20 @@ import { effortPattern } from './effort.js';
 import { limitsFor, ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
-import { taskCapabilityIds, turnPermissions } from './task-capabilities.js';
+import { approvePermissions, expansion, launchPermissions, permissionFields, sessionAccess,
+  type Launch, type PermissionRequest } from './permissions.js';
 import { cliEnvironment } from './cli-environment.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
 import { viewDefaults } from './view-defaults.js';
 
-const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
 const webOverride = z.boolean().optional()
   .describe('This turn only. Toggle supported web tools, not all network access. Next turn restores session settings. agy controls URL reads only.');
-const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
 // Validate on the server without repeating the full UUID regex in every tool declaration.
 export const conversationId = z.string().pipe(z.uuid()).optional().describe('Expected root task ID.');
 export const startSchema = z.object({
+  ...permissionFields,
   resume_session_id: z.union([z.uuid(), z.string().regex(/^session-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)]).pipe(z.string().toLowerCase()).optional().describe('Only for an idle, explicitly selected external Codex or Antigravity UUID, or DSH session-UUID. Local Mac confirmation required. Use continue_task for existing MCP tasks.'),
   request_id: z.string().pipe(z.uuidv4().toLowerCase()).optional().describe('UUIDv4 for deduplication. Becomes task_id.'),
   provider: z.enum(providerIds).describe('Recipient CLI.'),
@@ -44,8 +45,8 @@ export const startSchema = z.object({
   access: z.enum(['read-only', 'workspace-write']).default('read-only')
     .describe('Edits need authorization. Web/shell are separate. Claude read-only shell retains temp/runtime writes.'),
   web: webOverride,
-  capabilities: capabilitySchema.optional().describe('Omit for default web tools. An exact list replaces defaults for the session. [] clears extras. agy shell excludes URL reads.'),
-  shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
+  capabilities: permissionFields.capabilities.describe('Omit for default web tools. An exact list replaces defaults. [] clears extras. agy shell excludes URL reads.'),
+  shell_network_domains: permissionFields.shell_network_domains.describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
     .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads. New resumable native Codex sessions use App Server (sidebar + live input).'),
   model: z.string({ error: 'An explicit resolved model ID is required. Reuse a clear user choice in this chat or ask before starting.' })
@@ -65,6 +66,7 @@ export const startSchema = z.object({
   timeout_seconds: z.number().int().min(5).max(3600).default(600),
 }).strict();
 export const continueSchema = z.object({
+  ...permissionFields,
   conversation_id: conversationId,
   task_id: z.string(),
   prompt: z.string().trim().min(1).max(100_000),
@@ -72,8 +74,7 @@ export const continueSchema = z.object({
   effort: startSchema.shape.effort.describe('Optional native level for this and later turns. Omit to keep the previous level. Never changes the model ID.'),
   timeout_seconds: z.number().int().min(5).max(3600).optional(),
   web: webOverride,
-  capabilities: capabilitySchema.optional().describe('Omit to keep session tools. An explicit list replaces them for this and later turns.'),
-  shell_network_domains: domainSchema.optional(),
+  capabilities: permissionFields.capabilities.describe('Omit to keep session tools. An explicit list replaces them within permission_scope.'),
 }).strict();
 export const controlSchema = z.object({
   conversation_id: conversationId,
@@ -123,6 +124,8 @@ export function summary(original: Task, parent?: Task) {
       : blocked === 'session_mismatch' ? 'session_mismatch' : task.sessionId ? 'resumed' : 'resume_unconfirmed',
     ...(task.operation ? { operation: task.operation, control_options: task.controlOptions ?? {}, compaction: task.compaction ?? null } : {}),
     require_verified_read_boundary: task.requireVerifiedReadBoundary ?? false,
+    ...(task.readPaths ? { read_paths: task.readPaths.map(t => t.path) } : {}),
+    ...(task.approvalMode ? { approval_mode: task.approvalMode } : {}),
     capabilities: task.capabilities ?? [], shell_network_domains: task.shellNetworkDomains ?? [],
     model_parameters: {
       model: task.model ?? null, effort: task.effort ?? null, verbosity: task.verbosity ?? null,
@@ -185,7 +188,7 @@ export class Manager {
       let denial = readError;
       if (policy) {
         const task = tasks[index]!;
-        try { this.modelPolicy.check(policy, task.provider, task.model, { access: task.access, contextMode: task.contextMode }); }
+        try { this.modelPolicy.check(policy, task.provider, task.model, { access: sessionAccess(task), contextMode: task.contextMode }); }
         catch (error) { denial = (error as Error).message; }
       }
       return denial ? { ...result, can_continue: false, cannot_continue_reason: 'model_access_denied', model_access_error: denial } : result;
@@ -245,6 +248,7 @@ export class Manager {
     } finally { await log?.close(); }
   }
 
+  protected approvePermissions = approvePermissions;
   protected approveAttach = approveAttach;
 
   async start(input: unknown, view?: TaskView, signal?: AbortSignal) {
@@ -274,7 +278,7 @@ export class Manager {
     const data = startSchema.parse(input);
     if (data.provider === 'dsh' && (data.access !== 'read-only' || data.context_mode !== 'clean' || data.web)) throw new Error('DSH only supports clean read-only without web overrides');
     const attach = data.resume_session_id;
-    if (attach && (from || !['codex', 'antigravity', 'dsh'].includes(data.provider) ||
+    if (attach && (from || data.read_paths || data.permission_scope || !['codex', 'antigravity', 'dsh'].includes(data.provider) ||
         (data.provider === 'dsh') !== attach.startsWith('session-') ||
         data.context_mode !== 'clean' || data.access !== 'read-only' || data.session_policy !== 'resumable' ||
         data.context !== undefined || data.session_name || data.prompt.length > 600 ||
@@ -285,7 +289,8 @@ export class Manager {
     const display = viewOptions(data.provider, mode);
     assertReadBoundary(data.provider, data.require_verified_read_boundary);
     assertSessionPolicy(data.provider, data.session_policy);
-    let taskCapabilities: ReturnType<typeof turnPermissions> | undefined;
+    const appServer = data.provider === 'codex' && data.context_mode === 'native' && data.session_policy === 'resumable';
+    let taskCapabilities: Launch | undefined;
     if (!isAbsolute(data.cwd)) throw new Error('cwd must be an absolute path.');
     const cwd = await realpath(data.cwd);
     if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be an existing directory.');
@@ -297,10 +302,14 @@ export class Manager {
       const policy = await this.modelPolicy.assertAllowed(data.provider, model, {
         access: data.access, contextMode: data.context_mode, capabilities: data.capabilities,
       });
-      taskCapabilities = turnPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model));
+      taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer);
     });
     const permissions = taskCapabilities;
     if (!permissions) throw new Error('Model permissions were not resolved.');
+    if (data.read_paths) permissions.readPaths = await readTargets(data.read_paths);
+    const identity = { provider: data.provider, model: modelParameters.model ?? data.model, contextMode: data.context_mode, cwd };
+    const extra = !from && !attach && expansion(identity, permissions);
+    if (extra) await this.approvePermissions(identity, extra, permissions, data.permission_scope, signal);
     if (attach) {
       if (mode === 'native' || /[\p{Cc}\p{Bidi_Control}]/u.test(cwd + modelParameters.model))
         throw new Error('Invalid attachment display or target.');
@@ -330,11 +339,11 @@ export class Manager {
         });
       }
       const tasks = await this.capacity(data.request_id);
-      if (attach) {
+      if (attach || extra) {
         await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
           access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities,
         });
-        if (await this.store.managesSession(data.provider, attach)) {
+        if (attach && await this.store.managesSession(data.provider, attach)) {
           throw new Error('Session already managed. Use continue_task on its latest task.');
         }
       }
@@ -344,11 +353,11 @@ export class Manager {
       const id = data.request_id ?? randomUUID();
       return summary(await this.launch({
         id, rootId: id, resumeSessionId: attach, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
-        access: data.access, contextMode: data.context_mode, model: data.model,
+        contextMode: data.context_mode, model: data.model,
         ...modelParameters,
         ...permissions,
         sessionPolicy: data.session_policy, sessionName: data.session_name, initiatorModel: data.initiator_model,
-        ...(data.provider === 'codex' && data.context_mode === 'native' && data.session_policy === 'resumable' ? { appServer: true } : {}),
+        ...(appServer ? { appServer: true } : {}),
         ...display,
         requireVerifiedReadBoundary: data.require_verified_read_boundary,
         timeoutSeconds: data.timeout_seconds, round: 1,
@@ -364,10 +373,10 @@ export class Manager {
     }
   }
 
-  async continue(input: unknown, view?: TaskView) {
+  async continue(input: unknown, view?: TaskView, signal?: AbortSignal) {
     this.checkChild();
     const data = continueSchema.parse(input);
-    return this.followup(data, { view });
+    return this.followup(data, { view, signal });
   }
 
   // Resolve an exact live turn only. A failed steer must never fall through to a paid continuation.
@@ -388,9 +397,9 @@ export class Manager {
 
   async previewCardTurn(parent: Task) {
     const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
-      access: parent.access, contextMode: parent.contextMode,
+      access: sessionAccess(parent), contextMode: parent.contextMode,
     });
-    return turnPermissions(parent.provider, {}, parent, limitsFor(policy, parent.provider, parent.model));
+    return launchPermissions(parent.provider, {}, parent, limitsFor(policy, parent.provider, parent.model), parent.appServer);
   }
 
   // Stage context without running a model. Never mutate a live worker's snapshot.
@@ -429,10 +438,10 @@ export class Manager {
   }
 
   // Card input is not an authenticated operator. Use ordinary continuation checks.
-  async continueFromCard(target: TurnTarget, prompt: string, preview: ReturnType<typeof turnPermissions>) {
+  async continueFromCard(target: TurnTarget, prompt: string, preview: Launch, options?: PermissionRequest, signal?: AbortSignal) {
     this.checkChild();
-    const data = continueSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId, prompt });
-    return this.followup(data, { card: { ...target, preview }, view: 'inline' });
+    const data = continueSchema.parse({ ...options, task_id: target.taskId, conversation_id: target.conversationId, prompt });
+    return this.followup(data, { card: { ...target, preview }, view: 'inline', signal });
   }
 
   // Internal only. A future authenticated UI must bind the target separately
@@ -459,32 +468,54 @@ export class Manager {
       prompt: data.operation, timeout_seconds: data.timeout_seconds }, { control: data });
   }
 
-  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card }: {
-    card?: TurnTarget & { preview: ReturnType<typeof turnPermissions> };
+  private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card, signal }: {
+    signal?: AbortSignal; card?: TurnTarget & { preview: Launch };
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
     // Probe only an explicit override, outside the task lock and without loading saved defaults.
-    const checked = data.effort === undefined ? undefined : await this.store.read(data.task_id, data.conversation_id, false);
+    const changing = data.access !== undefined || data.capabilities !== undefined || data.shell_network_domains !== undefined
+      || data.web === true || data.read_paths !== undefined || data.approval_mode !== undefined;
+    const checked = !changing && data.effort === undefined ? undefined : await this.store.read(data.task_id, data.conversation_id, false);
     if (checked) {
       const blocked = continuationBlock(checked);
       if (blocked) throw new Error(`Cannot resume this turn: ${blocked}.`);
-      await this.modelConfiguration.resolve(checked.provider, {
+      if (data.effort !== undefined) await this.modelConfiguration.resolve(checked.provider, {
         model: checked.model, effort: data.effort, inheritModelConfig: false,
       }, model => this.modelPolicy.assertAllowed(checked.provider, model, {
-        access: checked.access, contextMode: checked.contextMode, capabilities: data.capabilities,
+        access: data.access ?? sessionAccess(checked), contextMode: checked.contextMode, capabilities: data.capabilities,
       }));
     }
+    // Never wait for a person while holding the store lock. Pin the resolved scope
+    // and session, then re-check the live policy and continuation under the lock.
+    let requested: Launch | undefined;
+    if (checked && changing) {
+      if (card) assertTurn(checked, card);
+      if (checked.continuedBy || active(checked.status) || checked.sessionPolicy === 'single-use' || !(checked.sessionId ?? checked.resumeSessionId)
+        || (card && (checked.privateTurn || !['completed','failed'].includes(checked.status))) || (checked.privateTurn && !checked.sharedAgain))
+        throw Error('Select the latest stopped, resumable turn.');
+      await this.store.checkControl(checked.rootId);
+      const policy = await this.modelPolicy.assertAllowed(checked.provider, checked.model, {
+        access: data.access ?? sessionAccess(checked), contextMode: checked.contextMode, capabilities: data.capabilities,
+      });
+      requested = launchPermissions(checked.provider, data, checked, limitsFor(policy, checked.provider, checked.model), checked.appServer);
+      if (data.read_paths) requested.readPaths = await readTargets(data.read_paths);
+      const extra = expansion(checked, requested, checked);
+      if (extra) await this.approvePermissions(checked, extra, requested, data.permission_scope, signal);
+    }
+    signal?.throwIfAborted();
     return this.store.locked(async () => {
       const tasks = await this.capacity();
       // Links and authorization need only metadata. Recheck the target and policy after the probe.
       const parent = await this.store.read(data.task_id, data.conversation_id, false);
-      if (checked && (checked.rootId !== parent.rootId || checked.provider !== parent.provider || checked.model !== parent.model)) {
-        throw new Error('Continuation target changed during effort validation.');
+      if (checked && (checked.rootId !== parent.rootId || checked.provider !== parent.provider || checked.model !== parent.model
+        || checked.cwd !== parent.cwd || checked.contextMode !== parent.contextMode || checked.appServer !== parent.appServer
+        || (checked.sessionId ?? checked.resumeSessionId) !== (parent.sessionId ?? parent.resumeSessionId))) {
+        throw new Error('Continuation target changed during validation.');
       }
       if (userTarget) assertTurn(parent, userTarget);
       if (card) {
         assertTurn(parent, card);
-        if (parent.privateTurn || parent.status !== 'completed') throw new Error(ui('只可接续已成功完成的公开轮次。', 'Only successfully completed public turns can continue.'));
+        if (parent.privateTurn || !['completed','failed'].includes(parent.status)) throw new Error(ui('只可接续已结束的公开轮次。', 'Only stopped public turns can continue.'));
       }
       await this.store.checkControl(parent.rootId, !!userTarget);
       if (parent.privateTurn && !parent.sharedAgain && !direct) throw new Error(ui('私聊上下文尚未交还。', 'Control of the private session has not been released.'));
@@ -492,7 +523,7 @@ export class Manager {
       assertReadBoundary(parent.provider, parent.requireVerifiedReadBoundary);
       assertSessionPolicy(parent.provider, parent.sessionPolicy);
       const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
-        access: parent.access, contextMode: parent.contextMode, capabilities: data.capabilities,
+        access: data.access ?? sessionAccess(parent), contextMode: parent.contextMode, capabilities: data.capabilities,
       });
       if (parent.sessionPolicy === 'single-use') throw new Error('A single-use session cannot be continued. Start a new task with selected context.');
       if (active(parent.status)) throw new Error('Wait for the active task to stop before continuing its session.');
@@ -506,21 +537,28 @@ export class Manager {
         throw new Error('Cannot resume an unreserved continuation. Retry from its parent.');
       }
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
-      const taskCapabilities = turnPermissions(parent.provider, data, parent, limitsFor(policy, parent.provider, parent.model));
-      // A queued message keeps the permissions shown when it was submitted.
+      const limits = limitsFor(policy, parent.provider, parent.model);
+      const taskCapabilities = launchPermissions(parent.provider, data, parent, limits, parent.appServer);
+      if (requested?.readPaths) taskCapabilities.readPaths = requested.readPaths;
+      if (requested && JSON.stringify(requested) !== JSON.stringify(taskCapabilities))
+        throw Error('Permission scope changed. Submit again.');
+      // Compare the queued baseline separately from the operator-approved change.
       const shown = card?.preview;
-      if (shown && (taskCapabilities.capabilities.some(id => !shown.capabilities.includes(id)) ||
-          taskCapabilities.shellNetworkDomains.some(domain => !shown.shellNetworkDomains.includes(domain)))) {
+      const baseline = shown && changing ? launchPermissions(parent.provider, {}, parent, limits, parent.appServer) : taskCapabilities;
+      if (shown && ((baseline.access === 'workspace-write' && shown.access !== baseline.access) ||
+          baseline.approvalMode !== shown.approvalMode || baseline.capabilities.some(id => !shown.capabilities.includes(id)) ||
+          baseline.shellNetworkDomains.some(domain => !shown.shellNetworkDomains.includes(domain)))) {
         throw new Error(ui('下轮权限已扩大，请刷新并核对后再发送。', 'Permissions increased for the next turn. Refresh and review before sending.'));
       }
       if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
       }
-      this.checkWriter(tasks, parent.cwd, parent.access);
+      signal?.throwIfAborted();
+      this.checkWriter(tasks, parent.cwd, taskCapabilities.access);
       const id = randomUUID();
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,
-        cwd: parent.cwd, prompt: data.prompt, access: parent.access, contextMode: parent.contextMode,
+        cwd: parent.cwd, prompt: data.prompt, contextMode: parent.contextMode,
         ...(parent.notice ? { includesNotice: true, includesCardNotice: parent.noticeFromCard,
           context: parent.notice + (data.context ? '\n\nReference material:\n' + data.context : '') } : { context: data.context }),
         ...(direct ? { privateTurn: true } : {}),

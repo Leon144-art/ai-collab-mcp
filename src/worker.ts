@@ -93,6 +93,7 @@ async function run(taskId: string) {
   let executionStart: number | undefined;
   try {
     if (!requestedStatus) {
+      if (task.readPaths) await (await import('./local-dialog.js')).verifyTargets(task.readPaths);
       const control = task.operation ? await sessionControlDriver(task, settings) : undefined;
       const base = control?.invocation ?? invocation(task, settings);
       const app = !control && task.appServer && task.provider === 'codex'

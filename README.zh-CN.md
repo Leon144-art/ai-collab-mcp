@@ -56,6 +56,8 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 | 原生操作 | [`control_session`](docs/zh-CN/reference.md#control_session) | 先核对目标平台支持的操作，例如手动压缩 |
 | 对话内嵌 | [`show_collaboration`](docs/zh-CN/reference.md#show_collaboration) | 在支持 MCP Apps 的客户端中，用 `task_id` 挂载实时卡片。传 `allow_input: false` 可将这张卡片设为只读 |
 
+在实时卡片「下轮权限」里调整工具和工作区写入，或让发起方 AI 代为申请。扩大权限要在 macOS 系统框确认。Antigravity 可申请本轮读取指定文件或目录。详见[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。
+
 新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 
 在 [Antigravity 中请 Codex 协作](docs/zh-CN/reference.md#从-antigravity-发起-codex-协作)时，可以这样说（把括号中的内容换成已许可的型号）：

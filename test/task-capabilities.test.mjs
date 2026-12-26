@@ -78,6 +78,7 @@ test('continuation inherits or replaces capability snapshots and rejects invalid
   const root = await mkdtemp(join(tmpdir(), 'collab-capabilities-'));
   const fixture = fileURLToPath(new URL('./fixtures/fake-provider.mjs', import.meta.url));
   const m = new Manager({ stateDir: join(root, 'state'), modelPolicyPath: await fixturePolicy(root), maxConcurrent: 2, claudeBin: fixture, codexBin: fixture });
+  m.approvePermissions = async () => {};
   const finish = async task => {
     for (let i = 0; i < 30; i++) {
       const stopped = await m.get(task.task_id, undefined, undefined, 1);
@@ -135,6 +136,7 @@ test('CLI restores web defaults after an override and respects lasting restricti
   const fixture=fileURLToPath(new URL('./fixtures/fake-provider.mjs',import.meta.url));
   const m=new Manager({stateDir:join(root,'state'),modelPolicyPath:await fixturePolicy(root),
     maxConcurrent:3,codexBin:fixture,claudeBin:fixture,antigravityBin:fixture});
+  m.approvePermissions = async () => {};
   const prompt='ECHO_ARGS_FIXTURE';
   const finish=async task=>{
     const report=await m.get(task.task_id,undefined,undefined,0,true,undefined,undefined,{untilDone:true});

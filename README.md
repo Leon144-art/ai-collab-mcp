@@ -56,6 +56,8 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
 | Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
 
+Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Increases need macOS confirmation. Antigravity can request specific files or directories for one turn. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
+
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 
 Example prompt when asking **Codex** for a review from **Antigravity** (see [Starting a Codex Collaboration from Antigravity](docs/reference.md#starting-a-codex-collaboration-from-antigravity); replace `<model>` with an allowed model ID):

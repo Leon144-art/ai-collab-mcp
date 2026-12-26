@@ -154,7 +154,7 @@ Every layer is optional. Any `false` at any layer denies that capability; `true`
 
 | Field | When `false` |
 | --- | --- |
-| `workspace_write` | Rejects `access: "workspace-write"` and resuming existing writable sessions (start a new read-only session instead). |
+| `workspace_write` | Rejects workspace writes. Use `access: "read-only"` to narrow the next turn. |
 | `shell` | Disables shell tools. Because Codex's built-in shell cannot be disabled individually by this bridge, Codex launches and continuations are rejected. |
 | `web_tools` | Disables bridged web tools. On `agy`, controls URL reading only and cannot guarantee disabling standalone search. Shell networking is controlled separately. |
 | `native_context` | Rejects `context_mode: "native"`. Independent of `view: "native"`. |
@@ -344,7 +344,7 @@ Pass new instructions in `prompt` and optional new evidence in `context`; the na
 {"task_id":"<latest-stopped-task-id>","prompt":"Check paragraph 3 of the source and reconsider your second point."}
 ```
 
-Returns a new `task_id` on the same platform, `cwd`, model, and permissions while incrementing `round`. Only the latest stopped resumable turn may be continued (at most one child per parent). Cancelled, timed-out, or failed turns remain resumable if a native session ID was captured; `single-use` sessions cannot resume.
+Returns a new `task_id` on the same platform, `cwd` and model while incrementing `round`. [Session permissions](#permission-changes-and-live-approval) carry over unless explicitly changed. Only the latest stopped resumable turn may be continued (at most one child per parent). Cancelled, timed-out, or failed turns remain resumable if a native session ID was captured; `single-use` sessions cannot resume.
 
 To change reasoning effort from this turn onward, pass `effort` (e.g. `{"task_id":"…","prompt":"Recheck edge cases.","effort":"high"}`). Subsequent turns inherit the new level; omitting `effort` inherits the previous turn without re-reading local defaults. Uses the same validation rules as [Model Parameters](#model-parameters) and rejects conflicting fixed-effort Antigravity model IDs without swapping models.
 
@@ -387,7 +387,7 @@ The Codex and Claude Code paths are verified against official protocols and mock
 
 Attach a live card to an existing `task_id` in a client with MCP Apps support. Supply `initiator_model` if known. Attaching a card does not start a model.
 
-`allow_input` defaults to `true`. Input is available on the latest public turn of a resumable session while it starts or runs, or after it succeeds with a session ID. A single-use session has no input box. Set `allow_input: false` to make just this card read-only. To change modes, attach a new card to the same task. Existing cards keep their setting. Sidebar history always stays read-only.
+`allow_input` defaults to `true`. Input is available on the latest public turn of a resumable session while it starts or runs, or after a successful or failed turn with a resumable session ID. A single-use session has no input box. Set `allow_input: false` to make just this card read-only. To change modes, attach a new card to the same task. Existing cards keep their setting. Sidebar history always stays read-only.
 
 The card previews next-turn permissions on initial load, turn changes and full refreshes. Streaming updates, history pages and read-only cards skip this check. Sending still requires authorization. See [Card Interjections and Undo](#card-interjections-and-undo) for steering and queued messages.
 
@@ -439,6 +439,16 @@ Example enabling only Claude web search:
 Enable `shell` when compilation or tests are needed (`access: "workspace-write"` if builds write to the workspace). Claude's `Bash` forbids unsandboxed retries; read-only `Bash` blocks workspace writes while permitting temp/runtime writes, and **its read scope is broader than restricted file tools**. Claude shell networking defaults to off; allow specific hosts via `shell_network_domains` (rejects bare `*`, accepts subdomains and ports like `["registry.npmjs.org", "*.example.com:443"]`). Only Claude with `shell` accepts a nonempty domain list. `WebSearch` and `WebFetch` grant no shell networking. Removing Claude `shell` clears inherited network domains. Query `get_collaboration_guidance({"recipient":"claude","capability":"shell"})` for capability details without spawning a CLI.
 
 Two concurrent write tasks in the same scope targeting the same or nested directories are rejected. Separate Git worktrees may run in parallel. This check cannot detect hard links across unrelated directories or prevent external edits. A read-only review can overlap with writes, so use a separate copy for a stable snapshot. Child workers inherit `AI_COLLAB_CHILD` and are blocked from calling any MCP tool on this server.
+
+### Permission changes and live approval
+
+On a live card, choose the recipient as the responder and expand **Next turn permissions**. Changes apply to one turn unless **Keep for later turns** is checked. The initiating AI can request the same changes on `start_task` or `continue_task`. Cards and models cannot approve requests. History, silent notes and mid-turn steering never change permissions.
+
+- `access`, `capabilities` and `shell_network_domains` use `permission_scope`. For tool calls the default is `session`. Pass `"turn"` to restore the previous settings on the following turn. `web` and `read_paths` always last one turn. A session's context mode stays fixed.
+- The baseline is a clean, read-only workspace with the provider's default tools, narrowed by the user policy. Starting in native context, enabling writes, adding tools or shell domains, and requesting extra paths require a local macOS dialog. The dialog shows the recipient, working directory and requested changes. Cancellation, a 90-second timeout or unavailable confirmation denies the request. Policy denials always win. A failed start is never retried automatically.
+- **Antigravity** uses [headless execution](https://antigravity.google/docs/cli/headless/) with the existing task restrictions. For a new or resumed turn, specify up to eight existing absolute paths, for example `"read_paths":["/path/to/feedback.pdf"]`. On a card enter one path per line. Confirm the resolved paths, including recursive access for directories. The bridge adds only those [native read rules](https://antigravity.google/docs/permissions/) and keeps general outside-workspace access off. This grants additional reads without restricting other native reads. A denied turn cannot wait for approval. Submit a new follow-up explicitly if a resumable session remains. An external session must be attached before requesting extra paths.
+
+Approval waits never hold the task lock. The bridge adds no polling, model calls or background service. Only explicit paths are resolved and checked, and ordinary card updates do not fetch policy. A grant expires for future operations. Text already read may remain in native history.
 
 ## Sessions, History, and Usage
 
@@ -580,7 +590,7 @@ Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-o
 
 **In-turn corrections (steering)**: When a writable card asks the recipient to reply (or user entry sends a targeted follow-up) during an active public Codex App Server turn, the UI offers **Steer current turn**, re-verifying control, policy, and turn ID before calling [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) under current permissions (≤ 4,000 chars, max 16 per turn). Acceptance shares the active turn's answer and may increase reasoning usage; failures or stale turns never auto-retry or convert into a next turn. Sync-only, initiator-reply, and private turns never steer.
 
-**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. If permissions widened since preview, sending halts until you refresh and confirm.
+**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. Use the controls to [request changes](#permission-changes-and-live-approval). If the underlying permissions widened since preview, refresh before sending.
 
 - **Queued**: When steering is unavailable, each card can queue one message while a turn runs. The next turn starts only after the current turn succeeds and permissions and session state pass a fresh check. Click **Withdraw message** to cancel; closing the card keeps the queue while restarting MCP drops undelivered queues.
 - **Saved**: Silent recipient notices persist locally and can be withdrawn (**Withdraw note**) from any writable card on that session until attached to the next public request.

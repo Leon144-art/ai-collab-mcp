@@ -148,6 +148,10 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #permissions summary{width:fit-content;max-width:100%}
 #permissions.changed summary{color:var(--ink);font-weight:550}
 #permissions p{margin:5px 0 0;font-size:12px}
+#choices{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;margin-top:10px}
+#choices label{gap:5px;white-space:normal}
+#choices input{accent-color:var(--ink);margin:0}
+#choices textarea{font:inherit;flex-basis:100%;border-bottom:1px solid var(--hair);height:3.6em;resize:vertical}
 #route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
@@ -218,7 +222,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <label>{{发给|To}}<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">{{双方|Both}}</option><option value="a">{{发起方|Initiator}}</option><option value="b">{{接收方|Recipient}}</option></select></label>
     <label>{{回答|Reply}}<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></label>
   </div>
-  <details id="permissions" hidden><summary>{{下轮权限|Next turn permissions}}</summary><p></p></details>
+  <details id="permissions" hidden><summary>{{下轮权限|Next turn permissions}}</summary><p></p><div id="choices"></div></details>
   <form hidden>
     <textarea rows="1" maxlength="4000" aria-label="{{插话内容|Interjection}}" placeholder="{{补充或纠正本次讨论|Add a note or correction}}"></textarea>
     <button type="button"><span class="sr">{{发送|Send}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
@@ -243,7 +247,7 @@ function request(method,params) {
   if(closed)return Promise.reject(Error(ui('卡片已关闭','Card closed')));
   return new Promise((resolve,reject)=>{
     const id=++n;
-    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},25000);
+    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},params?.arguments?.permissions?100000:25000);
     rpc.set(id,{resolve,reject,timeout});
     if(appLocale&&method==='tools/call')params._meta={locale:appLocale};
     parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
@@ -298,7 +302,7 @@ function loadRenderer(){
   return inlineMarkdown.renderInlineMarkdown;
 }
 const $=s=>document.querySelector(s), stream=$('#stream'), state=$('#state'), note=$('#note');
-const form=$('form'), input=$('textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
+const form=$('form'), input=$('form textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
 const turns=$('#turns'), earlier=$('#earlier'), later=$('#later'), jump=$('#jump');
 const rows=new Map(), labels={
   reported:ui('已报告','Reported'),starting:ui('启动中','Starting'),running:ui('生成中','Generating'),
@@ -919,7 +923,53 @@ async function sync(){
   }catch(e){again=false;if(closed)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
   finally{syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}
 }
+const choices=$('#choices');
+let permissionChange;
+function permissionEditor(p,names){
+  if(!p.available||p.provider==='dsh')return;
+  function check(name,label,on){
+    const line=node(choices,'label'),box=node(line,'input');
+    box.type='checkbox';box.name=name;box.checked=!!on;
+    node(line,'span',label);return box;
+  }
+  const access=check('write',ui('允许工作区写入','Workspace writes'),p.access==='workspace-write');
+  const boxes={};
+  for(const id of p.available)if(!(p.nativeShell&&id==='shell'))boxes[id]=check(id,names[id],p.tools.includes(id));
+  const review=p.review==null?null:check('review',p.provider==='claude'?ui('审批原生工具请求','Review tool prompts'):ui('审批路径读取请求','Review path reads'),p.review);
+  const session=check('session',ui('后续轮次沿用','Keep for later turns'));
+  const field=(name,label,value='')=>{
+    const el=node(choices,'textarea');
+    el.name=name;el.placeholder=label;el.setAttribute('aria-label',label);el.value=value;return el;
+  };
+  const paths=p.provider==='antigravity'?field('paths',ui('本轮额外读取 · 每行一个绝对路径，目录含子目录','This turn only · absolute paths, one per line. Directories include subfolders.')):null;
+  const domains=p.provider==='claude'?field('domains',ui('命令联网域名，每行一个，留空关闭','Shell domains, one per line. Blank blocks network.'),p.nextDomains.join('\n')):null;
+  function adjust(){
+    if(domains)domains.hidden=!boxes.shell.checked;
+  }
+  adjust();
+  choices.oninput=e=>{
+    grace?.cancel();
+    if(paths&&e.target.checked){
+      if(e.target===boxes.shell)boxes.web_fetch.checked=false;
+      if(e.target===boxes.web_fetch)boxes.shell.checked=false;
+    }
+    adjust();
+  };
+  node(choices,'span',ui('扩大权限需要本机确认。','Increases require local confirmation.'));
+  const list=el=>el.value.split('\n').map(s=>s.trim()).filter(Boolean);
+  permissionChange=()=>{
+    const change={}, mode=access.checked?'workspace-write':'read-only';
+    if(p.access!==mode)change.access=mode;
+    if(review&&review.checked!==p.review)change.approval_mode=review.checked?'review':'deny';
+    if(Object.keys(boxes).some(id=>boxes[id].checked!==p.tools.includes(id)))
+      change.capabilities=p.available.filter(id=>boxes[id]?boxes[id].checked:p.tools.includes(id));
+    if(paths&&paths.value.trim())change.read_paths=list(paths);
+    if(domains&&!domains.hidden&&domains.value!==p.nextDomains.join('\n'))change.shell_network_domains=list(domains);
+    if(Object.keys(change).length)return {...change,permission_scope:session.checked?'session':'turn'};
+  };
+}
 function showPermissions(t) {
+  choices.replaceChildren();choices.oninput=permissions.ontoggle=permissionChange=undefined;
   const p=t.permissions;
   preview={id:t.id,blocked:!p||p.blocked};
   const title=permissions.querySelector('summary'), description=permissions.querySelector('p');
@@ -931,7 +981,10 @@ function showPermissions(t) {
   }
   const access=p.access==='workspace-write'?ui('工作区可写','Workspace write access'):ui('工作区只读','Read-only workspace');
   const names={web_search:ui('网页搜索','Web search'),web_fetch:ui('网页读取','Web fetch'),shell:ui('命令执行','Shell')};
+  if(permissions.open)permissionEditor(p,names);
+  else permissions.ontoggle=()=>{if(permissions.open){permissions.ontoggle=null;permissionEditor(p,names)}};
   const changes=[];
+  if(p.currentAccess&&p.currentAccess!==p.access)changes.push(access);
   for(const [id,label] of Object.entries(names)){
     if(p.nativeShell&&id==='shell')continue;
     if(p.current.includes(id)!==p.tools.includes(id))changes.push(label+(p.tools.includes(id)?ui('开启',' on'):ui('关闭',' off')));
@@ -957,6 +1010,7 @@ function updateRoute() {
   const respond=reply.value;
   const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
   const steer=live&&current?.canSteer&&respond==='b';
+  choices.inert=sending||!!current?.pending||!!current?.busy;
   permissions.hidden=form.hidden||respond!=='b'||!!steer;
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
@@ -1017,10 +1071,15 @@ async function post(action) {
   if(action==='send'&&(!prompt||submit.disabled))return;
   sending=true;submit.disabled=withdraw.disabled=input.disabled=to.disabled=reply.disabled=true;
   receipt.textContent='';
+  choices.inert=true;
   let sentB=false;
   try{
     if(b){
       const fields=action==='send'?{prompt,silent:responder!=='b',...(responder==='b'&&current.canSteer?{steer:true}:{})}:action==='clear'?{notice_id:current.noticeId}:{};
+      if(action==='send'&&!fields.silent&&!fields.steer&&permissionChange){
+        const changes=permissionChange();
+        if(changes)fields.permissions=changes;
+      }
       const r=await eventCall(action,{task:id,...fields});
       sentB=true;
       if(current?.id===id){
@@ -1051,7 +1110,7 @@ async function post(action) {
 const grace=replay?undefined:createSendGrace({
   input,submit,refresh:updateRoute,send:()=>post('send'),
   target:()=>!closed&&!replay&&current?.canSend&&!current.next&&!form.hidden&&
-    JSON.stringify([current.id,current.round,current.status,!!current.canSteer,to.value,reply.value]),
+    JSON.stringify([current.id,current.round,current.status,!!current.canSteer,to.value,reply.value,permissions.hidden?null:permissionChange?.()]),
   changed:()=>{receipt.textContent=ui('发送条件已变化，已取消发送并保留草稿。','Sending conditions changed. Your message was canceled and kept as a draft.')}
 });
 submit.onclick=e=>{if(e.isTrusted)grace?.start()};

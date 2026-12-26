@@ -94,7 +94,7 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   }
 
   const deny = ['mcp(*)', 'execute_url(*)'];
-  const allow: string[] = [];
+  const allow = task.readPaths?.map(t => `read_file(${t.path})`) ?? [];
   if (task.access === 'read-only') deny.push('write_file(*)');
   if (!hasShell) deny.push('command(*)');
   if (hasWebFetch) allow.push('read_url(*)');
