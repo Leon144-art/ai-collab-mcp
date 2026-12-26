@@ -66,6 +66,7 @@ Keep both languages together in first-party UI code. Use `ui('Chinese label', 'E
 - **Layout.** Keep labels left and values right. Separate scope from workspace, approvals and tools. Show each setting once, with an explanation on demand when live approvals are unavailable. Keep the conversation and send controls reachable.
 - **Visual checks.** Inspect the built card in English and Chinese, light and dark, at 320 px and a normal desktop width. No horizontal overflow, clipped labels or overlapping actions. Verify visible keyboard focus and reduced motion.
 - **Behavior.** Tab through menus and switches. Check the collapsed summary, one-turn reset, session changes, unavailable options and cancellation during the send delay. Opening a panel or changing a draft must not start a task, grant access or add a request. Replay stays read-only.
+- **Stop and sync.** Bind two cards to the same live turn. Queue a reply on one and stop from the other. Verify a single request, a shared final state, no follow-up and no added polling. Stale clicks and read-only views cannot stop a turn. Check the responder and silent delivery hints in both languages.
 
 ### Sidebar Replay and Math Typesetting
 

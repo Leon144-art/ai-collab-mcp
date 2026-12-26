@@ -17,7 +17,7 @@ const eventSchema = z.strictObject({
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny']), token: uuid.optional(),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop']), token: uuid.optional(),
   notice_id: uuid.optional(),
   permissions: permissionSchema.optional(),
   silent: z.boolean().optional(), steer: z.boolean().optional(),
@@ -79,7 +79,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, handle);
   server.registerTool('inline_message', {
-    description: 'Card send or withdraw. Never call from a model.',
+    description: 'Card input, approval or stop for the displayed turn. Never call from a model.',
     inputSchema: sendSchema, _meta: appOnly,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, handle);

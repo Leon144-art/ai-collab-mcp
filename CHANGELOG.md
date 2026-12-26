@@ -24,6 +24,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Interjections & Undo
 
+- Stop the active public turn from the top right of a live card. Sending to **Both** now explains who will answer and when the other side receives context. Reload the updated MCP and open a fresh card. Existing conversations need no migration.
 - [Live cards](docs/reference.md#show_collaboration) now allow interjections by default on eligible turns. Pass `allow_input: false` to keep a card read-only. Sidebar history remains read-only.
 - Add a 5-second undo window before sending in [writable cards](docs/reference.md#card-interjections-and-undo) and the [user interaction entry](docs/reference.md#user-interaction-entry), with **Send now** to skip waiting and `Esc` to cancel while preserving the draft.
 - Support live mid-turn corrections on active public Codex App Server turns. In-turn interjections share the current turn's answer and may increase reasoning usage; unconfirmed deliveries never auto-retry or silently convert into a next turn.

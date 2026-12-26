@@ -325,3 +325,47 @@ test('permission dialog combines high-impact changes and resets for ordinary rea
   dialog.oncancel({...trusted,preventDefault(){}});
   assert.equal(page.sent[1].params.arguments.action,'deny');
 });
+
+test('one-click stop cancels send grace, binds the pressed turn and waits for the worker',async()=>{
+  const page=editor('inline',{status:'running',canStop:true});
+  const stop=page.el('#stop-turn');
+  page.run('showStop(current)');
+  assert.equal(stop.hidden,false);
+  await stop.onclick({isTrusted:false});
+  stop.onpointerdown();
+  page.run("current={...current,id:'t2',round:2};showStop(current)");
+  await stop.onclick({...trusted,detail:1});
+  assert.equal(page.sent.length,0);
+  page.start();
+  stop.onpointerdown();
+  void stop.onclick({...trusted,detail:1});
+  void stop.onclick(trusted);
+  page.advance(5000);
+  assert.equal(page.sent.length,1);
+  assert.equal(page.sent[0].params.name,'inline_message');
+  assert.deepEqual(page.sent[0].params.arguments,{key:'key',task:'t2',action:'stop'});
+  assert.equal(page.el('#state').textContent,'正在停止');
+  assert.equal(stop.disabled,true);
+  assert.ok(page.el('#send-grace').hidden);
+  page.run("current={...current,canStop:false,status:'cancelled'};showStop(current);updateRoute()");
+  assert.ok(stop.hidden);
+  assert.match(page.el('#note').textContent,/已停止.*不会回滚/);
+  page.run("current={...current,status:'running',id:'t3',canStop:true};replay={};showStop(current)");
+  assert.ok(stop.hidden);
+});
+
+test('routing hints separate initiator context, immediate replies and the recipient queue',()=>{
+  const page=editor('inline');
+  const text=()=>page.el('#note').textContent;
+  page.run("senderName='Gemini';receiverName='GPT';to.value='ab';reply.value='b';updateRoute()");
+  assert.match(text(),/Gemini.*下次.*不会实时监督/);
+  page.run("reply.value='a';updateRoute()");
+  assert.match(text(),/Gemini.*回答.*下轮公开请求/);
+  assert.doesNotMatch(text(),/不会实时监督/);
+  page.run("reply.value='none';updateRoute()");
+  assert.match(text(),/不启动模型.*GPT.*公开请求.*Gemini/);
+  page.run("current={...current,status:'running'};updateRoute()");
+  assert.match(text(),/本轮成功后.*下轮公开请求.*GPT.*Gemini.*不会实时监督或叫停/);
+  page.run("to.value='b';reply.value='b';updateRoute()");
+  assert.ok(!text().includes('Gemini'));
+});

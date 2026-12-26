@@ -45,6 +45,9 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #state.live:before,#state.done:before{background:var(--accent)}
 #state.failed:before{background:transparent;outline:1px solid currentColor}
 .tools button{flex:none;display:grid;place-items:center;border-radius:50%;width:29px;height:29px}
+#stop-turn{display:flex;width:auto;border-radius:7px;gap:6px;padding:0 9px;font-size:12px;font-weight:500;color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+#stop-turn:before{content:'';width:9px;height:9px;border-radius:2px;background:light-dark(#a74332,#f3a08c)}
+#stop-turn:enabled:hover{color:light-dark(#993520,#ffb49f);background:color-mix(in srgb,currentColor 11%,transparent)}
 #refresh span{display:none}
 #state.paused~#refresh{display:flex;gap:4px;width:auto;border-radius:6px;color:var(--accent);padding:0 5px}
 #state.paused~#refresh span{display:inline;font-size:12px;white-space:nowrap}
@@ -279,6 +282,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
   <div id="model"><span id="sender">{{协作对话|Collaboration}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-5-5 5 5-5 5"/></svg><span id="receiver"></span></div>
   <div class="tools">
     <span id="state" role="status">{{连接中|Connecting}}</span>
+    <button id="stop-turn" type="button" hidden title="{{停止当前轮次，已完成的操作不会回滚|Stop this turn. Completed actions will not be undone.}}">{{停止本轮|Stop turn}}</button>
     <button id="jump" hidden title="{{回到最新|Jump to latest}}" aria-label="{{回到最新|Jump to latest}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
     <button id="palette" aria-expanded="false" aria-controls="tones" title="{{显示设置|Display settings}}" aria-label="{{显示设置|Display settings}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg></button>
     <button id="refresh" disabled title="{{刷新会话|Refresh conversation}}" aria-label="{{刷新会话|Refresh conversation}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg><span>{{恢复|Resume}}</span></button>
@@ -470,7 +474,7 @@ let replay;
 /* replay-client */
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
-  const name=['send','withdraw','clear','allow','deny'].includes(action)?'inline_message':'inline_event';
+  const name=['send','withdraw','clear','allow','deny','stop'].includes(action)?'inline_message':'inline_event';
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   const text=r.content?.[0]?.text;
   if(r.isError || !text) throw Error(text||ui('客户端未返回数据。','The client returned no data.'));
@@ -1001,6 +1005,47 @@ jump.onclick=()=>{
     bottom();void pageHistory(true,true);
   }else bottom(true);
 };
+const stopTurn=$('#stop-turn');
+let stopping,pressedTurn;
+function stoppingNow(t){
+  return !!t?.canStop&&(t.stopping||stopping===t.id);
+}
+function showStop(t){
+  const hidden=!!replay||!t.canStop||!!t.next;
+  if(stopTurn.hidden!==hidden)stopTurn.hidden=hidden;
+  if(hidden)return;
+  const disabled=stoppingNow(t);
+  if(stopTurn.disabled!==disabled)stopTurn.disabled=disabled;
+  const label=ui(`停止第 ${t.round} 轮`,`Stop turn ${t.round}`);
+  if(stopTurn.getAttribute('aria-label')!==label)stopTurn.setAttribute('aria-label',label);
+}
+stopTurn.onpointerdown=()=>{pressedTurn=current?.id};
+stopTurn.onclick=async e=>{
+  const turn=current;
+  if(!e.isTrusted||closed||document.hidden||replay||!turn?.canStop||turn.next||stopTurn.hidden||stopTurn.disabled||
+    (e.detail&&pressedTurn&&pressedTurn!==turn.id))return;
+  const id=turn.id;
+  stopping=id;
+  grace?.reset();
+  showStop(turn);
+  state.textContent=ui('正在停止','Stopping');
+  updateRoute();
+  try{
+    const result=await eventCall('stop',{task:id});
+    // The existing subscription reports the outcome. A late click can race a normal finish.
+    if(!result.requested&&current?.id===id){
+      stopping=undefined;
+      wake();
+    }
+  }catch(error){
+    if(closed||current?.id!==id||!current.canStop)return;
+    stopping=undefined;
+    showStop(current);
+    state.textContent=labels[current.status]||current.status;
+    updateRoute();
+    receipt.textContent=ui('停止未确认。','Stop unconfirmed. ')+error.message;
+  }
+};
 function render(t) {
   const first=!rows.size;
   const follow=first||!latest||following||(!frame&&nearEnd()&&later.hidden);
@@ -1018,12 +1063,13 @@ function render(t) {
   }else controls();
   const running=['starting','running'].includes(t.status);
   participants(t.model);
+  showStop(t);
   // The old turn briefly has canSend=false before the next snapshot.
   // Keep the editor mounted so the host does not shrink and regrow the iframe.
   if(t.next){idleAt=0;submit.disabled=true;grace?.update();return}
-  const status=labels[t.status]||t.status;
+  const status=stoppingNow(t)?ui('正在停止','Stopping'):labels[t.status]||t.status;
   if(state.textContent!==status){state.textContent=status;if(!first)appear(state)}
-  state.className=running?'live':t.status==='completed'?'done':'failed';
+  state.className=running?'live':t.status==='completed'?'done':t.status==='cancelled'?'':'failed';
   if(replay)return;
   if(t.permissions||preview?.id!==t.id)showPermissions(t);
   withdraw.hidden=!t.pending&&!t.noticeId;
@@ -1236,16 +1282,17 @@ function showPermissions(t) {
 /* end-permissions */
 function updateRoute() {
   const live=['starting','running'].includes(current?.status);
+  const halting=stoppingNow(current);
   const a=to.value!=='b', b=to.value!=='a';
   for(const o of reply.options)o.disabled=(o.value==='b'&&!b)||(o.value==='a'&&!a);
   if(reply.selectedOptions[0].disabled)reply.value=b?'b':'a';
   const respond=reply.value;
   const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
   const steer=live&&current?.canSteer&&respond==='b';
-  choices.inert=sending||!!current?.pending||!!current?.busy;
+  choices.inert=halting||sending||!!current?.pending||!!current?.busy;
   permissions.hidden=form.hidden||respond!=='b'||!!steer;
   const duplicate=b&&respond!=='b'&&current?.noticeId;
-  submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
+  submit.disabled=halting||sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
     (respond==='b'&&!steer&&preview?.blocked);
   for(const select of [to,reply]){
     const label=select.previousElementSibling.firstElementChild;
@@ -1268,16 +1315,25 @@ function updateRoute() {
       ui(`客户端无法向 ${senderName} 提交回复请求。`,`The client cannot request a reply from ${senderName}.`):
       ui(`客户端无法静默同步给 ${senderName}。`,`The client cannot silently sync with ${senderName}.`));
     else if(!status){
-      if(respond==='none')status=ui('仅补充上下文，不启动模型。','Adds context without starting a model.');
-      else if(respond==='a'){
-        status=ui(`由 ${senderName} 回答。`,`${senderName} will reply.`);
-        if(b)append(ui('接收方补充随下轮公开请求发出。','The recipient will get the note with the next public request.'));
+      if(respond!=='b'){
+        status=respond==='none'?ui('仅同步，不启动模型。','Sync only. No model will start.'):
+          ui(`请 ${senderName} 回答。`,`Request a reply from ${senderName}.`);
+        if(b)append(live?
+          ui(`本轮成功后才保存补充，随下轮公开请求发给 ${receiverName}。`,`If this turn succeeds, ${receiverName} gets the note with the next public request.`):
+          ui(`${receiverName} 会在下轮公开请求中收到补充。`,`${receiverName} gets the note with the next public request.`));
       }else if(steer)status=ui('沿用本轮权限，插话可能增加推理用量。','Uses current permissions and may increase reasoning token usage.');
       else if(!preview?.blocked)status=live?
         ui('本轮成功后启动下一轮，排队时可撤回。','The next turn starts if this turn succeeds. You can withdraw the message while queued.'):
         ui('在原会话中继续，将使用一次模型额度。','Continues this conversation and uses one model call.');
     }
   }
+  if(!form.hidden&&!unsupported&&a&&respond!=='a'&&!current?.pending){
+    append(ui(`${senderName} 仅在下次对话时参考补充，不会实时监督或叫停本轮。`,
+      `${senderName} gets context for your next chat. It won’t monitor or stop this turn.`));
+  }
+  if(halting)status=ui('正在停止本轮，已完成的操作不会回滚。','Stopping this turn. Completed actions will not be undone.');
+  if(current?.status==='cancelled'&&!current.redacted)
+    status=ui('本轮已停止，已完成的操作不会回滚。','Turn stopped. Completed actions were not undone.');
   if(note.textContent!==status)note.textContent=status;
   grace?.update();
 }
@@ -1326,7 +1382,8 @@ async function post(action) {
     }
     if(a){
       await tellHost(prompt,responder==='a');
-      receipt.textContent=senderName+(responder==='a'?ui(' · 已提交回复请求',' · Reply requested'):ui(' · 已提交上下文',' · Context submitted'))+ui('，未确认已读。','. Read status unknown.');
+      receipt.textContent=senderName+(responder==='a'?ui(' · 已提交回复请求，未确认已读。',' · Reply requested. Read status unknown.'):
+        ui(' · 已提交上下文，未唤醒。',' · Context submitted without waking the model.'));
     }
     if(action==='send'){input.value='';input.oninput()}
   }catch(e){
