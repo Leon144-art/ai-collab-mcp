@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -12,12 +12,20 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const agy = 'com.google.antigravity/ui';
 const apps = 'io.modelcontextprotocol/ui';
 const codex = 'codex-mcp-client';
-async function connect(t, extensions, child = false, name = 'replay-fixture') {
+async function connect(t, extensions, child = false, name = 'replay-fixture', editor = false) {
   const dir = await mkdtemp(join(tmpdir(), 'collab-replay-'));
+  const workspace = join(dir, 'workspace');
+  const bin = join(dir, 'bin');
+  const log = join(dir, 'opened');
+  if (editor) {
+    await mkdir(bin);
+    await writeFile(join(bin, 'code'), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$TEST_OPEN_LOG"\n', { mode: 0o700 });
+  }
   const client = new Client({ name, version: '1' }, { capabilities: { extensions } });
   t.after(async () => { await client.close(); await rm(dir, { recursive: true, force: true }); });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.js')],
-    env: { AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0' } }));
+    env: { AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0',
+      ...(editor ? { PATH: bin, TEST_OPEN_LOG: log, AI_COLLAB_VSCODE_ROOT: workspace } : {}) } }));
   const call = (name, args) => client.callTool({ name, arguments: args });
   const event = async args => {
     const result = await call('replay_event', args);
@@ -25,7 +33,7 @@ async function connect(t, extensions, child = false, name = 'replay-fixture') {
     assert.deepEqual(result.content, [{ type: 'text', text: '已读取协作回看数据。' }]);
     return result._meta.replay;
   };
-  return { dir: join(dir, '.scopes', 'scope-fixture'), client, call, event };
+  return { dir: join(dir, '.scopes', 'scope-fixture'), client, call, event, workspace, log };
 }
 const globalUI = { [apps]: {}, [agy]: { entrypoints: ['aux_pane', 'global', 'file'] } };
 
@@ -57,6 +65,7 @@ test('Codex discovers app-only history without extensions and opens public turns
   const { client, dir, call, event } = await connect(t, undefined, false, codex);
   const { tools } = await client.listTools();
   const entry = tools.find(tool => tool.name === 'replay_collaboration');
+  assert.ok(!tools.some(tool => tool.name === 'open_file_reference'));
   assert.equal(entry.title, '协作回看');
   assert.deepEqual(entry._meta['openai/ui'], { entrypoints: [{ type: 'global' }] });
   assert.equal(entry._meta[agy], undefined);
@@ -86,6 +95,39 @@ test('Codex discovers app-only history without extensions and opens public turns
     assert.ok((await call('inline_message', { key: card.key, task: card.task, action: 'send', prompt: 'denied' })).isError);
   }
   assert.ok((await call('replay_event', { action: 'open', key: list.key, task: ids[2] })).isError);
+});
+
+test('opt-in editor only opens existing cited files inside the public turn workspace', { skip: process.platform === 'win32' }, async t => {
+  const { dir, call, event, workspace, log, client } = await connect(t, undefined, false, codex, true);
+  const tool = (await client.listTools()).tools.find(tool => tool.name === 'open_file_reference');
+  assert.deepEqual(tool._meta.ui.visibility, ['app']);
+  const task = randomUUID(), other = randomUUID(), cwd = join(workspace, 'project');
+  await mkdir(cwd, { recursive: true });
+  const file = join(cwd, 'Icon demo.cpp');
+  await writeFile(file, 'example');
+  await writeFile(join(cwd, 'uncited.cpp'), '');
+  await writeFile(join(workspace, 'outside.cpp'), '');
+  await symlink(join(workspace, 'outside.cpp'), join(cwd, 'alias.cpp'));
+  const href = 'Icon%20demo.cpp#L324C5';
+  const result = '[file](' + href + ') [a](alias.cpp) [b](../outside.cpp) [c](missing.cpp) [d](file://host/remote.cpp)';
+  await record(dir, task, { cwd, result });
+  await record(dir, other, { cwd, result });
+  const { card } = await event({ action: 'open', task, key: (await event({ action: 'list' })).key });
+  assert.equal(card.editor, 'vscode');
+  const open = overrides => call(tool.name, { key:card.key, task, replay:true, href, ...overrides });
+  for (const bad of ['uncited.cpp','Icon%20demo.cpp','alias.cpp','../outside.cpp','missing.cpp','file://host/remote.cpp']) {
+    assert.ok((await open({ href:bad })).isError, bad);
+  }
+  assert.ok((await open({ task:other })).isError);
+  assert.ok((await open({ replay:false })).isError);
+  assert.ok(!(await open({})).isError);
+  const live = (await call('show_collaboration', { task_id:task }))._meta.card;
+  assert.ok(!(await open({ key:live.key, replay:false })).isError);
+  for (const flags of [{ privateTurn:true }, { status:'running' }, { cwd:join(workspace,'..') }]) {
+    await record(dir, task, { cwd, result, ...flags });
+    assert.ok((await open({})).isError);
+  }
+  assert.equal(await readFile(log, 'utf8'), ('--goto\n' + await realpath(file) + ':324:5\n').repeat(2));
 });
 
 test('replay scans only recent candidates, respects scope and isolates private content and writable cards', async t => {

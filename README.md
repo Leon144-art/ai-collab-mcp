@@ -61,7 +61,7 @@
 | 在本机打开只读页 | `view:true` 复用总览。只看一条会话时，给 `get_task` 传 [`view:"conversation"`](docs/reference.md#单页查看)。 |
 | 在终端旁看 Antigravity | macOS 上的 Antigravity 任务支持 `view:"native"`。这个选项只控制显示方式。 |
 
-卡片和回看页会在回答完成后排版 Markdown 与 LaTeX 公式。旧记录可直接重开。
+卡片收到回答片段后就会排版 Markdown 和完整的 LaTeX 公式。卡片和回看页会把[文件引用](docs/reference.md#文件引用)缩成 `Icon.cpp:324` 这样的短标签，点击可查看或复制位置。旧记录可直接重开。
 
 本机保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 

@@ -66,6 +66,28 @@ test('CJK emphasis, nested structure, tables, checklists, links and footnotes re
   assert.ok(result.textContent.includes('<img src=x onerror=alert(1)>'));
 });
 
+test('local file citations stay compact across formats and never become external navigations', () => {
+  const rendered = body([
+    '[Icon.cpp](file:///tmp/School%20Works/Icon.cpp#L324)',
+    '[source](src/demo.cc#L10-L15)', '[a](<./src/示例 A.ts:9:2>)',
+    '[b](/project/test.js:81)', '[c](file:///C:/project/y.h#L5C4)',
+    '<file://localhost/tmp/notes.md>', 'file:///tmp/foo.py#L2', 'src/raw.cpp:8',
+    '[d](vscode://file/tmp/project/name.cs:45:6)', '[e](cursor://file/tmp/hello.cc:6)',
+    '[site](https://example.org/demo.cc#L5)', '`file:///tmp/literal.cpp`',
+    '[blocked](javascript:alert(1)) [remote](file://remote/server.cpp)',
+  ].join('\n\n'));
+  assert.deepEqual([...rendered.querySelectorAll('button.file-ref')].map(b=>b.title), [
+    '/tmp/School Works/Icon.cpp:324','src/demo.cc:10','./src/示例 A.ts:9:2',
+    '/project/test.js:81','C:/project/y.h:5:4','/tmp/notes.md','/tmp/foo.py:2','src/raw.cpp:8',
+    '/tmp/project/name.cs:45:6','/tmp/hello.cc:6',
+  ]);
+  assert.ok(rendered.textContent.includes('Icon.cpp:324'));
+  assert.ok(rendered.textContent.includes('demo.cc:10–15'));
+  assert.ok(!rendered.textContent.includes('School%20Works'));
+  assert.equal(rendered.querySelector('code').textContent, 'file:///tmp/literal.cpp');
+  assert.deepEqual([...rendered.querySelectorAll('a')].map(a=>a.href), ['https://example.org/demo.cc#L5']);
+});
+
 test('four math delimiters, independent environments, literal money, escaped dollars and syntax-highlighted code', async () => {
   const result = body(String.raw`从 $a_1$ 到 \(b^2\)，以及 $2 x$。价格 $5 和 $12.50。 \$3。
 

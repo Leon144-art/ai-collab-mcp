@@ -52,7 +52,7 @@ try {
   // Keep the engine outside the Markdown initializer. Inline resources
   // cannot fetch a module or font from the local viewer.
   const inlineTex = await build({
-    absWorkingDir: root, entryPoints: ['src/temml.mjs', 'src/math.css'],
+    absWorkingDir: root, entryPoints: ['src/temml.mjs', 'src/markdown.css'],
     globalName: 'inlineTex', outdir: staging, format: 'iife', platform: 'browser', target: 'es2022',
     loader: { '.woff2': 'dataurl' }, bundle: true, write: false,
     minify: true, metafile: true, legalComments: 'none', charset: 'utf8',

@@ -1,0 +1,8 @@
+@import "./math.css";
+.formatted .file-ref{display:inline;font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;overflow-wrap:anywhere;cursor:pointer;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:.2em}
+.formatted .file-ref:hover{text-decoration-color:currentColor}
+.file-location{max-width:min(420px,90vw);border:none;border-radius:12px;box-shadow:0 8px 32px #0002;background:var(--paper);color:var(--ink);padding:16px;text-align:right}
+.file-location::backdrop{background:#0003}
+.file-location div{user-select:text;text-align:left;overflow-wrap:anywhere;font:13px/1.6 var(--mono,monospace);margin-bottom:12px}
+.file-location button{color:inherit;font:inherit;background:none;border:0;cursor:pointer;padding:5px 7px}
+.file-location button:hover{text-decoration:underline}

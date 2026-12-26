@@ -30,6 +30,9 @@ export function renderInlineMarkdown(body, text, options = {}) {
   let formulas;
   const canOpen = () => !!options.canOpenLink?.();
   renderMarkdown(body, text, {
+    partial: options.partial,
+    reuse: options.reuse,
+    openFile: options.openFile,
     link(href) {
       const url = safeHttpUrl(href);
       if (url) {
