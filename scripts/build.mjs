@@ -42,16 +42,39 @@ try {
     bundle: true, splitting: true, minify: true, metafile: true,
     loader: { '.woff2': 'dataurl' }, legalComments: 'none', logLevel: 'warning',
   });
-  for (const entry of [...Object.values(result.metafile.outputs), ...Object.values(display.metafile.outputs)]) {
+  // The embedded page has no network access. Share the same display and Markdown helpers safely.
+  const format = await build({ absWorkingDir: root, entryPoints: ['src/inline-format.ts'], bundle: true,
+    globalName: 'presentation', format: 'iife', platform: 'browser', target: 'es2022', write: false,
+    minify: true, metafile: true, legalComments: 'none', charset: 'utf8' });
+  const inlineMarkdown = await build({ absWorkingDir: root, entryPoints: ['src/inline-markdown.mjs'], bundle: true,
+    globalName: 'inlineMarkdown', format: 'iife', platform: 'browser', target: 'es2022', write: false,
+    minify: true, metafile: true, legalComments: 'none', charset: 'utf8' });
+  const allOutputs = [
+    ...Object.values(result.metafile.outputs),
+    ...Object.values(display.metafile.outputs),
+    ...Object.values(format.metafile.outputs),
+    ...Object.values(inlineMarkdown.metafile.outputs),
+  ];
+  for (const entry of allOutputs) {
     for (const imported of entry.imports) {
       // Temml bundles a few math glyphs as inline SVG images, with no network requests.
       if (imported.kind === 'url-token' && imported.path.startsWith('data:image/svg+xml,')) continue;
       if (imported.external && !builtins.has(imported.path)) throw new Error(`Unbundled runtime dependency: ${imported.path}`);
     }
   }
+  for (const input of Object.keys(inlineMarkdown.metafile.inputs)) {
+    if (/(?:^|\/)(?:temml|highlight\.js|view-highlight\.mjs)(?:\/|$)/.test(input)) {
+      throw new Error(`Unexpected heavy dependency in inline card bundle: ${input}`);
+    }
+  }
 
   const packageRoots = new Set();
-  for (const input of [...Object.keys(result.metafile.inputs), ...Object.keys(display.metafile.inputs)]) {
+  for (const input of [
+    ...Object.keys(result.metafile.inputs),
+    ...Object.keys(display.metafile.inputs),
+    ...Object.keys(format.metafile.inputs),
+    ...Object.keys(inlineMarkdown.metafile.inputs),
+  ]) {
     const offset = input.lastIndexOf('node_modules/');
     if (offset < 0) continue;
     const parts = input.slice(offset + 'node_modules/'.length).split('/');
@@ -67,11 +90,15 @@ try {
     notices.push(`${metadata.name}@${metadata.version}\n${contents.join('\n')}`);
   }
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
-  // The embedded page has no network access. Share the same display helpers with the server.
-  const format = await build({ absWorkingDir: root, entryPoints: ['src/inline-format.ts'], bundle: true,
-    globalName: 'presentation', format: 'iife', write: false, minify: true, charset: 'utf8' });
+  const safeInlineScript = text => text.replace(/<\/(script)/gi, '<\\/$1');
   const card = await readFile(join(root, 'src/inline.html'), 'utf8');
-  await writeFile(join(staging, 'inline.html'), card.replace('/* inline-format */', () => format.outputFiles[0].text));
+  const renderedCard = card
+    .replace('/* inline-format */', () => safeInlineScript(format.outputFiles[0].text))
+    .replace('/* inline-markdown */', () => safeInlineScript(inlineMarkdown.outputFiles[0].text));
+  if (renderedCard.includes('/* inline-format */') || renderedCard.includes('/* inline-markdown */')) {
+    throw new Error('Failed to inject inline card bundles.');
+  }
+  await writeFile(join(staging, 'inline.html'), renderedCard);
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
   await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
   await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));
