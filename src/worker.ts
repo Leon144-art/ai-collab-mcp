@@ -93,11 +93,14 @@ async function run(taskId: string) {
   let executionStart: number | undefined;
   try {
     if (!requestedStatus) {
+      if (task.readPaths) await (await import('./local-dialog.js')).verifyTargets(task.readPaths);
       const control = task.operation ? await sessionControlDriver(task, settings) : undefined;
       const base = control?.invocation ?? invocation(task, settings);
       const app = !control && task.appServer && task.provider === 'codex'
         ? await import('./providers/codex-app.js') : undefined;
-      const driver = control ?? app?.createAppDriver(task, base, settings.stateDir);
+      const driver = control ?? app?.createAppDriver(task, base, settings.stateDir)
+        ?? (task.provider === 'claude' && task.approvalMode === 'review'
+          ? (await import('./providers/claude-review.js')).createReviewDriver(task, base) : undefined);
       const cli = driver?.invocation ?? base;
       const live = app && !task.privateTurn ? await import('./steer.js') : undefined;
       const command = task.nativeView ? nativeInvocation(task, cli) : cli;
@@ -216,7 +219,7 @@ async function run(taskId: string) {
             if (!requestedStatus && !providerClosed && provider.stdin.writable) provider.stdin.write(line);
           };
           void update.prepare(write).then(async line => {
-            if (requestedStatus || providerClosed || await cancelled()) return;
+            if (!line || requestedStatus || providerClosed || await cancelled()) return;
             const current = await modelPolicy.assertAllowed(task.provider, task.model, task);
             if (task.reportedModel) modelPolicy.check(current, task.provider, task.reportedModel, task);
             write(line);

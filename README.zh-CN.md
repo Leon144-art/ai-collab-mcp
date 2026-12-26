@@ -13,7 +13,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 - **沿用 CLI 账号。** 在[发起客户端](docs/zh-CN/reference.md#接入客户端)注册服务，按任务指定[接收平台](docs/zh-CN/reference.md#接收平台)。接收端沿用本机 CLI 的登录状态和计费方式。
 - **续接会话。** 用 `continue_task` 追问，在支持的平台上可调整思考强度 `effort`。macOS 上还可经本机确认后[接入已有会话](docs/zh-CN/reference.md#指定已有会话)。
 - **查看协作。** 在聊天卡片中跟踪进度和工具调用，在 Codex 或 Antigravity 中打开「协作回看」，或使用本地只读网页。macOS 上还可在「终端」中查看 Antigravity 的运行过程。
-- **设置权限和介入。** 任务默认只读，可用 `model-policy.json` 限制模型和工具。消息发出前有 5 秒可撤销。公开的 Codex App Server 轮次支持本轮插话，也可用 `npm run interact` 接管会话。
+- **设置权限和介入。** 工作区访问权限默认只读，可用 `model-policy.json` 限制模型和工具。消息发出前有 5 秒可撤销。公开的 Codex App Server 轮次支持本轮插话，也可用 `npm run interact` 接管会话。
 
 ## 快速开始
 
@@ -54,7 +54,9 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 | 续聊 | [`continue_task`](docs/zh-CN/reference.md#continue_task) | 显式发起下一轮，沿用原会话和模型，可用 `effort` 调整本轮及后续轮次的思考强度 |
 | 停止 | [`cancel_task`](docs/zh-CN/reference.md#cancel_task) | 关闭页面或断开连接不会取消任务 |
 | 原生操作 | [`control_session`](docs/zh-CN/reference.md#control_session) | 先核对目标平台支持的操作，例如手动压缩 |
-| 对话内嵌 | [`show_collaboration`](docs/zh-CN/reference.md#show_collaboration) | 在支持 MCP Apps 的客户端中，传已有任务 ID 挂载卡片。需要插话时加 `allow_input:true` |
+| 对话内嵌 | [`show_collaboration`](docs/zh-CN/reference.md#show_collaboration) | 在支持 MCP Apps 的客户端中，用 `task_id` 挂载实时卡片。传 `allow_input: false` 可将这张卡片设为只读 |
+
+在实时卡片「下轮权限」里调整工具和工作区写入，或让发起方 AI 代为申请。扩大权限要在 macOS 系统框确认。Antigravity 可申请本轮读取指定文件或目录。详见[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。
 
 新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 
@@ -80,7 +82,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 ## 用户介入
 
-**在卡片里插话**　挂载时加 `allow_input:true`，分别选择「发给」和「回答」。发送前有 5 秒可以按 Esc 撤销，也可点「立即发送」。公开的 Codex App Server 轮次显示「本轮插话」时，可直接纠正正在生成的回答。若显示「排队插话」，本轮成功结束且复核通过后才会启动下一轮。详见[卡片插话与撤销](docs/zh-CN/reference.md#卡片插话与撤销)。
+**在卡片里插话。** 实时卡片默认允许在符合条件的轮次插话，侧栏「协作回看」保持只读。你可以分别选择「发给」和「回答」。发送前有 5 秒可以按 Esc 撤销，也可点「立即发送」。公开的 Codex App Server 轮次显示「本轮插话」时，可直接纠正正在生成的回答。若显示「排队插话」，本轮成功结束且复核通过后才会启动下一轮。详见[卡片插话与撤销](docs/zh-CN/reference.md#卡片插话与撤销)。
 
 **私聊或接管**　在项目目录手动运行 `npm run interact -- <任务ID>`，将占位符换成实际任务 ID。打开终端打印的本人专用链接，可定向补充、公开同步、私聊、接管或[管理会话](docs/zh-CN/reference.md#会话与独立请求)。普通只读链接没有操作权限。私聊在卡片和回看中隐藏，原生会话仍保留内容。详见[交互入口与可见范围](docs/zh-CN/reference.md#用户交互入口)。
 

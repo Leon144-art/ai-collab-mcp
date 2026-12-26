@@ -1,7 +1,7 @@
 import { count, object, string, usage, type Adapter } from './protocol.js';
 import type { Access, Task, ToolUpdate, UsageReport } from '../types.js';
 
-function claudeTaskTools(task: Pick<Task, 'access' | 'capabilities'>) {
+export function claudeTaskTools(task: Pick<Task, 'access' | 'capabilities'>) {
   const tools = ['Read', 'Glob', 'Grep'];
   if (task.access === 'workspace-write') tools.push('Edit', 'Write');
   for (const capability of task.capabilities ?? []) tools.push({ web_search: 'WebSearch', web_fetch: 'WebFetch', shell: 'Bash' }[capability]);
@@ -22,13 +22,15 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   // Nested print-mode Claude is intentional here; the MCP child marker blocks recursive delegation.
   delete env.CLAUDECODE;
   const tools = claudeTaskTools(task);
+  const review = task.approvalMode === 'review' && !task.operation;
   const args = ['--print', '--verbose', '--output-format', 'stream-json', '--restricted',
-    '--permission-mode', task.access === 'read-only' ? 'dontAsk' : 'acceptEdits',
-    '--tools', tools.join(','), '--permission-prompts', 'none', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+    '--permission-mode', review ? 'default' : task.access === 'read-only' ? 'dontAsk' : 'acceptEdits',
+    '--tools', tools.join(','), '--permission-prompts', review ? 'host' : 'none', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
     '--disable-slash-commands'];
+  if (review) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');
   if (task.contextMode === 'clean') args.push('--safe-mode');
   const additionalTools = tools.filter(tool => ['WebSearch', 'WebFetch', 'Bash'].includes(tool));
-  if (additionalTools.length) args.push('--allowedTools', additionalTools.join(','));
+  if (!review && additionalTools.length) args.push('--allowedTools', additionalTools.join(','));
   if (task.model) args.push('--model', task.model);
   if (task.sessionName && !task.resumeSessionId && task.sessionPolicy !== 'single-use') args.push('--name', task.sessionName);
   if (task.effort) {

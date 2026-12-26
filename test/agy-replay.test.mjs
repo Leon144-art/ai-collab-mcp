@@ -90,6 +90,7 @@ test('Codex discovers app-only history without extensions and opens public turns
     const { turn, card } = await event({ action: 'open', key: list.key, task: id });
     assert.equal(card.initiator, model === 'GPT' ? 'Gemini' : 'GPT');
     assert.equal(turn.canSend, false);
+    assert.equal(turn.permissions, undefined);
     assert.equal(turn.model, model);
     assert.equal(turn.text, '**完成**');
     assert.ok((await call('inline_message', { key: card.key, task: card.task, action: 'send', prompt: 'denied' })).isError);
@@ -170,6 +171,7 @@ test('replay scans only recent candidates, respects scope and isolates private c
   const { card, turn } = await event(open);
   assert.equal(turn.id, ids[9]);
   assert.equal(turn.canSend, false);
+  assert.equal(turn.permissions, undefined);
   assert.doesNotMatch(JSON.stringify(turn), /secret/);
   assert.ok(!(await readdir(join(dir, root))).includes('.tail-v1'));
   const binding = { key: card.key, task: card.task };
@@ -184,7 +186,9 @@ test('replay scans only recent candidates, respects scope and isolates private c
   }
   assert.ok((await call('inline_event', { ...binding, action: 'sync' })).isError);
   assert.ok((await call('inline_message', { ...binding, action: 'send', prompt: 'denied' })).isError);
-  const live = (await call('show_collaboration', { task_id: ids[9], allow_input: true }))._meta.card;
+  const live = (await call('show_collaboration', { task_id: ids[9] }))._meta.card;
+  const active = await call('inline_event', { key: live.key, task: live.task, action: 'sync' });
+  assert.equal(JSON.parse(active.content[0].text).canSend, true);
   assert.ok((await call('replay_event', { key: live.key, task: live.task, action: 'earlier' })).isError);
   for (let i = 0; i < 33; i++) await event({ ...open, task: other });
   assert.ok(!(await call('inline_event', { key: live.key, task: live.task, action: 'runtime' })).isError);

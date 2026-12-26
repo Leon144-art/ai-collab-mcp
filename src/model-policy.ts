@@ -11,6 +11,7 @@ type ByProvider<T> = Partial<Record<Provider, T>>;
 type Execution = Pick<Task, 'access' | 'contextMode' | 'capabilities'>;
 
 interface Policy {
+  approval_defaults?: Partial<Record<'claude'|'codex', 'review'|'deny'>>;
   limits?: { global?: Limits; providers?: ByProvider<Limits>; models?: ByProvider<Record<string, Limits>> };
   version: 1;
   enabled: boolean;
@@ -58,11 +59,14 @@ export function limitsFor(policy: Policy, provider: Provider, model?: string): L
 
 function parse(value: unknown): Policy {
   if (!object(value) || value.version !== 1 || typeof value.enabled !== 'boolean' || !object(value.models)
-    || Object.keys(value).some(key => !['version', 'enabled', 'models', 'limits'].includes(key))) throw new Error('Invalid policy');
+    || Object.keys(value).some(key => !['version', 'enabled', 'models', 'limits', 'approval_defaults'].includes(key))) throw new Error('Invalid policy');
   for (const [provider, models] of Object.entries(value.models)) {
     if (!(providerIds as readonly string[]).includes(provider) || !object(models)
       || Object.entries(models).some(([id, enabled]) => !modelId(id) || typeof enabled !== 'boolean')) throw new Error('Invalid policy');
   }
+  if (value.approval_defaults !== undefined && (!object(value.approval_defaults)
+    || Object.entries(value.approval_defaults).some(([p, m]) => !['claude','codex'].includes(p) || (m !== 'review' && m !== 'deny'))))
+    throw Error('Invalid approval defaults');
   if (value.limits !== undefined) validateLimits(value.limits);
   return value as unknown as Policy;
 }

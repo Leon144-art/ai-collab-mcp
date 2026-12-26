@@ -13,7 +13,7 @@ Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGEL
 - **CLI credentials.** Register the server in your [initiating client](docs/reference.md#connecting-clients) and choose a [recipient](docs/reference.md#recipient-platforms) for each task. Each recipient uses its local CLI credentials and billing.
 - **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. On macOS you can also [attach an existing session](docs/reference.md#attach-an-existing-session) after local confirmation.
 - **Conversation views.** Follow progress and tool calls in an inline card, open **Collaboration history** in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
-- **User controls.** Set model and tool limits in `model-policy.json`. The collaboration starts read-only by default. Undo a send within five seconds, steer an active public Codex App Server turn, or take over with `npm run interact`.
+- **User controls.** Set model and tool limits in `model-policy.json`. Workspace access defaults to read-only. Undo a send within five seconds, steer an active public Codex App Server turn, or take over with `npm run interact`.
 
 ## Quick Start
 
@@ -54,7 +54,9 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Follow up | [`continue_task`](docs/reference.md#continue_task) | Explicitly run the next turn on the same native session and model; optionally change `effort` for this and later turns |
 | Stop work | [`cancel_task`](docs/reference.md#cancel_task) | Closing a view or disconnecting does not cancel a running task |
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
-| Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach an MCP Apps inline card to a `task_id` in supported clients; add `allow_input: true` when user interjections are requested |
+| Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
+
+Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Increases need macOS confirmation. Antigravity can request specific files or directories for one turn. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 
@@ -80,7 +82,7 @@ Tasks and replies are stored locally. Materials sent to a recipient still pass t
 
 ## User Intervention
 
-**Card interjections**: Pass `allow_input: true` when attaching a card, then pick **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
+**Card interjections.** Live cards accept input by default on eligible turns. Sidebar history stays read-only. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 
 **Direct private turns or takeover**: Run `npm run interact -- <task-id>` manually from the project directory (replacing `<task-id>` with a real task ID). Open the user-only local URL printed in the terminal for targeted follow-ups, public notices, private turns, takeover, or [session controls](docs/reference.md#sessions-and-independent-requests). Regular read-only links cannot write. Private turns stay hidden in inline cards and sidebar replay while remaining in native CLI history. See [User Interaction Entry](docs/reference.md#user-interaction-entry).
 

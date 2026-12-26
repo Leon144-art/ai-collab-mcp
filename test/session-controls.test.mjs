@@ -20,6 +20,7 @@ async function setup(provider, run) {
   const root = await mkdtemp(join(tmpdir(), 'ai-collab-control-'));
   const policy = await fixturePolicy(root);
   const manager = new Manager({ stateDir: join(root, 'state'), modelPolicyPath: policy, maxConcurrent: 2, codexBin: fixture, claudeBin: fixture });
+  manager.approvePermissions = async () => {};
   try {
     const first = await finish(manager, await manager.start({ provider, cwd: root, prompt: 'first turn', model: 'fixture-model', inherit_model_config: false, context_mode: provider === 'codex' ? 'native' : 'clean' }));
     await run(manager, first, root, policy);

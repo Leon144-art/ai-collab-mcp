@@ -21,6 +21,8 @@ test('one inline card follows a real worker, queues once and reuses the session'
         AI_COLLAB_VIEW_DEFAULTS_FILE: join(dir, 'defaults'), AI_COLLAB_AGY_BIN: resolve('test/fixtures/fake-provider.mjs') } }));
     const tools = (await client.listTools()).tools;
     const show = tools.find(t => t.name === 'show_collaboration');
+    assert.equal(show.inputSchema.properties.allow_input.default, true);
+    assert.ok(!show.inputSchema.required.includes('allow_input'));
     assert.equal(show._meta['openai/ui'].preferredModelDisplayMode, 'inline');
     assert.equal(show._meta['com.google.antigravity/ui'], undefined);
     assert.deepEqual(tools.find(t => t.name === 'inline_event')._meta.ui.visibility, ['app']);
@@ -44,8 +46,8 @@ test('one inline card follows a real worker, queues once and reuses the session'
     assert.equal(first.view,'inline');
     assert.match(first.view_hint,/show_collaboration/);
     const task_id = first.task_id;
-    const ro = await raw('show_collaboration', {task_id});
-    const rw = await raw('show_collaboration', {task_id,allow_input:true,initiator_model:'Sample 9'});
+    const ro = await raw('show_collaboration', {task_id,allow_input:false});
+    const rw = await raw('show_collaboration', {task_id,initiator_model:'Sample 9'});
     assert.equal(ro._meta.card.initiator,undefined);
     assert.equal(rw._meta.card.initiator,'Sample 9');
     assert.ok(!rw.content[0].text.includes('Sample 9'));
@@ -58,11 +60,16 @@ test('one inline card follows a real worker, queues once and reuses the session'
     await denied({ key:randomUUID() });
     await denied({ task:randomUUID() });
     await denied({ source:'user' });
+    await denied({ permissions:{approved:true} });
+    await denied({ silent:true,permissions:{access:'read-only'} });
     let current = await event('sync');
     assert.ok(['running','starting'].includes(current.status));
+    assert.equal(current.canSend,true);
     assert.deepEqual(current.permissions.current,[]);
     assert.deepEqual(current.permissions.tools,['web_fetch']);
-    assert.equal((await event('sync',ro._meta.card)).permissions,undefined);
+    const readOnly = await event('sync',ro._meta.card);
+    assert.equal(readOnly.canSend,false);
+    assert.equal(readOnly.permissions,undefined);
     assert.equal((await event('send',{prompt:'withdraw this'})).pending,true);
     await event('withdraw');
     assert.equal((await event('send',{prompt:'real interjection'})).pending,true);
@@ -85,7 +92,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
     assert.deepEqual(second.capabilities,['web_fetch']);
     assert.equal(second.model_parameters.model_report,'matched');
     assert.equal(second.round,2);
-    const attached = await raw('show_collaboration', {task_id});
+    const attached = await raw('show_collaboration', {task_id,allow_input:false});
     assert.equal(attached._meta.card.task,current.next);
     assert.ok((await raw('inline_event',{...card,action:'send',prompt:'no'})).isError);
     const updated = await event('sync',{task:current.next});
@@ -93,6 +100,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
     const peer = (await raw('show_collaboration',{task_id,allow_input:true}))._meta.card;
     await event('send',{task:current.next,prompt:'discard this',silent:true});
     const saved = await event('sync',peer);
+    assert.equal(saved.canSend,true);
     assert.ok(saved.noticeId);
     assert.ok(!JSON.stringify(saved).includes('discard this'));
     assert.equal((await event('sync',attached._meta.card)).noticeId,undefined);
@@ -509,6 +517,32 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
     id: 't1', round: 1, sender: '发起方', prompt: 'review', previous: null, next: undefined,
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
+
+  // Permission controls are lazy, never persisted, and scoped to a new recipient turn.
+  const edit = boot({});
+  const details = edit.document.querySelector('#permissions');
+  const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],
+    nextDomains:[],domains:[],context:'clean'};
+  edit.context.showPermissions({id:'t1',permissions:scope});
+  assert.equal(details.querySelector('input'),null);
+  details.open=true;
+  details.ontoggle();
+  const changes=()=>JSON.parse(runInNewContext('JSON.stringify(permissionChange?.()??null)',edit.context));
+  assert.equal(changes(),null);
+  const file=details.querySelector('textarea');
+  file.value='/tmp/example.txt';
+  assert.deepEqual(changes(),{read_paths:['/tmp/example.txt'],permission_scope:'turn'});
+  const shell=details.querySelector('[name=shell]');
+  shell.checked=true;
+  details.querySelector('#choices').oninput({target:shell});
+  assert.deepEqual(changes().capabilities,['shell']);
+  edit.context.showPermissions({id:'t2',permissions:{...scope,provider:'claude',review:false}});
+  assert.equal(changes(),null);
+  details.querySelector('[name=review]').checked=true;
+  details.querySelector('[name=session]').checked=true;
+  assert.deepEqual(changes(),{approval_mode:'review',permission_scope:'session'});
+  edit.context.showPermissions({id:'t3',permissions:{blocked:true}});
+  assert.equal(changes(),null);
 
   // Only public questions follow this local preference. Streaming preserves per-row overrides.
   const store = new Map();

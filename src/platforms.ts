@@ -14,6 +14,7 @@ interface ReadBoundary {
 
 export interface PlatformDescription {
   adapter: string;
+  approvals?: { live?: 'app_server_read_paths' | 'tool_prompts'; preflight_read_paths?: 'turn' };
   live_session?: { transport: string; new_sessions: string; sidebar: string; live_input: string };
   native_view?: { surface: string; platforms: readonly NodeJS.Platform[] };
   last_checked: { version: string; date: string; os: string };
@@ -30,6 +31,7 @@ export interface PlatformDescription {
 const platforms = {
   codex: {
     adapter: 'official Codex CLI',
+    approvals: { live: 'app_server_read_paths' },
     live_session: { transport: 'app-server', new_sessions: 'native + resumable', sidebar: '协作', live_input: 'turn/steer' },
     last_checked: { version: '0.172.0', date: '2026-11-29', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
@@ -46,6 +48,7 @@ const platforms = {
   },
   claude: {
     adapter: 'official Claude Code CLI',
+    approvals: { live: 'tool_prompts' },
     last_checked: { version: '2.1.332', date: '2026-11-29', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
     file_read_boundary: {
@@ -61,6 +64,7 @@ const platforms = {
   },
   antigravity: {
     adapter: 'official Antigravity CLI (agy)',
+    approvals: { preflight_read_paths: 'turn' },
     native_view: { surface: 'Terminal.app', platforms: ['darwin'] },
     last_checked: { version: '1.6.3', date: '2026-12-23', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'not_integrated', control_operations: [] },

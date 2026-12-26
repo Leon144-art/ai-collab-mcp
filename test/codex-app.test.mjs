@@ -15,6 +15,7 @@ async function setup(t, behavior='', overrides={}) {
   const policy=await fixturePolicy(cwd);
   const manager=new Manager({ stateDir:join(cwd,'state'),conversationsDir:join(cwd,'records'),modelPolicyPath:policy,
     codexBin:resolve('test/fixtures/fake-provider.mjs'),maxConcurrent:2 });
+  manager.approvePermissions = async () => {};
   const finish = id=>manager.get(id,undefined,undefined,0,undefined,undefined,undefined,{untilDone:true});
   t.after(async()=>{
     for (const task of (await manager.get()).tasks) if (['starting','running'].includes(task.status)) {
@@ -82,9 +83,14 @@ test('title keeps an explicit name and does not guess an unknown sender or leak 
 
 test('card steers the running turn once and keeps the accepted input and tools in history',async t=>{
   const {manager,finish,live,trace,attach,id}=await setup(t,'hold');
+  const previews=t.mock.method(manager,'previewCardTurn');
   const send=await live();
+  await send('sync',{revision:'stale'});
+  const readonly=await attach(false);
+  assert.equal((await readonly('sync')).canSend,false);
+  assert.equal(previews.mock.callCount(),1); // Only the first writable snapshot needs a preview.
   const data={steer:true,prompt:'按新要求执行'};
-  await assert.rejects((await attach(false))('send',data));
+  await assert.rejects(readonly('send',data));
   await assert.rejects(send('send',{...data,silent:true}));
   assert.match((await send('send',data)).note,/已受理/);
   const first=await finish(id),task=await manager.store.read(id);

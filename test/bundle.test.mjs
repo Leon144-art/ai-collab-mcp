@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { fixturePolicy } from './fixtures/model-policy.mjs';
 
 // A built-in-only MCP client keeps this check runnable after node_modules is removed.
-async function connect(entry, env) {
-  const child = spawn(process.execPath, [entry], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+async function connect(entry, env, preload = []) {
+  const child = spawn(process.execPath, [...preload,entry], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   let sequence = 0;
   let stderr = '';
@@ -67,7 +67,25 @@ test('bundled runtime works outside the project without installed dependencies',
     AI_COLLAB_VIEW_DEFAULTS_FILE: join(root, 'view-defaults.json'),
     AI_COLLAB_CODEX_BIN: join(project, 'test/fixtures/fake-provider.mjs'), AI_COLLAB_CLAUDE_BIN: join(project, 'test/fixtures/fake-provider.mjs'), AI_COLLAB_AGY_BIN: join(project, 'test/fixtures/fake-provider.mjs') };
   delete env.NODE_PATH;
-  const client = await connect(join(root, 'dist/server.js'), env);
+  // Only this isolated test process simulates a Mac dialog. Production has no bypass flag.
+  const dialog = join(root,'fixture-dialog.mjs');
+  await writeFile(dialog, `
+    import child from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    import assert from 'node:assert/strict';
+    assert.ok(process.env.AI_COLLAB_CODEX_BIN.endsWith('fake-provider.mjs'));
+    Object.defineProperty(process, 'platform', {value:'darwin'});
+    const spawn = child.spawn;
+    child.spawn = (file,args,options) => {
+      if (file !== '/usr/bin/osascript') return spawn(file,args,options);
+      assert.deepEqual(args,['-l','JavaScript','-']);
+      return spawn(process.execPath,['-e',
+        "const script=require('node:fs').readFileSync(0,'utf8'); if(script.includes('codex / fixture-model') && script.includes('cancelButton:1')) console.log('accepted')"
+      ],options);
+    };
+    syncBuiltinESMExports();
+  `);
+  const client = await connect(join(root, 'dist/server.js'), env, ['--import', dialog]);
   const tool = (name, args) => client.request('tools/call', { name, arguments: args });
   const call = async (name, args) => {
     const response = await tool(name, args);

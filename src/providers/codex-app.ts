@@ -4,7 +4,9 @@ import type { Invocation, Task } from '../types.js';
 import { toolCall } from './codex.js';
 import { codexConfig } from './session-codex.js';
 import { rpc, sidebar } from './codex-sidebar.js';
-import { usage } from './protocol.js';
+import { reviewer, type Confirm } from './review.js';
+import { ui } from '../locale.js';
+import { usage, object } from './protocol.js';
 
 const empty: ControlUpdate = { event: {} };
 const input = (text: string) => [{ type: 'text', text }];
@@ -14,7 +16,9 @@ const toolTypes: Record<string, string> = {
 };
 
 // One stdio process owns one turn. History belongs to Codex and is never fetched on resume.
-export function createAppDriver(task: Task, cli: Invocation, stateDir: string): ControlDriver {
+export function createAppDriver(task: Task, cli: Invocation, stateDir: string, ask?: Confirm): ControlDriver {
+  const review = task.approvalMode === 'review' ? reviewer(task, ask) : undefined;
+  const approvalPolicy = review ? 'on-request' : 'never';
   const init = rpc('init', 'initialize', { clientInfo: { name: 'ai-collab', title: 'AI Collab', version: '0.1.0' }, capabilities: {} });
   let threadId: string | undefined;
   let turnId: string | undefined;
@@ -22,6 +26,7 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string): 
   let stage: 'init' | 'open' | 'sidebar' | 'start' | 'running' | 'done' = 'init';
   let pending: { id: string; reply: (ok: boolean) => void } | undefined;
   function finish(error?: string): ControlUpdate {
+    review?.cancel();
     stage = 'done';
     pending?.reply(false);
     pending = undefined;
@@ -35,7 +40,7 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string): 
   }
   return {
     invocation: { ...cli, input: init }, keepInputOpen: true,
-    close() { setup?.close(); pending?.reply(false); pending = undefined; },
+    close() { review?.cancel(); setup?.close(); pending?.reply(false); pending = undefined; },
     steer(text, reply) {
       if (stage !== 'running' || pending || !turnId) throw new Error('当前轮已结束或仍有插话待确认。');
       const id = randomUUID();
@@ -48,8 +53,13 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string): 
       try { data = JSON.parse(line); } catch { return empty; }
       if (!data || typeof data !== 'object') return empty;
       const { method, params: p, id, result, error } = data;
+      if (method === 'serverRequest/resolved' && p?.threadId === threadId) review?.cancel(p.requestId);
       if (method && id !== undefined) {
-        // Never approve an interactive tool or permission request on behalf of a user.
+        if (review && stage === 'running' && p?.threadId === threadId && p.turnId === turnId && p.itemId) {
+          if (method === 'item/permissions/requestApproval') return scopedRead(p, review, id);
+          if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval')
+            return { event: {}, send: JSON.stringify({ id, result: { decision: 'decline' } }) + '\n' };
+        }
         return { event: {}, send: JSON.stringify({ id, error: { code: -32601, message: 'Interactive requests are unavailable.' } }) + '\n' };
       }
       if (!method) {
@@ -67,10 +77,11 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string): 
         if (stage === 'init') {
           stage = 'open';
           const config = codexConfig(task);
+          if (review) config['features.request_permissions_tool'] = true;
           config.web_search = task.capabilities?.includes('web_search') ? 'live' : 'disabled';
           return { event: {}, send: '{"method":"initialized"}\n' + rpc('open', task.resumeSessionId ? 'thread/resume' : 'thread/start', {
             ...(task.resumeSessionId ? { threadId: task.resumeSessionId, excludeTurns: true } : { ephemeral: false }),
-            model: task.model, cwd: task.cwd, approvalPolicy: 'never', sandbox: task.access, config,
+            model: task.model, cwd: task.cwd, approvalPolicy, ...(review ? { approvalsReviewer: 'user' } : {}), sandbox: task.access, config,
           }) };
         }
         if (stage === 'open') {
@@ -78,7 +89,7 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string): 
           if (typeof threadId !== 'string' || !threadId || typeof result.model !== 'string' || !result.model) {
             return finish('App Server did not confirm the native session and model.');
           }
-          if (result.approvalPolicy !== 'never' || result.sandbox?.type !== (task.access === 'read-only' ? 'readOnly' : 'workspaceWrite')) {
+          if (result.approvalPolicy !== approvalPolicy || (review && result.approvalsReviewer !== 'user') || result.sandbox?.type !== (task.access === 'read-only' ? 'readOnly' : 'workspaceWrite')) {
             return finish('App Server did not confirm the requested sandbox and approval policy.');
           }
           // The worker validates both identifiers and the live model policy before writing send.
@@ -124,4 +135,42 @@ export function createAppDriver(task: Task, cli: Invocation, stateDir: string): 
       return tool ? { event: { tools: [tool], ...(!done ? { progress: 'Running: ' + tool.name } : {}) } } : empty;
     },
   };
+}
+
+// Never accept an opaque sandbox escape, session grant, network request or command.
+// Rebuild a read-only response from explicit paths rather than echoing the request.
+type ReadRequest = {
+  environmentId?: string;
+  permissions?: { network?: unknown; fileSystem?: { read?: unknown[]; write?: unknown[]; entries?: unknown[]; globScanMaxDepth?: number } };
+};
+function scopedRead(p: ReadRequest, review: ReturnType<typeof reviewer>, id: string | number): ControlUpdate {
+  const profile = p.permissions;
+  const files = profile?.fileSystem;
+  const reply = (allow: boolean) => JSON.stringify({ id, result: { scope: 'turn', permissions: allow ? { fileSystem: fileGrant } : {} } }) + '\n';
+  const deny = () => ({ event: {}, send: reply(false) });
+  if (!profile || !files || profile.network || (p.environmentId != null && p.environmentId !== 'local') || Object.keys(profile).some(k => !['fileSystem','network'].includes(k))
+    || Object.keys(files).some(k => !['read','entries','write','globScanMaxDepth'].includes(k))
+    || (files.write != null && (!Array.isArray(files.write) || files.write.length)) || files.globScanMaxDepth != null
+    || (files.entries != null && !Array.isArray(files.entries)) || (files.read != null && !Array.isArray(files.read))) return deny();
+  const entries = files.entries?.length;
+  const source = entries ? files.entries : files.read;
+  if (!Array.isArray(source) || !source.length || source.length > 8) return deny();
+  const paths: string[] = [];
+  for (const item of source) {
+    const entry = object(item);
+    const ref = object(entry?.path);
+    const path = entries ? (entry?.access === 'read' && ref?.type === 'path' && ref.path) : item;
+    if (typeof path !== 'string' || path.length > 1024) return deny();
+    paths.push(path);
+  }
+  // 0.172 reports both the legacy array and the structured entries for local reads.
+  if (entries && files.read && (files.read.length !== paths.length || files.read.some((path,i) => path !== paths[i]))) return deny();
+  const fileGrant = entries ? { entries: paths.map(path => ({ access: 'read', path: { type: 'path', path } })) } : { read: paths };
+  let targets: Task['readPaths'];
+  return review.request(id, async () => {
+    const { readTargets } = await import('../local-dialog.js');
+    targets = await readTargets(paths);
+    if (targets.length !== paths.length || targets.some((t, i) => t.path !== paths[i])) return '';
+    return targets.map(t => (t.directory ? ui('本轮递归读取目录 ', 'Read directory recursively this turn ') : ui('本轮读取文件 ', 'Read file this turn ')) + t.path).join('\n');
+  }, reply, async () => (await import('../local-dialog.js')).verifyTargets(targets!));
 }

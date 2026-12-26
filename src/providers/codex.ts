@@ -2,7 +2,7 @@ import { object, string, usage, type Adapter } from './protocol.js';
 import type { ToolUpdate } from '../types.js';
 
 export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
-  const args = ['--no-daemon', '--ask-for-approval', 'never', '--sandbox', task.access,
+  const args = ['--no-daemon', '--ask-for-approval', task.appServer && task.approvalMode === 'review' && !task.operation ? 'on-request' : 'never', '--sandbox', task.access,
     '--cd', task.cwd];
   const search = capabilities.capabilities.includes('web_search');
   if (task.appServer && !task.operation) {
