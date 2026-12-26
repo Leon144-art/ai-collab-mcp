@@ -1,13 +1,15 @@
-# Antigravity 左栏的协作回看
+# Antigravity Sidebar Collaboration Replay
 
-在支持独立入口的 Antigravity App 左侧栏选择 **Plugins → 协作回看**，打开只读全页。选择会话或输入完整的会话 ID 或任务 ID。可查看由 Codex、Antigravity 等不同客户端发起的公开协作。跨客户端的记录范围、刷新和私聊规则见[侧栏协作回看](reference.md#侧栏协作回看)。
+**English** | [简体中文](zh-CN/antigravity-replay.md)
 
-聊天中的卡片和回看页共用[回答排版与显示设置](reference.md#挂载与显示)。重载新版服务后，重新打开回看页即可查看历史回答中的公式。
+In an Antigravity App that supports standalone entrypoints, choose **Plugins → 协作回看** (Collaboration Replay) in the left sidebar to open the read-only full-page view. Pick a recent session or enter a full conversation ID or task ID to inspect public collaborations started from Codex, Antigravity, or other clients. See [Sidebar Collaboration Replay](reference.md#sidebar-collaboration-replay) for shared history scope, refresh, and private-turn rules.
 
-若以插件方式安装，项目根目录和独立运行包同时提供标准 `mcp.json` 与原生 `mcp_config.json`，由加载器选择其一。已配置独立服务时不要重复安装。可在插件目录用 `agy plugin validate .` 核对服务声明。该检查无法确认桌面菜单是否已加载。
+Inline chat cards and the replay page share [answer formatting and display settings](reference.md#attaching-and-display). After reloading an updated MCP server, reopen the replay page to render math formulas in historical answers.
 
-## 入口声明
+If installing as a plugin, both the repository root and portable runtime bundle include standard `mcp.json` and native `mcp_config.json`; the loader picks one. Do not register the server twice if you already configured it manually. You can validate the manifest in the plugin directory with `agy plugin validate .` (note that validation does not confirm whether desktop menus have loaded).
 
-[Antigravity 的 MCP Apps 文档](https://antigravity.google/docs/mcp-apps.md)规定左栏全页使用 `global`，打开时工具参数为 `{}`。Antigravity 接入需要同时声明 `io.modelcontextprotocol/ui` 和 `com.google.antigravity/ui` 的 `global` 能力。仅有标准卡片能力时不会注册这个入口。聊天里的 `show_collaboration` 仍然可用。
+## Entrypoint Declaration
 
-两个客户端使用不同的入口声明，服务端共用[只读回看与分页逻辑](development.md#侧栏回看与公式排版)。
+Per the [Antigravity MCP Apps documentation](https://antigravity.google/docs/mcp-apps.md), left-sidebar full-page views use `global` and invoke the tool with `{}`. For Antigravity, the server registers the standalone view only when the client negotiates both `io.modelcontextprotocol/ui` and `com.google.antigravity/ui` with the `global` entrypoint. Clients advertising only standard inline cards do not receive this entry, while `show_collaboration` remains available in chat.
+
+Although Codex and Antigravity use different entrypoint declarations, the server shares the same [read-only replay and paging logic](development.md#sidebar-replay-and-math-typesetting).

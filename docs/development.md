@@ -1,181 +1,180 @@
-# 开发规范
+# Development Guide
 
-在仓库根目录执行命令。先看 [AGENTS.md](../AGENTS.md) 的交付约定，随后按任务查表。运行参数见 [工具参考](reference.md)。
+**English** | [简体中文](zh-CN/development.md)
 
-## 运行边界
+Run commands from the repository root. Review delivery conventions in [AGENTS.md](../AGENTS.md) first, then use the Change Map below. See [Tool Reference](reference.md) for runtime parameters.
 
-- MCP 的 `server.ts` 校验工具请求、决定等待和回传方式。`Manager` 在本机协调发起、续接、取消和恢复。等待断开只结束本次读取，后台 worker 独立执行。后续写入口也要经过同一组校验和任务锁。
-- `Store` 中的 `task.json` 保存任务状态和轮次关系。启动前锁内预留续接，worker 在调用前复查模型许可，运行中检查撤销。`.closed-v1` 缓存已结束的任务 ID 和创建时间，供历史枚举和防止复用旧 ID 使用。Markdown、网页和 MCP 摘要从任务生成，不参与授权或续接判断。
-- 平台声明描述已接入的能力。`settings.ts` 统一解析 CLI 路径，供模型发现、档位探测和执行共用。共享层校验能力组合，适配器负责原生命令、沙箱参数和事件解析。新增平台不借用其他平台的探测命令。
-- 运行包分开构建服务、worker、记录导出、查看器和原生驱动。只读查看器按需启动，独立订阅状态。原生界面由 worker 按任务启动驱动，使用平台自己的执行通道。
+## Runtime Boundaries
 
-## 改动定位
+- `server.ts` validates MCP requests and handles wait/response formatting. `Manager` coordinates start, follow-up, cancel, and recovery locally. Disconnecting while waiting stops only that read; background workers run independently. Every write path must go through the same validation and task lock.
+- `task.json` in `Store` persists task state and turn links. Continuations are reserved under lock before launch; workers re-verify model policy before spawning CLIs and check revocation during execution. `.closed-v1` caches finished task IDs and timestamps for fast inventory and duplicate-ID prevention. Markdown exports, web views, and MCP summaries are derived artifacts—never used for authorization or continuation checks.
+- Platform manifests describe integrated capabilities. `settings.ts` resolves CLI binaries once for model discovery, effort probing, and execution. Shared layers validate capability combinations; adapters own native flags, sandbox options, and event parsing. New platforms must not borrow another platform's probe commands.
+- The bundle splits server, worker, record exporter, viewer, and native drivers into separate entry points. The read-only viewer launches on demand and subscribes independently. Native views are driven per task by workers over each platform's own channel.
 
-下表中的实现路径默认相对 `src/`，`scripts/` 和 `guidance/` 位于仓库根目录。测试栏给出 `test/<名称>.test.mjs` 的名称。先查对应符号及其调用方，跨越接口时再沿依赖追踪。
+## Change Map
 
-| 改动 | 先查实现 | 优先验证 |
+Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/` (at repo root). The verification column lists `test/<name>.test.mjs` targets. Start from the relevant symbol and callers; expand across interfaces only as needed.
+
+| Change Area | Start In | Prioritize Tests |
 | --- | --- | --- |
-| MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
-| 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
-| 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
-| Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
-| 消息发送前的撤销与立即发送 | `send-grace.js`、`composer.html`、`session-panel.html`、`inline.html` | `send-grace`、`inline` |
-| Codex 和 Antigravity 侧栏回看 | `replay.ts`、`replay.html`、`replay-client.js`、`inline-server.ts`、`inline.html` | `agy-replay`、`inline` |
-| 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
-| 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
-| 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
-| 消息来源、目标、轮次与只读范围 | `routing.ts`、`Manager.followup`、`Store.read`、`viewer.ts` 的 `choose / send` | `manager`、`mcp`、`bundle`、`session-controls` |
-| 等待、长回复、选择读取 | `task-wait.ts`、`result-view.ts`、`Manager.get` | `task-wait`、`result-view`、`mcp` |
-| 模型选择、配置和思考强度 | `model-config.ts`、`effort.ts`、`settings.ts` | `model-config`、`effort` |
-| 模型禁用、撤销和运行中停机 | `model-policy.ts`、`manager.ts`、`worker.ts` | `model-policy`、`manager`、`bundle` |
-| 能力声明、权限和运行参数 | `platforms.ts`、`task-capabilities.ts`、`providers/index.ts`、对应适配器 | `platforms`、`task-capabilities`、`manager` 或平台测试 |
-| 原生会话操作 | `session-controls.ts`、`providers/session-*.ts` | `session-controls`、`bundle` |
-| 发起方准备和按需观察 | `guidance.ts`、根目录 `guidance/` | `guidance`、`mcp` |
-| 本地记录和导出 | `records.ts`、`Store.write`、`task-details.ts`、根目录 `scripts/export-records.mjs` | `task-details`、`records`、`manager` |
-| 独立会话、档位和压缩入口 | `operator-session.ts`、`session-panel.html`、`Manager.startFromUser / compactFromUser` | `interact`、`session-controls`、`model-config` |
-| 本人入口、接管、排队、私聊与通知 | `interact.ts`、`Store.checkControl`、`Manager.continueFromUser`、`routing.ts` 的 `publicTurn`、`composer.html` | `interact`、`manager`、`bundle` |
-| 显示默认值、进程复用、事件推送 | `view-defaults.ts`、`view-client.ts`、`viewer.ts` | `mcp`、`bundle` |
-| 回放、详情权限与文件活动 | `viewer.ts` 的 `Feed`、`view-data.ts`、`viewer.html` | `view-history`、`bundle`、`interact`、`viewer` |
-| 卡片、回看和网页的公式 | `markdown-core.mjs`、`temml.mjs`、`inline-markdown.mjs`、`view-markdown.mjs`、根目录 `scripts/build.mjs` | `inline`、`agy-replay`、`viewer` |
-| 工具轨迹、页面和排版 | `harness.ts`、`viewer.html`、`view-appearance.ts`、`view-*.mjs`、`view-style.css` | `viewer`、`bundle` |
-| 原生界面 | `native-view.ts`、`providers/*-native.ts`，终端使用 `native-terminal.ts` | `native-view`、`antigravity` |
-| 构建、依赖与运行包 | `scripts/build.mjs`、`scripts/package-runtime.mjs`、`scripts/client-config.mjs`、`scripts/compact.mjs` | `portable`、`bundle`、无依赖检查 |
+| MCP schemas, parameters, responses | `server.ts` registrations, `manager.ts` schemas, `types.ts`, `responses.ts` | `mcp`, `manager` |
+| User permission limits, pre-launch & runtime checks | `model-policy.ts`, `task-capabilities.ts`, `manager.ts`, `worker.ts`, native drivers | `model-policy`, `task-capabilities`, `native-view` |
+| History scopes, archiving, cleanup | `settings.ts`, `history.ts`, `store.ts`, `scripts/history.mjs` | `history`, `records`, `portable` (temp state only) |
+| Codex App Server, native sidebar, live steering | `providers/codex-app.ts`, `providers/codex-sidebar.ts`, `steer.ts`, `worker.ts` | `codex-app`, `session-controls` |
+| 5-second send undo & immediate send | `send-grace.js`, `composer.html`, `session-panel.html`, `inline.html` | `send-grace`, `inline` |
+| Codex & Antigravity sidebar replay | `replay.ts`, `replay.html`, `replay-client.js`, `inline-server.ts`, `inline.html` | `agy-replay`, `inline` |
+| Subprocess env, CLI probing, diagnostic redaction | `cli-environment.ts`, `diagnostics.ts`, `worker.ts`, `providers/index.ts` | `boundaries`, `native-view`, `effort`, `antigravity` |
+| Inline collaboration cards, live sync, card interjections | `inline-server.ts`, `inline.ts`, `inline.html`, `inline-format.ts`, `Manager.continueFromCard` | `inline`, `mcp`, `bundle` |
+| Task creation, resumption, concurrency, cancel, recovery | `manager.ts` (`start` / `followup` / `cancel`), `store.ts`, `worker.ts` | `manager`, `sessions` |
+| Message origin, target, turns, read-only scope | `routing.ts`, `Manager.followup`, `Store.read`, `viewer.ts` (`choose` / `send`) | `manager`, `mcp`, `bundle`, `session-controls` |
+| Waiting, long answers, selective retrieval | `task-wait.ts`, `result-view.ts`, `Manager.get` | `task-wait`, `result-view`, `mcp` |
+| Model selection, config, reasoning effort | `model-config.ts`, `effort.ts`, `settings.ts` | `model-config`, `effort` |
+| Model disabling, revocation, mid-run stop | `model-policy.ts`, `manager.ts`, `worker.ts` | `model-policy`, `manager`, `bundle` |
+| Capability declarations, permissions, launch flags | `platforms.ts`, `task-capabilities.ts`, `providers/index.ts`, target adapter | `platforms`, `task-capabilities`, `manager` or provider test |
+| Native session controls | `session-controls.ts`, `providers/session-*.ts` | `session-controls`, `bundle` |
+| Initiator guidance & lazy observations | `guidance.ts`, root `guidance/` | `guidance`, `mcp` |
+| Local records & export | `records.ts`, `Store.write`, `task-details.ts`, root `scripts/export-records.mjs` | `task-details`, `records`, `manager` |
+| Independent sessions, effort, compaction UI | `operator-session.ts`, `session-panel.html`, `Manager.startFromUser` / `compactFromUser` | `interact`, `session-controls`, `model-config` |
+| User entry, takeover, queue, private turns, notices | `interact.ts`, `Store.checkControl`, `Manager.continueFromUser`, `routing.ts` (`publicTurn`), `composer.html` | `interact`, `manager`, `bundle` |
+| View defaults, process reuse, SSE push | `view-defaults.ts`, `view-client.ts`, `viewer.ts` | `mcp`, `bundle` |
+| Replay, detail permissions, file activity | `viewer.ts` (`Feed`), `view-data.ts`, `viewer.html` | `view-history`, `bundle`, `interact`, `viewer` |
+| Card, replay, and web math rendering | `markdown-core.mjs`, `temml.mjs`, `inline-markdown.mjs`, `view-markdown.mjs`, root `scripts/build.mjs` | `inline`, `agy-replay`, `viewer` |
+| Tool traces, page layout, typography | `harness.ts`, `viewer.html`, `view-appearance.ts`, `view-*.mjs`, `view-style.css` | `viewer`, `bundle` |
+| Native UI views | `native-view.ts`, `providers/*-native.ts`, `native-terminal.ts` | `native-view`, `antigravity` |
+| Build, dependencies, portable bundle | `scripts/build.mjs`, `scripts/package-runtime.mjs`, `scripts/client-config.mjs`, `scripts/compact.mjs` | `portable`, `bundle`, dependency-free check |
 
-提问和材料合计超过 8192 个 UTF-16 码元时只写一次。详细模式下，工具输入输出达到 512 码元后各自最多追加一次，每轮独立文件上限 2 MiB。修订值、超限或追加失败的内容随状态内联保存。先写数据再原子替换索引，未引用的尾部不参与回放。旧格式和小任务无需迁移。备份、恢复与导出以任务目录为单位。
+Prompts and context totaling over 8,192 UTF-16 code units are written once to `material.json`. In detailed capture mode, tool inputs/outputs ≥ 512 code units append at most once each to a per-turn `tools.bin` capped at 2 MiB; revised, oversized, or failed appends stay inline in `task.json`. Data is written before atomically replacing indexes so unreferenced tails are never replayed. Legacy formats and small tasks need no migration. Back up, restore, and export by task directory.
 
-每条已选会话只监听末轮。每到第 8 轮的整数倍，启动成功后在根任务目录更新 `.tail-v1`，内容仅为这一轮的任务 ID。用早期 ID 打开时先校验归属和前后链接，再读取余下的轮次。缺失或损坏时沿后继查找，走过至少 8 条链接后补建。该文件只用于显示，不参与续接和鉴权。从末轮打开跳过查找。回放从末轮往前读取，按 8 轮、问答及错误合计 131,072 个 UTF-16 码元分页，单轮超出时保持完整。分页边界可能多读一轮以判断是否放得下。详情接口复用现有凭据，同时检查会话、轮次和私聊范围。仅展开文件活动时解析已存工具参数，不访问所列路径。
+Each selected conversation watches only its tail turn. Every 8th turn, after launch succeeds, `.tail-v1` is updated in the root task directory containing only that turn's task ID. Opening by an early ID validates conversation membership and reciprocal links before walking remaining turns; missing or corrupt hints fall back to forward link traversal and rebuild the checkpoint after at least 8 hops. `.tail-v1` is display-only—never used for resumption or authorization—and opening from the tail skips lookup. Replay walks backward in pages of up to 8 turns or 131,072 UTF-16 code units of Q&A/errors (keeping any single large turn intact), reading at most one extra turn to test page fit. Detail endpoints reuse existing credentials while checking conversation, turn, and private-turn boundaries. File activity parses stored tool parameters only when expanded and never accesses listed paths.
 
-公开 Codex App Server 轮次在生成期间按需接收同轮插话。每个活动轮次有一个随机本机 IPC 端点，Unix 使用私有目录中的套接字，Windows 使用命名管道。最多同时处理一条投递，随轮次退出释放，无额外轮询。运行记录和卡片只展示同轮确认过的插话，不能输出端点密钥。分组首次创建使用独立锁，不占任务启动锁。
+Active public Codex App Server turns accept mid-turn interjections on demand via a per-turn random local IPC endpoint (Unix domain socket in a private directory on Unix; named pipe on Windows), processing at most one delivery at a time and cleaning up on exit with zero extra polling. Records and cards display only confirmed in-turn interjections and never expose endpoint keys. First-time sidebar group creation uses its own lock separate from the task launch lock.
 
-本人交互由 `viewer.js --interact` 单独启动，仅在该入口加载 `interact.js`、`composer.html` 和 `session-panel.html`。新建会话只把本人明确创建的任务加入当前窗口。打开面板读取本地许可和能力声明，选择模型才查询档位，复用配置模块的缓存。MCP 的只读进程没有写路由。每次交互启动一个本机进程，最多监听 8 条会话的末轮。排队复用文件变更事件，正文只留在内存。控制标记由同一任务锁协调。服务与交互入口共享构建模块，更新时整体替换 `dist/`，不得只复制入口脚本。
+User interaction runs separately via `viewer.js --interact`, loading `interact.js`, `composer.html`, and `session-panel.html` only in that mode. Creating a new session adds only explicitly created tasks to the current window. Opening the session panel reads local policy and capabilities; effort levels are probed only after selecting a model (reusing config cache). The read-only MCP viewer exposes no write routes. Each interactive session runs one local process watching at most 8 conversation tails; queuing reuses file-change events with bodies kept in memory, and takeover markers coordinate under the same task lock. Server and interactive entries share build chunks—always replace `dist/` as a whole, never copy a single entry script.
 
-### 侧栏回看与公式排版
+### Sidebar Replay and Math Typesetting
 
-- **入口发现**　`inline-server.ts` 在客户端初始化后选择工具元数据。Codex 的本地 App Server 在实测中以 `codex-mcp-client` 连接，未声明 UI 扩展。按该名称返回 [OpenAI 全局入口](https://developers.openai.com/plugins/build/extensions#sidebar-apps)所需的 `openai/ui.entrypoints`。CLI 可能使用同一个名称，是否显示入口由宿主决定。[Antigravity](antigravity-replay.md) 保留原有的双能力检查。客户端名称和能力都不能验证用户身份。
-- **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。回看只接受读取操作，不接收输入授权、订阅或实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
-- **读取成本**　发现入口不读取历史。打开页面或刷新目录时，只读可读副本索引末尾最多 32 KiB，最多核对 20 个首轮任务。只有选择会话才定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每次最多读取 8192 个 UTF-16 码元。空闲时无轮询、文件监听或额外端口。
-- **公式**　卡片和回看页共用自包含资源。Temml 随页面传输，首次遇到公式才初始化，不从外部加载脚本。翻页重排时复用同一正文中位置、原文和显示模式不变的公式节点。独立网页仍按需加载公式模块。改动后检查两种 MCP 页面各自小于 512 KiB，并覆盖代码片段、跨页公式和失败回退。
+- **Entrypoint discovery**: `inline-server.ts` registers replay metadata after client initialization. Local Codex App Server connects as `codex-mcp-client` without advertising UI extensions, so the server emits [OpenAI global entrypoints](https://developers.openai.com/plugins/build/extensions#sidebar-apps) (`openai/ui.entrypoints`) for that client name (the CLI may share the name; whether to show an entry is up to the host). [Antigravity](antigravity-replay.md) keeps its dual-capability check. Neither client names nor capabilities authenticate a human user.
+- **Access boundaries**: `replay_collaboration` and `replay_event` are app-only. Lists and details return via `_meta`. Replay accepts read actions only—no input flags, live subscriptions, or live card keys. Replay and live cards each keep independent 32-entry binding maps, and child workers remain blocked. Connect only to trusted local hosts.
+- **Read bounds**: Discovering the entrypoint reads zero history. Opening or refreshing the list reads at most the last 32 KiB of the readable index `README.md` and checks at most 20 root turns. Only selecting a conversation locates its tail (older threads without `.tail-v1` may traverse links without writing checkpoints). History pages up to 4 turns at a time (keeping up to 16 turns mounted) and reads body chunks of at most 8,192 UTF-16 code units. Idle pages use zero polling, file watchers, or extra ports.
+- **Math**: Inline cards and replay share self-contained assets. Temml ships inline and initializes lazily on the first formula with zero external script requests. Re-rendering on pagination reuses formula nodes whose position, source, and display mode are unchanged. The standalone web viewer still lazy-loads math chunks. After edits, verify both MCP HTML resources stay under 512 KiB and cover code blocks, cross-page math, and parse-error fallbacks.
 
-## Git 工作流
+## Git Workflow
 
-小改动核对基线后直接修改，按[影响范围验证](#选择测试范围)并审阅差异。分支、合并、推送和部署各自按需进行。讨论和只读检查可直接使用本地信息。
+For small changes, verify the baseline, edit, run [targeted verification](#choosing-test-scope), and review diffs. Branching, merging, pushing, and deploying each proceed as needed. Discussions and read-only checks use local info directly.
 
-### 核对基线
+### Verifying the Baseline
 
-用 `git status --short --branch`、`git diff --stat`、`git diff --cached --stat` 和 `git worktree list` 识别已有改动和分支所在目录。未跟踪文件看状态列表。保留与本次无关的内容，范围有重叠时先核对差异和归属，不自动 stash 或重置。
+Run `git status --short --branch`, `git diff --stat`, `git diff --cached --stat`, and `git worktree list` to identify existing changes and worktrees. Preserve unrelated work, check ownership on overlaps, and never auto-stash or reset.
 
-新一轮开发默认先用 `git remote` 和 `git branch -vv` 确认目标仓库与分支，再 fetch 对应远端。功能分支可能没有上游，或只跟踪个人 fork。比较时选实际要合入的目标分支。以下示例假定原仓库是 `origin`，本地已有 `main`。
+At the start of a new cycle, confirm target remote and branch via `git remote` and `git branch -vv`, then fetch (assuming `origin` and local `main`):
 
 ```sh
 git fetch origin && git rev-list --left-right --count main...origin/main
 ```
 
-左列为本地独有提交数，右列为远端独有提交数。fetch 更新本地的远端跟踪引用，工作区和当前分支保持原样。
+The left count is local-only commits; the right is remote-only commits. Fetching updates remote-tracking refs without altering your working tree or branch.
 
-| 比较结果 | 处理方式 |
+| Comparison | Action |
 | --- | --- |
-| 两列为零 | 沿用当前基线。 |
-| 只有右列非零 | 新分支可直接基于已确认的 `origin/main` 创建。需要同步本地 `main` 且已获授权时，在它所在的工作树执行 `git merge --ff-only origin/main`。 |
-| 只有左列非零 | 先核对本地独有提交的归属，再决定是否包含在开发基线和后续推送中。 |
-| 两列都非零 | 用 `git log --left-right --oneline main...origin/main` 查看双方提交。核对依赖与冲突，按授权整合，避免直接 pull 或覆盖任何一侧。 |
+| Both zero | Proceed from current baseline. |
+| Right non-zero only | Branch directly from confirmed `origin/main`, or fast-forward local `main` (`git merge --ff-only origin/main`) when authorized. |
+| Left non-zero only | Verify ownership of local-only commits before deciding whether to build on or push them. |
+| Both non-zero | Inspect `git log --left-right --oneline main...origin/main`, check conflicts and dependencies, and integrate only as authorized—avoid blind `pull` or overwrites. |
 
-同一任务复用近期检查，长时间间隔、并行交付或收到远端更新提示时再刷新。刚克隆且基线明确时可省去重复 fetch。仅本地工作、无远端或获取失败时，基于可确认的本地提交继续独立工作，注明未核实的远端状态。依赖最新远端的步骤待核实后再做。
+Reuse recent baseline checks within the same task; refresh after long gaps, parallel deliveries, or remote updates. For local-only, remote-less, or offline work, continue from the confirmed local baseline and note unverified remote state.
 
-### 分支、并行开发与提交
+### Branches, Parallel Work, and Commits
 
-1. **选择工作目录。** 小修订可沿用合适的当前分支。需要独立评审、分阶段交付或隔离风险时考虑功能分支。会影响日常运行包、需要并行构建或长时间独立开发时优先使用单独的 worktree。按需复用，名称与数量由任务决定。新工作树只继承所选提交，依赖未提交的实现时先核对基线。
-2. **规划提交。** 按目的和依赖排序，功能与对应测试、接口说明一起交付。无关修复、重构或独立文档另组。同一文件跨组用 `git add -p`。不要为凑数量拆出无法构建的中间状态。
-3. **协调并行改动。** 多人或多个 AI 协作时，约定各自负责的文件或段落、共享接口、集成顺序和验证分工。共享文件有变化时重读相关片段。避免在同一目录同时构建或操作暂存区。交接时带上基线、改动范围和已验证结果，集成后补测接口与受影响的行为。
-4. **审阅与提交。** 指定文件暂存，检查 `git diff --cached --stat`、`git diff --cached` 和 `git diff --cached --check`。若混有他人的暂存内容，隔离本组，不能直接提交整个索引。未跟踪文件另查。排除凭据、个人策略、会话记录、日志、构建产物和依赖。提交后核对 `git log -1 --oneline` 及剩余状态。
-5. **交付。** 按仓库已有风格用简短的 `feat:`、`fix:`、`docs:` 等标题描述结果。保留用户作者身份，不自动附加 AI 署名。每当一组功能可独立验收时，主动说明是否建议合入、目标分支和验证依据。
+1. **Choose a working directory.** Small fixes can stay on an appropriate branch. Use feature branches for independent review, phased delivery, or risk isolation, and dedicated git worktrees whenever changes affect the live runtime, need parallel builds, or span long sessions. New worktrees inherit committed history only—verify baseline if depending on uncommitted work.
+2. **Plan commits.** Order by purpose and dependency, pairing code with its tests and doc updates. Separate unrelated fixes, refactors, or standalone docs (use `git add -p` when one file spans groups). Avoid unbuildable intermediate commits.
+3. **Coordinate parallel work.** Agree on file/section ownership, shared interfaces, integration order, and verification splits up front. Re-read shared files after others edit them, never build or manipulate the index concurrently in the same directory, and test boundaries after integration.
+4. **Review and commit.** Stage explicit files and inspect `git diff --cached --stat`, `git diff --cached`, and `git diff --cached --check`. Isolate your group if unrelated staged changes exist. Exclude credentials, personal policies, conversation records, logs, build artifacts, and `node_modules/`. Check `git log -1 --oneline` and remaining status after committing.
+5. **Deliver.** Use concise conventional titles (`feat:`, `fix:`, `docs:`, etc.), preserve user authorship without adding AI co-author trailers, and note recommended merge targets and verification evidence once a group is ready.
 
-本仓库目前使用原生 Git。有 `.git-project.json` 时遵循适用的 `git project` 规则，包括状态检查、分组及提交前审计。无需为普通任务初始化配置。
+This repository uses native Git. If `.git-project.json` is present, follow applicable `git project` rules; do not initialize it unnecessarily.
 
-例如，先提交能独立使用的消息路由和隔离测试，再提交使用该接口的界面、交互测试与使用说明。若两部分必须同时升级才能运行，则合为一次提交。
+### Documentation and Changelog
 
-### 文档与更新记录
+Audit docs across the entire change set before merging (or before committing directly on `main`), updating only affected entry points (and keeping English and Chinese mirrors in sync):
 
-合并前按本次交付的全部改动核对文档。若直接在主分支提交，提交前完成同一检查。仅更新受影响的入口。
+- **User-visible changes**: Record under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md#unreleased) (and [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md#尚未发布)), noting applicability, defaults, existing-session impact, and reload/permission/migration steps. Pure internal refactors need not be listed.
+- **Entry points & parameters**: Keep [README.md](../README.md) concise with top-level entry points and shortest usage; put detailed flags and boundaries in [Tool Reference](reference.md). Ensure [portable.md](portable.md) remains self-contained outside the source repo.
+- **Phases & verification**: Update status in the [Interactive Collaboration Plan](interactive-collaboration-plan.md) when milestones change, distinguishing mock runs, live native client checks, and unverified items while keeping historical records intact.
 
-- **用户能感知的变化**　写入 [CHANGELOG 的「尚未发布」](../CHANGELOG.md#尚未发布)。写明适用条件、默认行为和对已有会话的影响。涉及重载、权限或迁移时写出升级步骤。纯内部重构无需逐条记录。
-- **使用入口与参数**　[README](../README.md) 保留选择入口和最短用法，参数与边界写入[工具参考](reference.md)。独立运行包以 [portable.md](portable.md) 为首页，检查其中的操作能否脱离源码仓库完成。
-- **阶段与验证**　阶段结论改变时同步[交互计划](interactive-collaboration-plan.md)的当前状态。区分模拟测试、原生客户端实测和待验证项，保留历史实验的条件和结论。
+### Merging and Cleanup
 
-### 合并与收尾
+Before merging, recheck the [target baseline](#verifying-the-baseline), source branch, and worktrees using `git log --left-right --oneline <target>...<source>` and `git diff --stat <target>...<source>`. Confirm everything to deliver is committed, review compatibility and tests, and merge only when authorized:
 
-合并前复查[目标基线](#核对基线)、源分支及各自工作树。用 `git log --left-right --oneline <目标>...<来源>` 查看双方独有提交，用 `git diff --stat <目标>...<来源>` 查看来源自共同基线以来的改动。确认待交付内容已提交，审查兼容性和相关测试，涉及性能时对照基线。已有合并授权时再执行。
+- **Standalone feature branches**: Default to `git merge --no-ff <feature-branch>` on the target branch so feature commits and branch topology stay visible via `git log --first-parent --oneline`.
+- **Other cases**: Choose by commit graph and target conventions (e.g. `--ff-only` when syncing upstream with no local commits; verify conflicts and behavior when both sides moved).
+- Follow explicit user instructions when given. Never squash, rebase, or rewrite history without authorization.
 
-- **独立功能分支**默认在目标分支执行 `git merge --no-ff <功能分支>`。即使可以快进，也创建合并提交，保留功能提交和分叉关系。合并说明写清来源和功能，便于用 `git log --first-parent --oneline` 回顾主要交付。
-- **其他场景**按提交关系、审查需求和目标分支约定选择。例如同步上游且本地没有独有提交时，可用 `--ff-only`。双方都已推进时，先检查冲突和行为兼容性，验证整合结果。来源已完全合入时无需再合并。
-- 用户明确指定其他策略时按其要求执行。未经明确授权，不压缩提交（squash）、变基或改写历史。
+On conflicts, locate files via `git diff --name-only --diff-filter=U` and reconcile both intents line by line rather than picking one side wholesale. Even on clean auto-merges, verify shared assumptions around interfaces, defaults, and state schemas.
 
-遇到冲突时用 `git diff --name-only --diff-filter=U` 定位未解决的文件，对照双方意图逐处处理，避免整批选择某一侧。涉及权限、数据兼容性等未决取舍时保留现场，先厘清要求。即使 Git 自动合并成功，也要检查双方对同一接口、默认值和状态格式的假设。
+After merging, verify commit graph, actual diff, and status. Remember `git branch --merged` checks committed history only—before removing a worktree or branch (only when authorized), check for staged, unstaged, untracked, and ignored local data (`.state/`, `conversations/`, `guidance/`) and confirm no client, process, or collaborator still uses that directory.
 
-合并后核对目标分支的提交图、实际差异和工作树状态，按风险验证整合结果。`git branch --merged` 只能判断已提交的历史。清理前在对应工作树检查暂存、未暂存、未跟踪文件及被忽略的 `.state/`、`conversations/`、`guidance/` 等本地数据，确认没有客户端、进程或协作者仍使用该目录。仅按授权移除不再使用的工作树或分支，遇到保护提示先查原因。
+### Pushing and CI
 
-### 推送与 CI
+- **Before pushing**: Confirm push authorization, remote, and target branch. Inspect `git log --oneline --stat <remote>/<target>..HEAD` (and `git show` where needed) to ensure no sensitive files slipped in and back out. Follow target repo rules for PR vs. direct push.
+- **Remote moved**: On non-fast-forward rejection, fetch and inspect divergence; never force-push or bypass branch protections.
+- **After pushing**: Verify the remote branch commit and its [CI](#choosing-test-scope) status (untriggered, queued, passed, failed, cancelled). On failure, diagnose from the first real error and reproduce locally. Merging, releasing, and updating the daily runtime each require separate authorization.
 
-- **推送前**　明确推送授权、远端和目标分支。核对远端引用是否仍有效。已有目标分支时用 `git log --oneline --stat <远端>/<目标>..HEAD` 检查全部待推提交，按需用 `git show <提交>` 核对内容，留意中途加入又删除的敏感资料。首次推送新分支时与拟合入的基线比较。按目标仓库约定选择 PR 或直接推送。
-- **远端有变化**　遇到非快进拒绝时重新 fetch 并核对分叉。按授权处理新增提交，避免强推或绕过保护。
-- **推送后**　核对远端分支指向的提交及其对应的 [CI](#选择测试范围) 运行。区分未触发、排队、通过、失败和取消。失败时从首个有效报错定位，优先复现相关用例。合入、发布、更新日常运行包分别按授权执行。
+## Development Environment and Verification
 
-## 开发环境与验证
+Node.js 22+. Each worktree keeps its own `node_modules/`, `.test-dist/`, and `dist/`, though env vars may still point at shared state. Daily client configs, logins, and model policies live outside the repository and are not isolated by worktrees.
 
-Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist/`，也要检查环境变量是否显式指向共享状态。日常客户端配置、登录、模型开关位于仓库之外，工作树不会隔离它们。
+### Choosing Test Scope
 
-### 选择测试范围
+Default to the smallest test set from the [Change Map](#change-map) that covers your change, adding cross-module integration tests where interfaces meet. Committing, merging, or updating the daily runtime does not automatically require running the full suite locally.
 
-默认从[改动定位](#改动定位)表选能验证本次行为的最小一组用例。跨模块时补测相关接口和数据流。提交、合并、更新日常运行包本身都不要求本地跑全套。
+- **Reuse valid results**: Verify covered code, build artifacts, and environment; reuse results from the current turn, subagents, or CI on the same commit when inputs have not changed. After fixes, re-run failed cases and adjacent paths first.
+- **Expand when needed**: Follow the call chain if targeted tests expose cross-module issues. Run full `npm test` locally only when key risks cannot be covered selectively or when full verification is explicitly requested, noting the reason.
+- **Division with CI**: [GitHub Actions](../.github/workflows/ci.yml) runs `npm test` on Ubuntu + Node.js 22 on pushes to `main`, PRs, and manual dispatch. Plain Markdown and issue-form changes skip CI, while `docs/portable.md` still triggers CI because it ships in portable bundles. Let CI carry general full regression when pushing; run targeted local verification for macOS-specific and desktop UI behavior.
 
-- **复用已有结果**　核对测试覆盖的代码、构建产物和环境。相关输入未变时，复用本轮、子代理或同一提交的 CI 结果。修复后先重跑失败用例及受影响的相邻路径。新增改动只补验证缺口。
-- **扩大范围**　定向测试暴露跨模块异常时，沿调用链补测。只有关键风险难以通过定向测试覆盖，或用户、发布流程明确要求全量验证时，才在本地执行 `npm test`。执行前简要说明原因。
-- **与 CI 分工**　[GitHub Actions](../.github/workflows/ci.yml) 在推送到 `main` 或提交 PR 时用 Ubuntu 和 Node.js 22 执行 `npm test`，也可手动启动。普通 Markdown 和 Issue 表单改动通常跳过，`docs/portable.md` 会随独立包分发，仍触发 CI。计划推送时优先让 CI 承担通用全量回归，待运行的检查标为待验证。macOS 专属行为和桌面显示另做对应的定向验证。
+### Targeted Test Commands
 
-### 定向测试命令
+Run `npm ci --ignore-scripts` for initial setup, lockfile changes, or after compacting. When build artifacts already match current source, run only the `node --test` portion; build at most once per verification batch.
 
-首次开发、锁文件更新或精简后需要恢复依赖时使用 `npm ci --ignore-scripts`。用例所需的产物已与当前源码一致时，直接执行表中的 `node --test` 部分。同一批验证只构建一次。
-
-| 场景 | 在开发目录执行 |
+| Scenario | Run in Dev Directory |
 | --- | --- |
-| 仅改文档 | 检查受影响的链接、锚点、命令、示例和 `git diff --check`，无需安装依赖 |
-| 只读取 `.test-dist/` 中的模块 | `./node_modules/.bin/tsc && node --test test/result-view.test.mjs` |
-| 只读取 `dist/` 中的服务或页面 | `npm run build && node --test test/agy-replay.test.mjs` |
-| 同时依赖两种产物 | `./node_modules/.bin/tsc && node scripts/build.mjs && node --test --test-concurrency=1 test/inline.test.mjs test/viewer.test.mjs` |
-| 检查已有运行包 | `npm run check:runtime` 直接检查已有 `dist/`，无法验证尚未构建的源码 |
+| Docs only | Check affected links, anchors, commands, examples, and `git diff --check` (no `npm ci` needed) |
+| Reads compiled `.test-dist/` modules only | `./node_modules/.bin/tsc && node --test test/result-view.test.mjs` |
+| Reads bundled `dist/` server or pages only | `npm run build && node --test test/agy-replay.test.mjs` |
+| Depends on both outputs | `./node_modules/.bin/tsc && node scripts/build.mjs && node --test --test-concurrency=1 test/inline.test.mjs test/viewer.test.mjs` |
+| Verify existing runtime bundle | `npm run check:runtime` checks existing `dist/` only—does not test unbuilt source edits |
 
-只验证某个行为时，用 `node --test --test-name-pattern="standalone iframe" test/agy-replay.test.mjs` 这样的命令筛选用例。核对测试名称和实际执行数量，匹配到零项时不能报告通过。
+Filter a single test with e.g. `node --test --test-name-pattern="standalone iframe" test/agy-replay.test.mjs`; verify the executed test count is non-zero before reporting a pass.
 
-**验证要匹配风险。** 协议变更覆盖旧客户端、省略参数、显式覆盖和非法组合。状态变更覆盖取消、重连、重复事件和进程中断。权限变更覆盖拒绝路径，确认拒绝时没有启动 CLI。界面改动验证真实操作及同步，在报告中区分模拟事件、原生运行和实际可见效果。
+**Match verification to risk.** Protocol changes cover legacy clients, omitted args, explicit overrides, and invalid combinations. State changes cover cancellation, reconnects, duplicate events, and process exits. Permission changes cover deny paths and prove no CLI was spawned. UI changes verify real interactions and sync, distinguishing simulated events, native runs, and visible desktop behavior.
 
-**性能要有对照。** 保持输入和环境一致，选取相关指标，如启动次数、读取字节、回传长度、等待延迟、空闲进程或内存。比较关闭和开启功能两种情况，同时检查答案完整性。区分字符数、模型报告的 token、缓存命中和实际计费。历史数据仅见 [早期验证记录](verification-history.md)。
+**Compare performance against a baseline.** Hold inputs and environment constant and measure relevant metrics (launches, bytes read, response size, wait latency, idle processes, memory) with the feature off vs. on while verifying answer completeness. Distinguish character counts, model-reported tokens, cache hits, and actual billing. See [Early Verification History](verification-history.md) for historical numbers.
 
-### 运行包与真实测试
+### Runtime Bundles & Live Smoke Tests
 
-- `npm run portable -- ../ai-collab-runtime` 从源码独立构建到新目录，不复用旧 `dist/`。仅加入指定脚本、模板、插件描述、运行说明和带第三方声明的编译产物。禁止复制本机配置、观察笔记、状态和测试数据。`portable` 测试使用临时用户目录验证三种配置生成结果、停用和迁移后的历史续接。真实宿主加载、登录和计费另验。
+- `npm run portable -- ../ai-collab-runtime` builds a standalone runtime from source into a new directory without reusing old `dist/`. It includes only explicit scripts, templates, plugin manifests, runtime docs, and bundled outputs with third-party notices—never copying local config, observations, state, or test data. The `portable` test uses a temp home directory to verify all three client config snippets, disabling, and post-migration resumption; real host loading, login, and billing are verified separately.
+- `scripts/build.mjs` bundles server, worker, exporter, viewer, and native drivers with on-demand typography assets, preserving `dist/THIRD_PARTY_NOTICES.txt` and linked legal comments. Run `npm run compact` only when pruning after verification—it moves `node_modules/` aside, runs `test/bundle.test.mjs`, removes `node_modules/` and `.test-dist/` on pass, or restores `node_modules/` on failure.
+- Automated regressions use temp policies, mock CLIs, and isolated dirs. `npm run smoke` spends real model quota (one start + one follow-up per specified platform); confirm user authorization, platforms, exact model IDs, policy, and session capabilities first. Specify models via `AI_COLLAB_SMOKE_<UPPER_PROVIDER>_MODEL`. `--single-use` runs one turn and verifies resume rejection on supporting platforms.
 
-- `scripts/build.mjs` 将服务、worker、记录导出、查看页和原生驱动分别打包，排版资源按需加载。保留 `dist/THIRD_PARTY_NOTICES.txt` 及随包法律注释。只在验证完成且需要精简时执行 `npm run compact`。它会移走依赖，检查通过后删除 `node_modules/` 和 `.test-dist/`，失败则恢复依赖。日常运行保留 `dist/`、`guidance/` 和项目的 ESM 配置。
-- 自动回归用临时策略、模拟 CLI 和隔离目录。执行 `npm run smoke` 会消耗真实额度，默认每个指定平台发起一轮并续接一轮。先确认用户授权、平台、完整型号、许可与会话能力。按平台用 `AI_COLLAB_SMOKE_<大写平台ID>_MODEL` 指定模型。单次模式只发一轮并核验续接受阻，须先确认平台支持。
-
-真实测试前先确认运行包对应待测源码，缺少产物或产物过期时再恢复依赖并构建。下列示例互相独立，仅在需要核验对应路径时选择一条。
+Confirm `dist/` matches target source before live smoke runs (restoring dev deps and rebuilding if stale). Examples (independent—pick only what needs verification):
 
 ```sh
-AI_COLLAB_SMOKE_CODEX_MODEL='<已选模型ID>' npm run smoke -- codex
-AI_COLLAB_SMOKE_CLAUDE_MODEL='<已选模型ID>' npm run smoke -- claude
-AI_COLLAB_SMOKE_CODEX_MODEL='<已选模型ID>' AI_COLLAB_SMOKE_CLAUDE_MODEL='<已选模型ID>' npm run smoke -- --single-use codex claude
+AI_COLLAB_SMOKE_CODEX_MODEL='<selected-model-id>' npm run smoke -- codex
+AI_COLLAB_SMOKE_CLAUDE_MODEL='<selected-model-id>' npm run smoke -- claude
+AI_COLLAB_SMOKE_CODEX_MODEL='<selected-model-id>' AI_COLLAB_SMOKE_CLAUDE_MODEL='<selected-model-id>' npm run smoke -- --single-use codex claude
 ```
 
-### 更新日常运行包
+### Updating the Daily Runtime
 
-只在需要更换在用版本且已有授权时执行。独立运行包按[升级和回退说明](portable.md#升级回退和停用)操作。源码安装按以下风险点检查。
+Perform only when replacing the active installation is authorized. For portable bundles, follow [Upgrade, Rollback, and Disable](portable.md#upgrade-rollback-and-disable). For source installs:
 
-1. **确认版本和位置。** 核对客户端实际使用的 `dist/server.js`、待部署的提交和未提交差异。确认状态目录、会话副本、历史空间和共用该安装的客户端。保留登录、外部策略和环境变量。
-2. **准备切换。** 复用已验证且与待部署源码一致的产物，或在隔离目录构建。先处理待投递消息，等活动任务结束。保留可恢复的旧运行包，涉及数据格式或目录变化时先备份相关数据。
-3. **切换和验收。** 整套更新运行文件，避免新旧模块混用。逐个重载相关服务，按[接入检查](../README.md#快速开始)确认工具可发现且可调用。涉及会话时用已知任务 ID 检查历史，涉及界面时重新打开页面。无需为此发起新模型对话。
-4. **异常回退。** 先核对实际加载路径和首个错误。需要回退时恢复旧运行包并复查。若旧版无法读取新数据，保留新记录，使用升级前的独立副本验证恢复。
+1. **Confirm version and path.** Verify which `dist/server.js` clients actually execute, the target commit, any uncommitted diffs, state/conversations paths, history scopes, and all clients sharing the install. Keep logins, external policies, and env vars intact.
+2. **Prepare the switch.** Reuse verified artifacts matching target source or build in an isolated directory. Resolve pending messages and wait for active tasks to finish. Keep a restorable previous bundle and back up data before format or path changes.
+3. **Swap and verify.** Replace runtime files as a complete set (never mix old and new chunks). Reload each MCP client, verify discovery per [Quick Start](../README.md#quick-start), inspect an existing `task_id` for history, and reopen UI pages—no new model call required.
+4. **Rollback on failure.** Check the actual loaded path and first error. Restore the previous bundle if needed; if an older version cannot read new records, keep the new data intact and recover using the pre-upgrade backup in a separate directory.
 
-## 接入新平台
+## Adding a New Platform
 
-1. 先核对原生 CLI 的版本、协议和限制。在 `src/platforms.ts` 登记会话、权限及可选能力，区分已有证据、待实测和未接入。保留未指定能力时的旧行为。
-2. 在 `src/providers/` 实现 `invoke` 和 `parse`，由 `index.ts` 注册，共用协议见 `protocol.ts`。任务材料走标准输入，防止文本被当作 shell 命令。区分进程退出、工具错误、原生终态和会话 ID。
-3. 按能力接入可执行文件、模型配置、思考强度、权限和会话操作。只为已支持的操作注册驱动。平台没有等价能力时明确告知，不能默默放宽权限或重发。
-4. 同步模拟 CLI、临时策略、声明、测试、示例和 [工具参考](reference.md)。覆盖启动、续接或明确拒绝、错误、取消、长输出及禁用拦截。平台观察属于发起方可选资料，不是适配器前置条件。
+1. Inspect the native CLI's version, protocol, and limits first. Register session, permission, and optional capabilities in `src/platforms.ts`, distinguishing verified evidence, untested config, and unintegrated features while preserving default behavior when optional flags are omitted.
+2. Implement `invoke` and `parse` in `src/providers/` using `protocol.ts` and register the adapter in `index.ts`. Pass task materials via stdin so text is never interpreted as shell syntax. Distinguish process exit, tool errors, native turn completion, and session IDs.
+3. Wire binary resolution, model config, effort discovery, permissions, and session controls by capability. Register control drivers only for supported operations. Report missing native equivalents clearly rather than silently widening permissions or retrying.
+4. Update mock CLIs, temp policies, manifests, tests, examples, and [Tool Reference](reference.md) covering start, resume (or explicit rejection), errors, cancellation, long output, and policy denial. Platform observations are optional initiator notes, never an adapter prerequisite.

@@ -1,145 +1,142 @@
-# 交互式协作客户端开发计划
+# Interactive Collaboration Client Plan
 
-**当前状态**　P0–P5 均已合入 `main`。当前 Beta 已接入内嵌卡片、Codex App Server 和跨客户端回看。当前用法见[工具参考](reference.md)，升级影响见[更新记录](../CHANGELOG.md)。
+**English** | [简体中文](zh-CN/interactive-collaboration-plan.md)
 
-**开发记录**　P0–P5 的合并提交为 `47e42ac`。下文的 `43c0350` 是实验当时记录的旧版本标识，当前公开历史中无法按该编号检出。交付流程见 [开发规范](development.md#git-工作流)。
+**Current status**: Phases P0–P5 are all merged on `main`. The current Beta includes inline MCP Apps cards, Codex App Server integration, and cross-client sidebar replay. See [Tool Reference](reference.md) for current usage and [Changelog](../CHANGELOG.md) for upgrade notes.
 
-## P5 之后的接入与验收
+**Development history**: P0–P5 merged at `47e42ac`. References below to `43c0350` denote an internal commit recorded during earlier experiments that is not present in public history. See [Git Workflow](development.md#git-workflow) for delivery conventions.
 
-- **聊天卡片**　[内嵌卡片](reference.md#内嵌协作卡片)支持多轮同步、历史分页、Markdown、按需详情和暂停后恢复。可选跟随客户端配色和默认展开普通提问。用户编辑器发送前提供 5 秒撤销窗口。
-- **原生会话**　[Codex App Server](reference.md#codex-原生协作) 支持新建可续聊的原生线程，尝试设置标题和侧栏分组。支持[生成中插话](reference.md#卡片插话与撤销)的公开轮次按线程和轮次投递。其他路径仍按各自能力处理，不能由一款客户端的实测推断其他平台也支持。
-- **独立回看**　[侧栏协作回看](reference.md#侧栏协作回看)在 Codex 和 Antigravity 共用只读历史与公式排版。不同客户端各自声明入口，页面不自动跟踪生成进度。
+## Post-P5 Integrations & Verification
 
-**验收范围**
+- **Chat cards**: [Inline collaboration cards](reference.md#inline-collaboration-cards) support multi-turn sync, history paging, Markdown, on-demand details, and resume after idle pause, plus optional client theme matching and default prompt expansion. User editors provide a 5-second undo window before sending.
+- **Native sessions**: [Codex App Server](reference.md#codex-native-collaboration) creates resumable native threads and attempts to title and group them in the desktop sidebar. Active public turns supporting [in-turn corrections](reference.md#card-interjections-and-undo) steer by thread and turn ID. Other paths stay scoped to their own verified capabilities—live results on one client never imply support on another.
+- **Standalone replay**: [Sidebar Collaboration Replay](reference.md#sidebar-collaboration-replay) shares read-only history and math typesetting across Codex Desktop and Antigravity App using client-specific entrypoints without auto-tracking live generation.
 
-- **合并版本**　`c652dda` 对应的文件树通过 170 项自动化测试。用模拟会话在 315 px 和 715 px 宽的卡片上检查了布局与提问展开。
-- **分项实测**　使用独立 App Server 会话时，Codex 桌面侧栏出现了测试线程，后续轮次自动更新。从 Codex 侧栏 **More → 协作回看** 打开页面后，客户端日志记录了页面资源读取和 `replay_event` 调用。Antigravity 预览环境可打开协作回看并读取历史详情。
-- **侧栏接入**　使用 Codex 桌面端附带的 App Server 和隔离数据，验证本地 MCP 入口发现、页面读取、双向协作记录打开与私聊隔离。Codex 桌面端已确认可以查看历史记录和公式。加入字体子集前通过 171 项本地回归，随后针对字号跟随、公式排版、列表样式和窄屏滚动做了定向验证。
-- **开销对照**　使用桌面端附带的 Codex App Server 0.180.0-alpha.5.1 和本地模拟响应，关闭工具搜索，对照更新前后发送给模型的协作工具声明。两次均为 7 个工具，按紧凑 UTF-8 JSON 计均为 11,408 字节。内置公式引擎和字体子集后，卡片资源从约 180 KiB 增至 499 KiB，回看页约 504 KiB。页面资源未进入上述模型请求，未测真实计费。
-- **待验证**　核对 Codex 侧栏入口的固定方式和两个客户端的实际公式字形。在真实桌面环境中，从卡片发出本轮插话，核对同一原生线程内的消息和回答，再从协作回看确认记录。
+**Verification summary**
 
-下文按阶段保留当时的实现和验证范围。早期工具数量、未接入项和耗时均以对应实验为准。
+- **Merged snapshot**: The tree at `c652dda` passed 170 automated tests. Simulated sessions verified card layout and prompt expansion at 315 px and 715 px widths.
+- **Component live checks**: With an isolated App Server session, a test thread appeared in the Codex Desktop sidebar and updated on follow-up turns. Opening **More → 协作回看** in Codex logged resource reads and `replay_event` calls. Antigravity preview opened Collaboration Replay and inspected historical details.
+- **Sidebar integration**: Verified local MCP entrypoint discovery, page loads, cross-direction collaboration replay, and private-turn isolation using Codex Desktop's bundled App Server and isolated data. Codex Desktop confirmed history and math rendering. 171 local regressions passed before adding the font subset, followed by targeted checks on font-size inheritance, math typesetting, list styling, and narrow-viewport scrolling.
+- **Overhead comparison**: Using Codex Desktop's bundled App Server 0.180.0-alpha.5.1 with local mock responses and tool search off, tool declarations sent to the model stayed identical before and after the update: 7 tools, 11,408 bytes of compact UTF-8 JSON. Bundling the math engine and font subset grew the inline card resource from ~180 KiB to 499 KiB and the replay page to ~504 KiB; neither HTML resource enters model requests. Real billing was not measured.
+- **Still to verify**: Confirm Codex sidebar entrypoint pinning behavior and rendered math glyphs across both desktop clients. In a live desktop setup, send an in-turn correction from a card, verify the message and answer inside the same native thread, and confirm the record in Collaboration Replay.
 
-## 使用目标
+The sections below preserve each phase's original design and verification scope; earlier tool counts, unintegrated items, and timings reflect their respective experiments.
 
-用户能旁看多方讨论，明确向某个参与者或全体补充信息，也能进入单独会话接管。已有客户端仍可只用 MCP。宿主内嵌、侧栏和独立页面共用同一会话数据，按实际能力选择显示位置。平台不固定角色，CLI、运行时协议和桌面客户端分别验证。
+## Product Goals
 
-第一条完整路径是用户看到接收方正在复核材料，只给它发一条纠正，看到真实投递状态，随后在原会话得到对应答复。先验证单条消息，再扩展群发、多方管理和完整客户端操作。
+Let users watch multi-party discussions, inject targeted corrections to one or all participants, or step into a dedicated takeover session—while keeping pure-MCP usage intact for existing clients. Inline cards, sidebars, and standalone pages share the same local session data and render according to host capability. Roles are not pinned to platforms; CLIs, runtime protocols, and desktop hosts are verified independently.
 
-## 消息与控制边界
+The first end-to-end milestone is seeing a recipient review materials, sending it a single targeted correction with real delivery status, and receiving the corresponding reply in the original session—then expanding to multi-recipient messaging, multi-session management, and full operator controls.
 
-- **身份**　区分用户直接输入、AI 发言和系统事件。发送者由可信入口确定，不能靠正文里的“用户说”、模型传入的角色或可编辑标签认定。若平台只有单一输入角色，接收方仍须看到来自桥接器的明确来源说明，并标明身份保证的范围。
-- **对象**　发送前展示会话、发送者、接收者和递送方式。把可见范围与需要回复的对象分开。单聊可以沿用当前目标，多人场景目标不清时不自动广播。同平台同模型的两个会话仍能区分。
-- **私聊**　仅定向投递。若接收方随后仍会向群体共享同一上下文，应说明泄露风险。要求严格保密时，使用经核验的独立上下文，做不到则拒绝该模式。独立评审继续遵循[分阶段信息边界](collaboration-workflow.md#角色的信息分工)。
-- **投递**　分清本地排队、平台接收、进入哪一轮和该轮完成。只显示有证据的状态，超时或归属不明时先核对。重连不重发，不能凭最新一条回答判定对应关系。排队不显示为已插话。
-- **接管**　区分暂停转发、停止生成和接管后续输入。交接时处理在途消息、待发消息和控制归属。控制权未归还前，原发起方的自动发送应暂停。关闭视图不取消任务。
-- **授权**　看记录不授予写权限。用户输入、模型调用和控制操作分别校验身份、目标和权限。排队到执行之间可能发生禁用，实际发送前重新核对。既有只读链接不能因升级获得写能力。
+## Messaging & Control Boundaries
 
-## P0 · 原生能力与成本验证
+- **Identity**: Distinguish direct user input, AI turns, and system events. Sender is determined by trusted entrypoints—never inferred from prompt wording ("the user says"), model-supplied roles, or editable labels. When a platform has only a single input role, the bridge still provides clear source framing and states the scope of identity assurance.
+- **Targeting**: Display session, sender, recipient, and delivery method before sending. Separate visibility scope from who should reply. Single-party views can keep the active target; ambiguous multi-party targets never auto-broadcast. Distinguish two sessions using the same platform and model.
+- **Private turns**: Deliver only to the chosen target. Warn about disclosure risks if that recipient later shares the same native context with a group. Require an isolated context for strict confidentiality, rejecting private mode when unavailable. Independent reviews still follow [Information Division by Role](collaboration-workflow.md#information-division-by-role).
+- **Delivery**: Distinguish local queue, platform receipt, target turn assignment, and turn completion. Display only evidenced states; verify before acting on timeouts or ambiguous ownership. Reconnects never resend, never match replies merely by "latest message", and never show queued items as already delivered.
+- **Takeover**: Separate pausing forwarding, stopping generation, and taking over subsequent input. Handle in-flight turns, pending messages, and control ownership cleanly during handoff. Pause automatic initiator sends until control is released. Closing a view never cancels a task.
+- **Authorization**: Viewing never grants write rights. Validate identity, target, and permissions independently for user input, model calls, and control actions. Recheck permissions right before releasing queued sends in case policy changed in the interim. Existing read-only links must never gain write powers on upgrade.
 
-先从平台声明、现有适配器和对应测试取证，缺口再查原生协议或做小实验。Orca 仅作实现参考。覆盖至少两种不同通信机制和一个能力不完整的反例，不把某两家平台的表现推及全部平台。
+## P0 · Native Capability & Cost Verification
 
-| 实验 | 验证重点 | 通过依据 |
+Gather evidence from platform manifests, adapters, and tests first; probe native protocols or run small experiments only for gaps. Cover at least two distinct transport mechanisms plus one incomplete counterexample rather than generalizing from two platforms to all.
+
+| Experiment | Focus | Pass Criteria |
 | --- | --- | --- |
-| 会话定位 | 发起端、接收端和外部已打开会话的区分 | 用两个同型号会话验证 ID 映射，明确能否连接已有会话、原地续接或只能另开 |
-| 消息投递 | 空闲、生成中和等待授权时可用的操作 | 记录原生事件，区分即时引导、排队、下一轮续接、取消和不支持 |
-| 结果归属 | 插话、取消、断连后的结果关联 | 交错发送两条测试消息，核对回执、轮次、终态、长回复完整性和实际调用次数 |
-| 前台能力 | 宿主内嵌支持、挂载时机、用户输入通道 | 分别验证工具返回前后、只读页、断开重连和无界面客户端。记录能显示与能操作的差别 |
-| 信息与成本 | 可用事件、数据可靠性与显示开销 | 比较后台、单视图和多视图的进程、调用、回传量和延迟。文件访问、用量等不可知项留空 |
+| Session addressing | Distinguishing initiator, recipient, and external sessions | Verify ID mapping across two same-model sessions; determine attach, in-place resume, or new-session limits |
+| Message delivery | Operations valid while idle, generating, or awaiting approval | Record native events distinguishing live steer, queue, next-turn resume, cancel, and unsupported |
+| Result attribution | Linking replies after interjections, cancel, or disconnect | Interleave two messages and check receipts, turn numbers, terminal states, full long answers, and actual call counts |
+| Foreground surfaces | Inline support, mount timing, user input channels | Verify before/after tool completion, read-only pages, reconnects, and headless clients; distinguish view vs. write |
+| Info & cost | Available events, data reliability, display overhead | Compare processes, calls, payload bytes, and latency across background, single-view, and multi-view; leave unknown items blank |
 
-先用模拟 CLI 和临时状态目录。真实验证沿用用户已授权的对象与范围。缺少真实证据时保留“未验证”，不要以模拟成功代替实测。
+Use mock CLIs and temp state dirs first; live checks stay within user-authorized scope. Mark missing live evidence as unverified rather than substituting mock passes.
 
-### 首轮结论与接入顺序
+### Initial Conclusions & Sequencing
 
-**先做定向纠正，默认由用户明确选择下一轮发送。** 绑定接收会话和预期轮次，显示来源、目标和投递状态。忙时先保留草稿。用户选择排队后，发送前复核目标、轮次和模型许可，目标变化就停下。即时插话仅对能定位活动轮次、有原生回执且持有控制权的连接开放。不得静默改成另开会话、取消重跑或重复发送。
+**Start with targeted corrections defaulting to explicit next-turn delivery.** Bind the recipient session and expected turn, displaying origin, target, and delivery state. Hold drafts while busy; on explicit queue, recheck target, turn, and model policy before sending and halt if anything changed. Open in-turn steering only for connections that can address the active turn with native receipts and control ownership—never silently open a new session, cancel/rerun, or retry.
 
-优先使用已有单页展示。新增写入口需独立授权并限定作用范围，旧只读链接继续只读。用户身份不能从对话文本、客户端自报的角色或一次工具调用推断。需要保密的消息不得进入共享展示流。先用模拟端验证这些约束，再接平台特有操作。
+Build on the existing single-page viewer first. Separate authorization and scope for new write entrypoints while keeping old read-only links read-only. Never infer user identity from chat text, self-reported roles, or tool calls, and keep confidential turns out of shared streams.
 
-### 能力矩阵
+### Capability Matrix
 
-2026-12-25，macOS 15.8.2 arm64，Node.js 25.1.0，源码取自 `43c0350`。项目测试使用临时策略和模拟 CLI。协议实验使用本机原生程序、隔离目录和本机回环模拟响应，未接入真实模型。下表区分项目现状、原生实验和文档证据。
+Recorded 2026-12-25 on macOS 15.8.2 arm64, Node.js 25.1.0, source `43c0350`. Project tests used temp policies and mock CLIs; protocol experiments used local native binaries, isolated directories, and loopback mock responses without live models.
 
-| 入口 | 观察到的行为 | 对交互设计的约束 |
+| Surface | Observed Behavior | Design Constraint |
 | --- | --- | --- |
-| [现有 MCP](../src/manager.ts) 和 [worker](../src/worker.ts) | 普通任务写入一次后关闭 stdin。活动任务不接受 `continue_task`。两条同型号会话交错完成、发起端断开重连后分别续接，父任务和原生 ID 均对应。已续接的父轮拒绝再次续接 | 保留显式续聊。两次启动、两次续接和一次取消共启动 5 个模拟 CLI。被拒的两次投递没有额外启动 |
-| [Codex App Server](https://learn.chatgpt.com/docs/app-server) 0.172.0 | 控制进程用 `threadId + expectedTurnId` 调用 `turn/steer`，收到同一 `turnId`，消息的 `clientUserMessageId` 在 `userMessage.clientId` 回显。错误轮次、错会话和已结束轮次均拒绝 | 可试点同轮引导。两条输入、一个完成事件、**两次本地推理请求**。消息回执仅表明受理，不能为每条插话单独认领整轮回答 |
-| 同版 Codex，审批与外部会话 | 等待命令授权时引导被接收，审批未自动通过，`turn/interrupt` 后终态为 `interrupted`。同一临时主目录的第二个进程无法引导原轮次，恢复时提示 `already has an active writer`。原进程退出后可恢复原 ID | 审批和插话各有自己的状态。只凭会话 ID 无法接管其他进程。独立进程恢复历史不证明可以控制桌面客户端 |
-| [Claude Code](https://code.claude.com/docs/en/cli-reference) 2.1.332，双向 `stream-json` | 保持 stdin 打开，阻塞首个模拟响应并写入第二条消息。开启 `--replay-user-messages` 后依次看到第一条回显和结果、第二条回显和结果，同一会话两次请求 | 本样本支持顺序处理。未证明能修改正在生成的答案或在审批中插话。现有适配器未保持输入流 |
-| [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/) 1.6.3 | `agy acp` 握手返回协议 1，声明 list、load、resume、fork、close。无凭据的临时环境中 list 和 new 都返回 `-32000 Authentication required`。官方文档描述同轮引导与取消 | 同轮引导、审批与真实续接待授权实测。现用 `agy --no-server` 的流式输入按行开启新轮，不能套用 ACP 结论 |
-| [本地查看页](../src/viewer.ts) | 立即返回时有链接，已连接的页面可在等待调用结束前看到新问题，终态再显示答案。断开重连会回放已选会话，同一服务下的订阅者共用这些内容。向事件地址 POST 返回 404 | 首次查看需及时拿到链接。当前无写通道，也没有逐个订阅者的私聊隔离。没有视图时原有六个工具仍可运行 |
-| [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) 与同版 Codex App Server | 项目六个工具均未声明 UI。临时 MCP 工具的 `resourceUri` 可发现，启动和完成事件均带 UI 地址，能读取资源。直接调用只读模拟工具收到回执，未新增推理请求 | 协议可以传输界面资源。实际 Desktop 挂载时机、用户输入来源与侧栏控制均未验证，不能据此启用可信写操作 |
+| [Existing MCP](../src/manager.ts) & [worker](../src/worker.ts) | Normal tasks write stdin once and close. Active turns reject `continue_task`. Two interleaved same-model sessions resumed accurately after disconnect; already-continued parents rejected duplicate continuations | Keep explicit follow-ups. Two starts, two resumes, and one cancel spawned 5 mock CLIs; two rejected calls spawned 0 |
+| [Codex App Server](https://learn.chatgpt.com/docs/app-server) 0.172.0 | `turn/steer` with `threadId + expectedTurnId` returned the same `turnId` and echoed `clientUserMessageId` in `userMessage.clientId`. Wrong turn, wrong thread, and finished turn all failed | Viable for live steering pilot. Two inputs produced one completion event and **two local inference requests**. Receipts confirm acceptance only—not separate turn answers |
+| Same Codex version, approvals & external sessions | Steer accepted while awaiting command approval without auto-approving; `turn/interrupt` ended `interrupted`. A second process on the same temp home failed to steer or resume (`already has an active writer`) until the original exited | Approvals and interjections have separate states. Session ID alone cannot take over another live process; standalone resume does not prove desktop control |
+| [Claude Code](https://code.claude.com/docs/en/cli-reference) 2.1.332, bidirectional `stream-json` | Holding stdin open while blocking the first mock reply and writing a second message with `--replay-user-messages` produced first echo/result then second echo/result (two requests, same session) | Sample supports sequential processing, not proven mid-turn rewriting or approval-time steering; existing adapter closes stdin |
+| [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/) 1.6.3 | `agy acp` handshake returned protocol 1 advertising `list`, `load`, `resume`, `fork`, `close`. Unauthenticated temp runs returned `-32000 Authentication required`. Docs describe live steer and cancel | Live steer, approvals, and resume need authorized live checks; current `agy --no-server` stream-json starts one turn per line |
+| [Local Viewer](../src/viewer.ts) | Immediate return supplies a URL; connected pages see new questions before wait finishes and answers on completion. Reconnect replays selected threads; subscribers share updates. POST to events returns 404 | Deliver URLs promptly on first view. No write channel or per-subscriber private isolation; six core tools work with viewer disabled |
+| [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) with same Codex App Server | None of the six original tools declared UI. A test tool's `resourceUri` was discoverable, carried on start/finish events, and readable; calling a mock read-only tool succeeded without extra inference | Protocol transports UI resources; desktop mount timing, user input origin, and sidebar controls required live verification before enabling writes |
 
-### 显示成本基线
+### Display Cost Baseline
 
-同一份构建，每组均为 1 个受控启动、5 个相同长度的短任务和 1 个十万字符任务。使用模拟 Antigravity，0、1、2 个本地 SSE 订阅。统计短任务从开始调用到收到回答的中位耗时，字节按 UTF-8 的 MCP 工具返回文本计算，不含 JSON-RPC 外层。
+Same build; each run executed 1 controlled start, 5 equal-length short tasks, and 1 100k-char task with mock Antigravity across 0, 1, and 2 local SSE subscribers. Bytes count UTF-8 MCP tool response text excluding JSON-RPC framing.
 
-| 订阅数 | 查看进程 | 模拟 CLI 启动 | 短任务中位数 | 每条短答回传 | 长答索引回传 | 5 个短任务的 SSE 数据 |
+| Subscribers | Viewer Processes | Mock CLI Starts | Median Short Latency | Short Reply | Long Reply Index | SSE Data (5 Short Tasks) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 0 | 7 | 99 ms | 99 B | 3,582 B | 0 |
 | 1 | 1 | 7 | 99 ms | 118 B | 3,601 B | 15,670 B |
-| 2 | 1 | 7 | 101 ms | 118 B | 3,601 B | 每个订阅 15,670 B |
+| 2 | 1 | 7 | 101 ms | 118 B | 3,601 B | 15,670 B per subscriber |
 
-- 每组长答都先返回索引，分四段取回后与十万字符原文逐字一致。查看、重连和分段读取未增加模拟 CLI 启动。页面侧重连回放约 117 KB，后续应关注长会话的重复传输与权限范围。
-- 样本只反映本机短任务开销。未测浏览器渲染、真实 token、计费或缓存命中。活动文件只能报告实际捕获的事件，不能凭记录缺失判断未读。
-- 在 macOS 上，状态目录和备用临时目录都过长时，查看器拒绝创建 Unix 套接字。改用较短的私有临时目录后通过。显示失败应保留任务 ID，禁止重发任务。
+- Every long reply returned an index first and reconstructed all 100,000 characters verbatim across 4 slices. Viewing, reconnecting, and slicing triggered zero extra CLI launches. Page reconnect replay was ~117 KB, motivating later bounded paging.
+- Samples measure local short-task overhead only—not browser rendering, real tokens, billing, or cache hits.
+- On macOS, overly long state + temp paths broke Unix socket creation until switched to a shorter private temp dir. Display failures must preserve `task_id` and never resend tasks.
 
-### 复验与待核实项
+### Re-verification & Open Items
 
-按[开发规范](development.md#开发环境与验证)在隔离目录编译测试模块并打包后，运行已入库的相关回归。首轮 25 项通过。
+First regression pass of 25 tests in an isolated build directory:
 
 ```sh
 node --test --test-concurrency=1 test/mcp.test.mjs test/bundle.test.mjs test/sessions.test.mjs test/session-controls.test.mjs test/native-view.test.mjs test/antigravity.test.mjs
 ```
 
-矩阵中的协议、交错投递和开销数据来自独立临时实验。复验时隔离配置和认证，用回环响应控制首轮释放时机，分别核对原生消息 ID、终态和请求数。不能将常规回归通过视为这些实验已重跑。
+Protocol, interleaved-delivery, and cost figures above came from standalone experiments using isolated config/auth and loopback mocks; passing routine regressions does not re-run those experiments. ACP live steering, approvals, and cancellation still require user-authorized live verification.
 
-P0 阶段将宿主挂载、输入和重连列为内嵌路径的后续验证项。ACP 路径需要用户选定并放行模型，再验证生成中引导、等待授权与取消。首条定向续聊路径可先在模拟端推进，无需等待所有平台能力齐备。
+## Implementation Phases & Acceptance
 
-## 实施顺序与验收
-
-| 阶段 | 可独立检查的结果 | 需要覆盖的异常与边界 |
+| Phase | Independently Verifiable Outcome | Edge Cases Covered |
 | --- | --- | --- |
-| P1 消息路由 | 可信来源、目标会话、可见范围、回复要求和轮次关联可测试。原有任务和记录仍能读取 | 伪造用户、投递到同名会话、读取其他会话、重复递送 |
-| P2 用户介入 | 先完成单人定向纠正的最小交互，再加公开同步、私聊、排队和接管 | 平台不支持插话、等待中禁用、接管冲突、公开同步触发无关回复 |
-| P3 协作视图 | 展示消息、工具、实际可见的注入与文件活动。视图复用，按需展开，宿主不支持内嵌时仍可用 | 重开触发第二次调用、全文重复进模型上下文、无记录被误报为未读 |
-| P4 独立会话 | 按能力提供历史、模型和档位、权限、压缩及用量。说明会话连续性和操作影响 | 切换模型绕过许可、自动扩大权限、把新会话标成原会话 |
-| P5 推广与回归 | 干净环境可安装、升级和停用。验证只用 MCP 的旧用法及不同客户端的兼容性 | 依赖作者机器路径、后台空闲仍常驻新增进程、查看成本随完整历史增长 |
+| P1 Message routing | Trusted origin, target session, visibility, reply requirement, and turn linking; legacy records stay readable | Spoofed user, same-name thread collision, cross-thread reads, duplicate delivery |
+| P2 User intervention | Targeted next-turn corrections, then public notices, private turns, queueing, and takeover | Unsupported steer, disabled while waiting, takeover conflict, notice triggering unwanted reply |
+| P3 Collaboration view | Messages, tools, actual bridge framing, and file activity; view reuse, lazy details, non-inline fallback | Reopen triggering duplicate call, full text re-entering model context, missing logs misreported as unread |
+| P4 Independent sessions | Capability-gated history, model/effort, permissions, compaction, and usage with clear continuity notices | Policy bypass via model switch, silent permission widening, labeling new session as resumed |
+| P5 Distribution & regression | Clean install, upgrade, and disable; pure-MCP compatibility across clients | Author machine paths, idle leftover processes, view cost scaling with full history |
 
-### P1 验收记录
+### P1 Acceptance Record
 
-- 沿用本地任务链。每轮保留请求来源，消息和回答的对应关系由任务 ID 派生。[消息归属](reference.md#消息归属)说明来源、可见范围和回复要求。没有新增消息库、模型调用或后台轮询。
-- 完整回归 112 项通过。用临时策略和模拟 CLI 验证同名会话、错误目标、过期轮次、伪造来源、并发重复请求、旧任务续接和原生控制操作。独立只读链接覆盖实时推送、断开重连、切换总览和拒绝写入。总览仍供本地任务所有者查看，不能用作私聊隔离。
-- 同机对比在用和开发运行包。六个工具声明序列化后共 10,202 → 10,655 字节。一次短答回传均为 96 字节，十万字符长答的索引均为 3,582 字节，按需取回长度均为 100,000 字符。两组各发起两次、续接一次，各启动三次模拟 CLI。普通发起方的来源说明增加 23 个英文字符。未实测计费或缓存命中。
-- P1 仅通过内部入口模拟用户。独立操作凭据及交互界面在 P2 接入。
+- Built on local task chains with per-turn origin and task-ID-derived reply links ([Message Attribution](reference.md#message-attribution)); zero new message store, model calls, or background polling.
+- 112 regressions passed covering same-name sessions, wrong targets, stale turns, spoofed origins, duplicate concurrent requests, legacy resumes, and native controls. Read-only links verified live push, reconnect, dashboard switching, and write rejection.
+- Tool schemas grew from 10,202 → 10,655 bytes across the six tools; short reply remained 96 B, 100k index 3,582 B, full retrieval 100,000 chars, and 3 CLI launches across 2 starts + 1 resume. Initiator origin framing added 23 ASCII chars.
 
-### P2 验收记录
+### P2 Acceptance Record
 
-- 本人命令按会话授权，旧链接继续只读。已接入下一轮定向补充、排队与撤回、公开通知、私聊和接管。通知随目标的下一轮公开请求递送。P2 当时尚未接入活动轮内即时引导。私聊在本地共享显示中隐藏正文，原生历史仍在。
-- 完整模拟回归 117 项通过。覆盖伪造请求、未授权会话、重复递送、跨进程冲突、接管后进程退出、撤回与禁用、私聊回放遮盖和显式交还。WebKit 以 410 px 浅色和 342 px 深色分别验证定向补充、私聊及模拟答复，未连接真实模型。
-- 对照 P1，六个工具声明仍为 10,655 字节。相同测试的短答 96 字节、长答索引 3,582 字节，取回 100,000 字符。三轮只启动三次模拟 CLI。普通请求拼接长度不变。未开启交互时没有新增进程或轮询，续接和取消活动任务各多检查一次会话控制文件。未测实际计费或缓存命中。
+- User entry authorized per session while keeping old links read-only; added targeted next-turn input, queue/withdraw, public notices, private turns, and takeover. Active-turn steering was not yet enabled in P2.
+- 117 mock regressions passed; WebKit checked 410 px light and 342 px dark layouts without real models.
+- Tool schemas remained 10,655 B with identical short/index/launch counts; zero extra processes or polling when interaction is unused, adding one session-control file check on resume/cancel.
 
-### P3 验收记录
+### P3 Acceptance Record
 
-- 总览、单会话和本人入口复用同一展示逻辑。请求详情、工具和文件活动按需读取。文件列表保留事件状态，未报告的路径保持未知。
-- 同一组 18 轮离线样本，每轮附 30,000 字符上下文，第 10 轮回答 180,000 字符。P2 首次回放 1,267,665 字节，P3 首屏 8 轮共 3,818 字节。内容未变且携带有效进度标记时，自动重连传输 247 字节。数字仅计本地事件流，不代表模型计费变化。翻页可完整取回长答。
-- 完整离线回归 119 项通过。最后调整页头状态和路径解析后，13 项相关测试通过，覆盖断线期间新回复、重复展开复用详情、越权详情请求和私聊遮盖。独立 WebKit 窗口以 550 px 浅色和 414 px 深色通过模拟记录验证翻页、请求详情、工具与文件活动。尚未切换日常宿主或调用真实模型，原生同轮插话仍需另行验证。
-- 用 12 次进度更新对照原有内联格式，逐轮校验请求、工具详情、路径、最终长答和重新导出。大段材料与工具数据只保存一次。追加失败时仍能从内联记录恢复完整结果。
+- Unified display logic across dashboard, single-session view, and user entry; lazy-loaded request details, tool payloads, and file activity while leaving unrecorded paths unknown.
+- On an 18-turn offline sample (30k-char context per turn, 180k-char reply on turn 10), initial replay dropped from 1,267,665 B (P2) to 3,818 B for the first 8-turn page (P3), with 247 B on unchanged auto-reconnect (local SSE bytes only).
+- 119 offline regressions passed plus 13 targeted tests and WebKit checks at 550 px light and 414 px dark. Verified 12 progress writes against inline storage for single-write materials and incremental tool payload appends.
 
-### P4 验收记录
+### P4 Acceptance Record
 
-- 本人入口显示当前工作目录、模型和档位、权限、原生历史状态及平台报告的用量。手动压缩沿用原会话并等待原生确认。换模型或权限通过新建会话完成，保留原会话，不带入旧消息。
-- 模拟三种 CLI 的模型列表、动态档位和不支持的操作。覆盖禁用后拒绝启动、跨会话请求、权限扩大、错误复用原 ID 和接管期间压缩。完整离线回归 124 项通过。
-- WebKit 独立窗口验证 410 px 选择模型和档位后启动新会话，以及 355 px 深色窗口查看压缩入口。普通只读入口不加载操作面板。未测试真实账号、服务端计费或桌面宿主内嵌。
+- User entry exposes cwd, model/effort, permissions, native history state, and reported usage; manual compaction resumes the same session and awaits native confirmation; model/permission changes create a new session without carrying old history.
+- Simulated model lists, dynamic efforts, and unsupported operations across all three CLIs; 124 offline regressions passed plus WebKit checks at 410 px and 355 px dark.
 
-### P5 验收记录
+### P5 Acceptance Record
 
-- 在 macOS、Node.js 25.1.0 下用临时用户目录测试。按 Codex、Claude Code 和 Antigravity 三种配置片段启动真实 MCP stdio 服务，验证六个工具、路径含中文和空格、程序目录迁移、禁用及历史导出。接收方使用模拟 CLI。完整回归 126 项通过。未实际加载三款桌面宿主或验证其他操作系统。
-- 用 `43c0350` 的服务生成测试记录，换成解压后的独立包。10 万字符回答逐字一致，续接仍为同一原生 ID 的第 2 轮，本人入口能读取两轮和许可。仅启动两次模拟 CLI。六个工具声明合计 10,655 字节，与 P4 相同。旧版为 10,202 字节。
-- 135 轮旧记录从第 1 轮打开，首次读取 134 条后继记录，补建定位文件后再次定位读取 2 条，定位文件落后 7 轮时读取 9 条。以上只统计定位，不含初始任务及按页返回的问答。文件损坏或跨会话时回退到原任务链。
-- 模拟连接断开后，只读页和本人入口进程分别在约 90.015 秒和 90.012 秒自行退出。未启用查看时未启动查看进程。程序包无需开发依赖，不改客户端配置、许可和既有安装。
+- Tested on macOS with Node.js 25.1.0 and temp home dirs across Codex, Claude Code, and Antigravity config snippets, non-ASCII/space paths, directory migration, disabling, and history export (126 regressions passed; desktop hosts and other OSes not live-tested).
+- Migrated records from `43c0350` into the unpacked portable bundle: 100k-char reply matched verbatim, resume preserved native ID on round 2, user entry read both turns and policy, with 2 mock CLI launches and 10,655 B schemas.
+- On a 135-turn legacy thread opened from round 1: initial traversal read 134 links, reopened with `.tail-v1` in 2 link reads, and recovered a 7-turn stale checkpoint in 9 reads.
+- Viewer and user-entry processes exited ~90.015 s and ~90.012 s after last disconnect; zero viewer launched when viewing is disabled.
 
-## 进度与提交
+## Progress & Commits
 
-- 每阶段开始时按实际改动列出最小提交组和验证。优先让协议与测试先独立成立，随后提交对应操作和界面。阶段编号无需对应固定的提交数量。
-- 在关键节点比较同一任务的结果、耗时、回传和模型调用。单纯查看、切换、展开或重连带来的额外模型调用应为零。长回答保留按需读取，验证正文可完整取回。
-- 只有阶段状态、关键决策或验收结果变化时才更新本页。交付后把已验证行为同步到[工具参考](reference.md)，不把完整日志、真实会话或个人配置写进计划。
+- Plan minimal verifiable commit groups at each phase, landing protocol and tests before UI wiring.
+- Compare answers, latency, payload sizes, and model calls at key milestones; pure viewing, switching, expanding, or reconnecting must trigger zero extra model calls.
+- Update this page only when phase status, key decisions, or acceptance records change; move verified user-facing behavior to [Tool Reference](reference.md) without embedding full logs, real chats, or personal configs.

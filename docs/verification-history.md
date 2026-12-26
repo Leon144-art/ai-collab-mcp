@@ -1,22 +1,24 @@
-# 早期验证记录
+# Early Verification History
 
-下列记录按测试当时的实现和本机环境保留。工具数量、默认配置和包体积可能已变化。当前用法见 [工具参考](reference.md)，复验方法见 [开发规范](development.md#开发环境与验证)。
+**English** | [简体中文](zh-CN/verification-history.md)
 
-## 初次接入与模型调用
+The records below are preserved as observed for the implementation and local environment at the time of testing. Tool counts, defaults, and bundle sizes may have changed since. See [Tool Reference](reference.md) for current behavior and [Development Environment and Verification](development.md#development-environment-and-verification) for re-verification instructions.
 
-### 2026-11-29 本机初次验证
+## Initial Integration & Model Calls
 
-- Codex CLI 0.172.0 的真实启动和跨进程会话追问通过。
-- 临时目录中，Codex 只读模式的写入尝试被拒绝，写入模式创建了指定文件。干净上下文跳过了测试用项目 MCP 配置和 AGENTS 指令。
-- Claude Code 2.1.332 的真实启动、读取临时材料、跨进程会话追问和写入指定临时文件通过。
-- 会话策略更新后，两种 CLI 的可恢复模式各完成启动和追问；单次模式各完成一次调用，服务拒绝续接且结果仍可查询。
-- 真实事件确认了 Codex 会话累计快照，以及 Claude 本轮主循环与按模型累计值的区别。用量直接取自已有事件，未增加模型侧探测调用。
-- 后续全新 Codex 会话测试已发现工具并完成准备查询，但宿主审批策略拦截了两次启动请求，未调用接收模型；完整冷启动链路尚未验证通过。模型开关的验证使用模拟 CLI。
+### 2026-11-29 Local Initial Verification
 
-2026-11-30 在 Codex 注册 `ai-collab` 后完成五个工具的协议发现、准备查询及禁用启动拦截验证。总开关保持关闭，未新增真实模型调用。该次验证未覆盖 Claude 注册和 Codex 工具热加载。
+- Real start and cross-process follow-up passed on Codex CLI 0.172.0.
+- In a temporary directory, Codex `read-only` rejected write attempts while `workspace-write` created the requested file; `clean` context skipped test project MCP config and `AGENTS` instructions.
+- Real start, reading temporary materials, cross-process follow-up, and writing a target temp file passed on Claude Code 2.1.332.
+- After adding session policies, both CLIs completed start + resume in `resumable` mode, and each ran once in `single-use` mode where continuation was rejected while results remained readable.
+- Live events confirmed Codex session cumulative snapshots and the distinction between Claude's `turn_main_loop` and per-model cumulative `modelUsage`. Usage was parsed directly from existing events with no extra model probes.
+- A follow-up fresh Codex session discovered tools and ran guidance queries, while host approval policy blocked two launch requests before invoking the recipient model; the full cold-start flow remained unverified at that time. Model allowlist enforcement was verified with mock CLIs.
 
-## 历史扫描和运行包
+On 2026-11-30, after registering `ai-collab` in Codex, protocol discovery of the five tools then present, guidance queries, and disabled-policy launch blocking passed with the global switch off and zero real model calls. That run did not cover Claude registration or Codex tool hot-reloading.
 
-2026-11-30 性能检查后，历史记录按每批最多 8 条并行读取，恢复写入仍按原顺序执行；列表查询在释放状态锁后读取最新模型策略。临时目录中每项包含 28 KB 输出，预热后 9 轮中位数：250 项由 23.6 ms 降至 13.1 ms，1,000 项由 95.6 ms 降至 51.8 ms。该测量针对本地历史扫描，扫描量仍随历史数量增长。47 项回归测试通过。
+## History Scanning & Runtime Bundles
 
-2026-11-30 本机精简后，项目目录由约 53 MB 降至 1.3 MB；`dist/` 约 796 KB。源码、测试、锁文件和任务历史保留，48 项回归测试及移走依赖后的运行检查通过。Codex 配置和外部模型策略文件保持原样。
+After a 2026-11-30 performance check, history reads were parallelized in batches of up to 8 while recovery writes stayed sequential, and list queries moved policy reads outside the state lock. On a temporary directory with 28 KB output per entry (9 warmed runs, median): 250 entries dropped from 23.6 ms to 13.1 ms, and 1,000 entries dropped from 95.6 ms to 51.8 ms. Local history scanning still scales with total history size. 47 regression tests passed.
+
+On 2026-11-30, local compaction reduced the project directory from ~53 MB to 1.3 MB (`dist/` ~796 KB) while retaining source, tests, lockfile, and task history; 48 regression tests and dependency-free runtime checks passed with Codex config and external model policy untouched.
