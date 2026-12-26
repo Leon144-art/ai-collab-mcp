@@ -53,7 +53,7 @@ User interaction runs separately via `viewer.js --interact`, loading `interact.j
 
 ### Interface languages
 
-Keep both languages together in first-party UI code. Use `ui('中文', 'English')` for labels, and `{{中文|English}}` for static HTML text and attributes. In HTML scripts, pass two string literals or template literals. Keep expressions free of side effects. The build selects the variant before adding external renderers or user content. Use stable identifiers for comparisons and routing. Preserve original messages, paths, code and tool data.
+Keep both languages together in first-party UI code. Use `ui('Chinese label', 'English label')` for labels, and `{{Chinese label|English label}}` for static HTML text and attributes. In HTML scripts, pass two string literals or template literals. Keep expressions free of side effects. The build selects the variant before adding external renderers or user content. Use stable identifiers for comparisons and routing. Preserve original messages, paths, code and tool data.
 
 `locale.ts` resolves the server locale once. `scripts/ui-templates.mjs` compiles the templates. Each resource read loads its own template, the shared offline renderer, and replay controls only for history. There is no locale poll or model call. The standalone viewer reuses a socket per state directory and language. Run `locale`, `agy-replay` and the affected surface tests. Check both languages against the 512 KiB host limit.
 
@@ -105,8 +105,9 @@ This repository uses native Git. If `.git-project.json` is present, follow appli
 
 Audit docs across the entire change set before merging (or before committing directly on `main`), updating only affected entry points (and keeping English and Chinese mirrors in sync):
 
-- **User-visible changes**: Record under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md#unreleased) (and [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md#尚未发布)), noting applicability, defaults, existing-session impact, and reload/permission/migration steps. Pure internal refactors need not be listed.
+- **User-visible changes**: Record under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md#unreleased) (and [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md)), noting applicability, defaults, existing-session impact, and reload/permission/migration steps. Pure internal refactors need not be listed.
 - **Entry points & parameters**: Keep [README.md](../README.md) concise with top-level entry points and shortest usage; put detailed flags and boundaries in [Tool Reference](reference.md). Ensure [portable.md](portable.md) remains self-contained outside the source repo.
+- **Documentation structure.** Separate client setup from recipient requirements. Give each recipient a peer section and each conversation tool its own heading. Document app-only tools separately. When adding a platform, check every comparison table, including unsupported capabilities. Match headings, examples, UI labels and links across both languages.
 - **Phases & verification**: Update status in the [Interactive Collaboration Plan](interactive-collaboration-plan.md) when milestones change, distinguishing mock runs, live native client checks, and unverified items while keeping historical records intact.
 
 ### Merging and Cleanup
