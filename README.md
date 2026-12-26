@@ -2,6 +2,8 @@
 
 通过本地 MCP 服务委派一次任务、取得第二意见或续接原生 CLI 会话。当前支持 Codex、Claude Code 和 Antigravity（`agy`）。可从任意兼容的 MCP 客户端发起，平台与分工由用户选择。
 
+当前为 Beta 阶段。查看[更新记录](CHANGELOG.md)或[升级注意事项](CHANGELOG.md#升级注意事项)。
+
 ## 快速开始
 
 需要 Node.js 22+。只安装并登录本次要调用的 CLI。真实调用沿用该 CLI 的账号和计费方式。
@@ -29,10 +31,6 @@
 
 ## 一次协作
 
-在 Codex 侧栏保留协作记录时，先确认允许使用原生上下文，再用 `context_mode:"native"` 新建可续聊的 Codex 任务。[App Server](docs/reference.md#codex-原生协作) 会自动归入「协作」分组。运行中可通过有输入权限的卡片插话。默认的 `clean` 和已有会话沿用原路径。
-
-支持独立 MCP Apps 入口的 Antigravity App 可从 [Plugins → 协作回看](docs/antigravity-replay.md) 查看公开记录。
-
 用户已明确本次的平台和模型时直接沿用，缺少选择时先问。只传任务与必要材料，父聊天不会自动转发。默认 `read-only` 限制写入，不能保证接收方只读指定文件。独立评审前先检查[信息边界](docs/collaboration-workflow.md)和[实际权限](docs/reference.md#上下文和权限)。
 
 | 目的 | 工具 | 使用要点 |
@@ -51,17 +49,29 @@
 
 > 请用 Codex 的〈模型名〉只读评审当前项目的改动，在对话里显示协作卡片。完成后汇总发现的问题和修改建议。
 
-用户未指定显示方式时省略 `view`，采用[显示默认值](docs/reference.md#选择显示方式)。[内嵌卡片](docs/reference.md#内嵌协作卡片)可查看按 Markdown 排版的回答，向上翻阅历史，按轮展开请求、工具、文件活动、用量和运行信息。
+## 查看协作
 
-未配置显示偏好时默认后台执行。`view: true` 复用本地只读总览。只想看一条会话时，用 `get_task` 的 [`view: "conversation"`](docs/reference.md#单页查看)。可在宿主内嵌页或本机浏览器打开。页面先显示近期问答，更早的消息、请求详情、工具和[文件活动](docs/reference.md#协作对话与文件活动)按需加载。`view: "native"` 目前支持 macOS 上的 Antigravity 终端旁看。可按平台设置默认值，也可单次覆盖。查看进度无需反复向模型请求状态。本机会保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
+省略 `view` 时沿用[显示默认值](docs/reference.md#选择显示方式)。没有设置偏好时，任务在后台运行。主模型可用 `get_task` 一次等待并获取回答。
+
+| 需要 | 入口 |
+| --- | --- |
+| 在当前聊天里看进度、工具结果和历史 | 在支持 MCP Apps 的客户端选择 `view:"inline"`，再用任务 ID 调用 [`show_collaboration`](docs/reference.md#内嵌协作卡片)。右上角调色盘可开启「默认展开提问」或切换配色。 |
+| 在 Antigravity App 回看之前的协作 | 从 [Plugins → 协作回看](docs/antigravity-replay.md) 选择会话或输入 ID。页面只读，手动刷新。 |
+| 在 Codex 桌面侧栏保留原生线程 | 用户允许使用原生上下文时，新建可续聊的 Codex 任务并设置 `context_mode:"native"`。[App Server](docs/reference.md#codex-原生协作) 会尝试归入「协作」分组，可同时使用内嵌卡片。 |
+| 在本机打开只读页 | `view:true` 复用总览。只看一条会话时，给 `get_task` 传 [`view:"conversation"`](docs/reference.md#单页查看)。 |
+| 在终端旁看 Antigravity | macOS 上的 Antigravity 任务支持 `view:"native"`。这个选项只控制显示方式。 |
+
+本机保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 
 ## 用户介入
 
-在项目目录手动运行 `npm run interact -- <任务ID>`，打开终端打印的本人专用链接。请用实际任务 ID 替换占位符。可以定向补充、明确排队、公开同步、私聊或接管后续操作。在[会话](docs/reference.md#会话与独立请求)里查看用量和权限，按平台能力压缩历史或另开对话。普通 MCP 链接仍只读。私聊沿用原生历史，详见[交互入口与可见范围](docs/reference.md#用户交互入口)。
+**在卡片里插话**　挂载时加 `allow_input:true`，分别选择「发给」和「回答」。发送前有 5 秒可以撤销，也可点「立即发送」。公开的 Codex App Server 轮次显示「本轮插话」时，可直接纠正正在生成的回答。若显示「排队插话」，本轮成功结束且复核通过后才会启动下一轮。详见[卡片插话与撤销](docs/reference.md#卡片插话与撤销)。
+
+**私聊或接管**　在项目目录手动运行 `npm run interact -- <任务ID>`，将占位符换成实际任务 ID。打开终端打印的本人专用链接，可定向补充、公开同步、私聊、接管或[管理会话](docs/reference.md#会话与独立请求)。普通只读链接没有操作权限。私聊在卡片和回看中隐藏，原生会话仍保留内容。详见[交互入口与可见范围](docs/reference.md#用户交互入口)。
 
 ## 按需查阅
 
-- [报告问题或建议](https://github.com/Leon144-art/ai-collab-mcp/issues/new/choose) · [私下报告安全问题](SECURITY.md) · [参与开发](CONTRIBUTING.md) · [更新记录](CHANGELOG.md)
+- [报告问题或建议](https://github.com/Leon144-art/ai-collab-mcp/issues/new/choose) · [私下报告安全问题](SECURITY.md) · [参与开发](CONTRIBUTING.md)
 - [工具调用与示例](docs/reference.md#发起方准备与任务管理) · [会话与用量](docs/reference.md#会话历史与用量) · [显示与记录](docs/reference.md#查看问答记录) · [状态与恢复](docs/reference.md#状态并发与恢复)
 - [项目协作规则](AGENTS.md) · [开发规范与测试定位](docs/development.md) · [Git 工作流](docs/development.md#git-工作流)
 - [交互客户端开发计划](docs/interactive-collaboration-plan.md) 记录各阶段进度、原生能力和验收条件。

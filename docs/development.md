@@ -19,7 +19,8 @@
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
-| 两个用户编辑器发送缓冲、Antigravity 回看 | `send-grace.js`、`composer.html`、`inline.html`、`replay.ts`、`inline-server.ts` | `send-grace`、`agy-replay`、`inline` |
+| 消息发送前的撤销与立即发送 | `send-grace.js`、`composer.html`、`session-panel.html`、`inline.html` | `send-grace`、`inline` |
+| Antigravity 左栏回看 | `replay.ts`、`replay.html`、`replay-client.js`、`inline-server.ts`、`inline.html` | `agy-replay`、`inline` |
 | 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
 | 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
@@ -58,6 +59,14 @@
 本仓库目前使用原生 Git。有 `.git-project.json` 时遵循适用的 `git project` 规则，包括状态检查、分组及提交前审计。无需为普通任务初始化配置。
 
 例如，先提交能独立使用的消息路由和隔离测试，再提交使用该接口的界面、交互测试与使用说明。若两部分必须同时升级才能运行，则合为一次提交。
+
+### 文档与更新记录
+
+合并前按本次交付的全部改动核对文档。若直接在主分支提交，提交前完成同一检查。仅更新受影响的入口。
+
+- **用户能感知的变化**　写入 [CHANGELOG 的「尚未发布」](../CHANGELOG.md#尚未发布)。写明适用条件、默认行为和对已有会话的影响。涉及重载、权限或迁移时写出升级步骤。纯内部重构无需逐条记录。
+- **使用入口与参数**　[README](../README.md) 保留选择入口和最短用法，参数与边界写入[工具参考](reference.md)。独立运行包以 [portable.md](portable.md) 为首页，检查其中的操作能否脱离源码仓库完成。
+- **阶段与验证**　阶段结论改变时同步[交互计划](interactive-collaboration-plan.md)的当前状态。区分模拟测试、原生客户端实测和待验证项，保留历史实验的条件和结论。
 
 ### 合并与收尾
 
