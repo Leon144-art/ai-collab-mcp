@@ -8,6 +8,7 @@ import { CliEfforts, effortPattern, type ReadHelp } from './effort.js';
 import { extractEffortSuffix, indexAgyModels, listAgyModels, type AgyModelListEntry } from './providers/antigravity.js';
 
 const formats = {
+  dsh: { fields: { model: 'pinned headless profile' } },
   codex: {
     fields: { model: '--model <ID>', effort: '-c model_reasoning_effort=<level>', verbosity: '-c model_verbosity=<level>', reasoning_summary: '-c model_reasoning_summary=<mode>', auto_compact_tokens: '-c model_auto_compact_token_limit=<tokens>' },
   },
@@ -94,6 +95,10 @@ export class ModelConfiguration {
   }
 
   private async load(provider: Provider | 'codexModels'): Promise<SavedConfiguration> {
+    if (provider === 'dsh') return {
+      defaults: {}, perModel: {}, aliases: {}, snapshot: {},
+      models: [{ id: 'deepseek-official/deepseek-flash', source: 'DeepSeek-V4.1-Flash-1214 (official rolling alias)' }],
+    };
     const source = this.sources[provider]();
     const revision = this.read === readText ? await fileRevision(source.path) : 'injected';
     const cached = this.cache.get(provider);
@@ -230,6 +235,7 @@ export class ModelConfiguration {
       const entry = (await this.load('codexModels')).models.find(entry => entry.id === model);
       return result(entry?.efforts, 'model', 'models_cache.json');
     }
+    if (provider === 'dsh') return result([], 'unsupported', 'headless');
     if (provider === 'claude') return result(await this.cliEfforts.get(provider), 'cli', 'claude --help');
     if (provider !== 'antigravity') {
       const unsupported: never = provider;
@@ -280,6 +286,7 @@ export class ModelConfiguration {
   }
 
   async resolve(provider: Provider, request: ModelRequest, authorize?: (model?: string) => Promise<unknown>) {
+    if (provider === 'dsh' && (request.effort || request.model !== 'deepseek-official/deepseek-flash')) throw new Error('DSH requires the pinned model and no effort override');
     const inherited = request.inheritModelConfig !== false;
     const config = inherited ? await this.load(provider) : { defaults: {}, perModel: {}, aliases: {}, models: [], snapshot: {} } satisfies SavedConfiguration;
     const chosen = request.model ?? config.defaults.model;
@@ -320,7 +327,7 @@ export class ModelConfiguration {
         throw new Error(`Model ${model} does not advertise effort ${values.effort} in the local CLI cache.${optionsHint(cached.efforts)}`);
       }
       if (values.verbosity && cached?.supports_verbosity === false) throw new Error(`Model ${model} does not advertise verbosity support.`);
-    } else if (provider !== 'codex' && values.effort) {
+    } else if (provider !== 'codex' && provider !== 'dsh' && values.effort) {
       const levels = await this.cliEfforts.get(provider);
       if (levels && !levels.includes(values.effort)) throw new Error(`Unsupported ${provider} effort: ${values.effort}.${optionsHint(levels)}`);
       if (provider === 'antigravity' && model && levels) {

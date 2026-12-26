@@ -17,6 +17,7 @@ const common = new Set([
 const google = ['GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
   'GOOGLE_CLOUD_QUOTA_PROJECT', 'CLOUDSDK_CONFIG'];
 const scoped = {
+  dsh: new Set(['DEEPSEEK_API_KEY']),
   codex: new Set(['CODEX_HOME', 'CODEX_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL',
     'OPENAI_ORG_ID', 'OPENAI_PROJECT_ID', 'OPENAI_ORGANIZATION', 'AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_ENDPOINT']),
   claude: new Set(['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN',
@@ -28,7 +29,7 @@ const scoped = {
 } satisfies Record<Provider, Set<string>>;
 const bedrock = ['AWS_PROFILE', 'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE',
   'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK'];
-const extension = { codex: 'AI_COLLAB_CODEX_ENV_PASS', claude: 'AI_COLLAB_CLAUDE_ENV_PASS',
+const extension = { dsh: 'AI_COLLAB_DSH_ENV_PASS', codex: 'AI_COLLAB_CODEX_ENV_PASS', claude: 'AI_COLLAB_CLAUDE_ENV_PASS',
   antigravity: 'AI_COLLAB_AGY_ENV_PASS' } satisfies Record<Provider, string>;
 
 export function cliEnvironment(provider: Provider, source: NodeJS.ProcessEnv = process.env, worker = false) {

@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "ai-collab": {
+      "enabled": true,
+      "transport": "stdio",
+      "command": "node",
+      "args": ["/absolute/path/to/ai-collab-mcp/dist/server.js"],
+      "toolCallTimeoutMs": 3660000
+    }
+  }
+}

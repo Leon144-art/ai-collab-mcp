@@ -69,7 +69,7 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     const catalogResponse = await client.callTool({ name: 'get_collaboration_guidance', arguments: {} });
     assert.ok(!catalogResponse.isError);
     const catalog = JSON.parse(catalogResponse.content[0].text);
-    assert.deepEqual(catalog.participants.map(participant => participant.provider), ['codex', 'claude', 'antigravity']);
+    assert.deepEqual(catalog.participants.map(participant => participant.provider), ['codex', 'claude', 'antigravity', 'dsh']);
     assert.ok(catalog.participants.every(participant => participant.observations === undefined));
     assert.equal(catalog.model_access_policy.editable_via_mcp, false);
     const operationResponse = await client.callTool({ name: 'get_collaboration_guidance', arguments: { recipient: 'claude', operation: 'compact' } });
@@ -90,7 +90,7 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     const delivery = JSON.parse((await client.callTool({ name: 'get_collaboration_guidance', arguments: { topic: 'delivery' } })).content[0].text);
     assert.equal(delivery.delivery.mode, 'pending_tool_response');
     assert.equal(delivery.delivery.unsolicited_model_wakeup, false);
-    assert.deepEqual(delivery.delivery.default_views, { codex: false, claude: false, antigravity: false });
+    assert.deepEqual(delivery.delivery.default_views, { codex: false, claude: false, antigravity: false, dsh: false });
     for (const invalid of ['{', '{"providers":{"antigravity":"true"}}', '{"providers":{"unknown":true}}']) {
       await writeFile(viewDefaults, invalid);
       const bad = await client.callTool({ name: 'start_task', arguments: {

@@ -101,12 +101,12 @@ server.registerTool('get_collaboration_guidance', {
 
 server.registerTool('start_task', {
   description: 'Start with the user’s chosen provider and model in this chat. Ask if unclear. Send only relevant evidence, preferably paths and symbols. '
-    + 'No parent history or observations attached. Clean and read-only do not hide files. No recursive delegation. Launch without waiting to show a live card. On view=inline call show_collaboration once, then get_task for answers.',
+    + 'No parent history attached. resume_session_id reuses the recipient’s private context only after local confirmation. Clean and read-only do not hide files. No recursive delegation. Launch without waiting to show a live card. On view=inline call show_collaboration once, then get_task for answers.',
   inputSchema: startSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(async () => {
   extra.signal.throwIfAborted();
-  const report = await manager.start(input, view);
+  const report = await manager.start(input, view, extra.signal);
   return startedResponse(report, wait_seconds, wait_until_done, extra.signal, report.view === true);
 }));
 

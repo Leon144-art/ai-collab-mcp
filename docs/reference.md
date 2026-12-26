@@ -6,6 +6,24 @@
 
 按工具查阅 [get_collaboration_guidance](#get_collaboration_guidance按需) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [control_session](#control_session按需原生操作) · [cancel_task](#cancel_task)
 
+## DeepSeek Harness
+
+作为发起方，在构建后运行 `node scripts/client-config.mjs dsh`，把输出的 `servers.ai-collab` 合并到 DSH 的 `mcp-manager.config.servers` 下，保留其他服务。重新加载客户端。各端指向同一服务和状态目录即可共享协作记录。
+
+作为接收方，在 DSH 的 Models 页面为 `deepseek-official` 保存凭据，或在 MCP 服务环境中设置 `DEEPSEEK_API_KEY`。默认仅 DSH 子进程接收该变量。协作任务通过临时配置层启用 DSH 内置的本地凭据插件，已保存的凭据优先于环境变量。此设置不修改全局 headless 配置。请使用支持 `headless --patch --json` 的 DSH。若服务进程找不到 `dsh`，请在各发起端的 MCP 环境中设置 `AI_COLLAB_DSH_BIN` 为可执行文件的绝对路径。保留构建输出中的 `dsh-readonly.yml`。
+
+由用户在已启用的模型策略的 `models` 中加入 `"dsh": {"deepseek-official/deepseek-flash": true}`。发起时使用 `provider: "dsh"` 和 `model: "deepseek-official/deepseek-flash"`。[官方模型表](https://api-docs.deepseek.com/quick_start/pricing/)中该别名当前对应 DeepSeek-V4.1-Flash-1214，后续可能更新。
+
+DSH 接收任务仅支持 clean、只读、可续聊模式，不支持网页、Shell、写入、effort 或原生旁看。只读不保证只能读取工作目录。协作监控显示工具状态和最终回复，最近一步的用量不能当作全程总量。
+
+## 指定已有会话
+
+在 macOS 上首次调用 `start_task` 时可传 `resume_session_id`。Codex 和 Antigravity 使用 CLI 可识别的 UUID，DSH 使用 `session-UUID`。请确认会话空闲且目录一致。仅支持 clean、只读、可续聊，首次消息最多 600 字符，不附加 context、会话名或原生旁看。核对本机弹窗后确认。DSH 会应用所选模型和权限。
+
+确认框列出目标会话、工作目录、额外工具权限、调用方填写的发起模型和首次消息。首次接入时，CLI 返回匹配的会话 ID 后才显示回复和工具记录。若直到任务结束都未确认 ID，先检查原生会话中是否已收到消息，再按需用 `start_task` 重新确认接入，避免重复发送。使用了 `request_id` 时请为新请求换一个 ID。
+
+接入成功后使用最新任务的 `task_id` 调用 `continue_task`。已有历史可能影响回答，协作记录从接入时开始。CLI 续聊不保证桌面窗口同步，也无法阻止其他客户端同时写入。
+
 ## 模型开关
 
 外部策略文件默认为 `~/.config/ai-collab-mcp/model-policy.json`。服务只读该文件；首次安装时由使用者参考 [策略示例](../examples/model-policy.json) 创建，运行时不会自动创建、修复或启用。初始总开关为关闭：

@@ -82,6 +82,10 @@ async function run(taskId: string) {
   });
   if (!task) return;
 
+  // Some CLIs report the session ID only at the end. Keep their bounded
+  // output in memory until the first attachment is confirmed. Never persist
+  // a preview, tool payload or answer from an unidentified session.
+  const beforeAttach = task.round === 1 && task.resumeSessionId ? { ...task } : undefined;
   let exit: { code: number | null; error?: string } = { code: null };
   let timeout: NodeJS.Timeout | undefined;
   let poll: NodeJS.Timeout | undefined;
@@ -248,7 +252,8 @@ async function run(taskId: string) {
             if (task.reportedModel) modelPolicy.check(policy, task.provider, task.reportedModel, task);
             policyCheckedAt = performance.now();
           }
-          if (!dirty || requestedStatus || performance.now() - lastProgressWrite < (task.inlineView ? 450 : 1000)) return;
+          if (!dirty || requestedStatus || (beforeAttach && !task.sessionId) ||
+              performance.now() - lastProgressWrite < (task.inlineView ? 450 : 1000)) return;
           dirty = false;
           // Only this live worker owns progress. Cancellation uses a separate marker, and
           // finalization waits for pendingPoll before acquiring the shared lock.
@@ -271,6 +276,18 @@ async function run(taskId: string) {
       if (await cancelled() && !requestedStatus) requestedStatus = 'cancelled';
       // The group can still contain descendants after the CLI process has exited.
       if (requestedStatus) signalGroup('SIGKILL');
+      if (beforeAttach && !task.sessionId) {
+        beforeAttach.status = requestedStatus ?? 'failed';
+        beforeAttach.finishedAt = new Date().toISOString();
+        beforeAttach.executionMs = task.executionMs;
+        beforeAttach.exitCode = exit.code;
+        beforeAttach.continuationError = task.continuationError;
+        if (beforeAttach.status !== 'cancelled') {
+          beforeAttach.error = diagnostic(stopError ?? exit.error ?? 'Provider did not confirm the requested session ID.');
+        }
+        await store.write(beforeAttach);
+        return;
+      }
       if (task.operation === 'compact' && !requestedStatus && !providerError && exit.code === 0) {
         if (task.compaction?.trigger === 'manual') task.result = 'Native session compaction completed.';
         else providerError = `Native compaction was not confirmed${task.result ? ': ' + task.result.slice(0, 500) : '.'}`;

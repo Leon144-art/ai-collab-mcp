@@ -555,7 +555,7 @@ function paint(panel,part,data,row){
     if(!data.reports.length)hint('平台未返回用量');
     for(const r of data.reports){
       node(panel,'b',(scope[r.scope]||r.scope)+' · '+(r.report_status==='final'?'最终':'进行中')+' · Token');
-      fieldList(panel,[['模型',r.model],[r.input_basis==='includes_cache'?'输入（含缓存）':'输入（不含缓存）',r.input_tokens],
+      fieldList(panel,[['模型',r.model],[r.input_basis==='unknown'?'输入（缓存口径未知）':r.input_basis==='includes_cache'?'输入（含缓存）':'输入（不含缓存）',r.input_tokens],
         ['输出',r.output_tokens],['缓存读取',r.cache_read_input_tokens],['缓存写入',r.cache_write_input_tokens],['推理',r.reasoning_output_tokens]]);
     }
   }else{

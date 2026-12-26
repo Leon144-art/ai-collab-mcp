@@ -726,7 +726,7 @@ test('new tasks honor inline defaults, explicit overrides and resume inheritance
     };
     const settings=async()=>(await call('get_collaboration_guidance',{topic:'delivery'})).delivery.default_views;
     const launch={provider:'antigravity',cwd:dir,model:'fixture-model',prompt:'review',inherit_model_config:false};
-    assert.deepEqual(await settings(),{codex:false,claude:false,antigravity:'inline'});
+    assert.deepEqual(await settings(),{codex:false,claude:false,antigravity:'inline',dsh:false});
     const started=await call('start_task',launch);
     assert.equal(started.view,'inline');
     assert.match(started.view_hint,/show_collaboration/);
@@ -740,7 +740,7 @@ test('new tasks honor inline defaults, explicit overrides and resume inheritance
     assert.equal(off.view_url,undefined);
     assert.equal(await readFile(defaults,'utf8'),config);
     await writeFile(defaults,JSON.stringify({default:'inline',providers:{antigravity:false,claude:'native'}}));
-    assert.deepEqual(await settings(),{codex:'inline',claude:'native',antigravity:false});
+    assert.deepEqual(await settings(),{codex:'inline',claude:'native',antigravity:false,dsh:'inline'});
     // Simulate a long gap without holding a live watch or sleeping for 35 seconds.
     const path=join(dir,started.task_id,'task.json');
     const previous=JSON.parse(await readFile(path,'utf8'));

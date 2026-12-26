@@ -46,6 +46,12 @@ test('portable runtime installs cleanly, changes clients and directories without
     assert.deepEqual(service.args,[join(base,'dist/server.js')]);
     return service;
   };
+  const dsh = JSON.parse(run(home, join(first, 'scripts/client-config.mjs'), 'dsh')).servers['ai-collab'];
+  assert.equal(dsh.command, process.execPath);
+  assert.deepEqual(dsh.args, [join(first, 'dist/server.js')]);
+  const profile = await readFile(join(first, 'dist/dsh-readonly.yml'), 'utf8');
+  assert.match(profile, /model: deepseek-flash/);
+  assert.match(profile, /id: credentials\s+disabled: false/);
   const use = async (base,host,check) => {
     const { command, args }=config(base,host);
     const client=new Client({name:'clean-stdio',version:'1'});

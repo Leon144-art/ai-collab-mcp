@@ -2,8 +2,8 @@ import { access, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const host = process.argv[2];
-if (!['codex', 'claude', 'antigravity'].includes(host)) {
-  console.error('Usage: node scripts/client-config.mjs codex|claude|antigravity');
+if (!['codex', 'claude', 'antigravity', 'dsh'].includes(host)) {
+  console.error('Usage: node scripts/client-config.mjs codex|claude|antigravity|dsh');
   process.exit(1);
 }
 const entry = fileURLToPath(new URL('../dist/server.js', import.meta.url));
