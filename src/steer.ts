@@ -7,7 +7,7 @@ import type { Task } from './types.js';
 type Input = { source: 'user' | 'card'; prompt: string };
 const windows = process.platform === 'win32';
 const pathFor = (key: string) => windows ? '\\\\.\\pipe\\ai-collab-' + key : '/tmp/ai-collab-' + key + '/input';
-const uncertain = ui('未确认同轮插话，请检查原会话。不会自动重试或另开一轮。', 'Delivery could not be confirmed. Check the original session. No automatic retry or new turn.');
+const uncertain = () => ui('未确认同轮插话，请检查原会话。不会自动重试或另开一轮。', 'Delivery could not be confirmed. Check the original session. No automatic retry or new turn.');
 
 // The task directory can exceed Unix socket path limits. Use a private, short-lived
 // directory and a random capability kept only in the worker's local task record.
@@ -66,7 +66,7 @@ export async function sendSteer(task: Task, input: Input, signal?: AbortSignal) 
   if (!key || !/^[a-f0-9-]{36}$/.test(key)) throw new Error(ui('本轮暂不可插话，请刷新。', 'Input is unavailable for this turn. Refresh to check.'));
   await new Promise<void>((resolve, reject) => {
     const socket = createConnection({ path: pathFor(key), signal });
-    const fail = () => { socket.destroy(); reject(new Error(uncertain)); };
+    const fail = () => { socket.destroy(); reject(new Error(uncertain())); };
     socket.on('error', fail);
     socket.setTimeout(6000, fail);
     socket.once('connect', () => socket.end(JSON.stringify({ key, task: task.id, ...input })));

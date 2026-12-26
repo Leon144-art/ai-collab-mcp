@@ -4,9 +4,9 @@ export { inlineIdleMs } from './types.js';
 
 // Plain text projections of recorded events. No evaluation, file lookups or extra model calls.
 const labels = {
-  read: ui('读取', 'Read'), edit: ui('编辑', 'Edit'), write: ui('写入', 'Write'), change: ui('变更', 'Change'),
-  list: ui('列出目录', 'List directory'), find: ui('查找文件', 'Find files'), grep: ui('搜索内容', 'Search'),
-  command: ui('运行命令', 'Run'), search: ui('搜索网页', 'Search the web'), fetch: ui('访问网页', 'Fetch'),
+  read: () => ui('读取', 'Read'), edit: () => ui('编辑', 'Edit'), write: () => ui('写入', 'Write'), change: () => ui('变更', 'Change'),
+  list: () => ui('列出目录', 'List directory'), find: () => ui('查找文件', 'Find files'), grep: () => ui('搜索内容', 'Search'),
+  command: () => ui('运行命令', 'Run'), search: () => ui('搜索网页', 'Search the web'), fetch: () => ui('访问网页', 'Fetch'),
 };
 const groups = new Map<string, keyof typeof labels>();
 for (const [action,names] of [
@@ -16,12 +16,12 @@ for (const [action,names] of [
   ['command','command_execution run_command bash shell'], ['search','web_search websearch search_web'],
   ['fetch','web_fetch webfetch read_url_content'],
 ] as const) for (const name of names.split(' ')) groups.set(name,action);
-const rangePrefix = ui(' · 第 ', ' · L');
-const pathLabel = ui('路径', 'Path');
+const rangePrefix = () => ui(' · 第 ', ' · L');
+const pathLabel = () => ui('路径', 'Path');
 const parametersByName = new Map([['file_path',pathLabel],['path',pathLabel],['absolutepath',pathLabel],['targetfile',pathLabel],
-  ['startline',ui('起始行','Start line')],['endline',ui('结束行','End line')],['limit',ui('数量限制','Limit')],
-  ['offset',ui('偏移量','Offset')],['query',ui('查询','Query')],['pattern',ui('模式','Pattern')],
-  ['command',ui('命令','Command')],['commandline',ui('命令','Command')],['cwd',ui('工作目录','Working directory')],['url',ui('网址','URL')]]);
+  ['startline',() => ui('起始行','Start line')],['endline',() => ui('结束行','End line')],['limit',() => ui('数量限制','Limit')],
+  ['offset',() => ui('偏移量','Offset')],['query',() => ui('查询','Query')],['pattern',() => ui('模式','Pattern')],
+  ['command',() => ui('命令','Command')],['commandline',() => ui('命令','Command')],['cwd',() => ui('工作目录','Working directory')],['url',() => ui('网址','URL')]]);
 
 const structured=/^\s*[\[{]/;
 function parse(text: string) {
@@ -46,13 +46,13 @@ export function actionTitle(name: string, input?: string) {
   else if (['find','grep','search'].includes(action)) target=args?.query ?? args?.Query ?? args?.pattern ?? args;
   else if (typeof file==='string') target=basename(file);
   const subject=typeof target==='string' ? compact(target) : '';
-  const label=labels[action];
+  const label=labels[action]();
   if (!subject) return ['read','edit','change','write'].includes(action) ? label+ui('文件', ' file') : label;
   let suffix=Array.isArray(value)&&value.length>1 ? ui(` 等 ${value.length} 项`, ` · ${value.length} items`) : '';
   if (action==='read') {
     const start=args.StartLine ?? args.start_line, end=args.EndLine ?? args.end_line;
     if (Number.isSafeInteger(start)&&start>0&&Number.isSafeInteger(end)&&end>=start)
-      suffix=rangePrefix+start+(end===start?'':'–'+end)+ui(' 行', '');
+      suffix=rangePrefix()+start+(end===start?'':'–'+end)+ui(' 行', '');
   }
   return label+' '+subject+suffix;
 }
@@ -77,10 +77,10 @@ export function parameters(input: string, title: string) {
   const value=parse(input);
   if (typeof value==='string') return structured.test(value) || title.endsWith(compact(value,130)) ? [] : [[ui('输入', 'Input'),compact(value,130)]];
   if (Array.isArray(value)) return [[ui('输入', 'Input'),value.length+ui(' 项', ' items')]];
-  const range=title.includes(rangePrefix);
+  const range=title.includes(rangePrefix());
   return Object.entries(value).filter(([key])=>!range||!/^(start|end)_?line$/i.test(key)).slice(0,4).map(([key,v])=>{
-    const label=parametersByName.get(key.toLowerCase()) ?? compact(key,22);
+    const label=parametersByName.get(key.toLowerCase())?.() ?? compact(key,22);
     const text=Array.isArray(v) ? v.length+ui(' 项', ' items') : v && typeof v==='object' ? Object.keys(v).length+ui(' 个字段', ' fields') : compact(String(v),100);
     return [label,text];
-  }).filter(([label,text])=>label===pathLabel||!text||!title.endsWith(text));
+  }).filter(([label,text])=>label===pathLabel()||!text||!title.endsWith(text));
 }

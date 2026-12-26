@@ -1,3 +1,4 @@
+import './fixtures/chinese-ui.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork, spawn } from 'node:child_process';
@@ -81,7 +82,7 @@ async function setup(t) {
   }
   async function shared(task) {
     const socket = join(stateDir, 's');
-    const child = fork(resolve('dist/viewer.js'), [socket], { cwd:stateDir,env:{CODEX_HOME:cwd},execArgv:[] });
+    const child = fork(resolve('dist/viewer.js'), [socket], { cwd:stateDir,env:{CODEX_HOME:cwd, AI_COLLAB_LOCALE:'zh-CN'},execArgv:[] });
     processes.push(child);
     await once(child,'message');
     child.disconnect();
