@@ -4,9 +4,9 @@
 
 ## Unreleased
 
-**Target version 0.2.0 · Beta**
+**Target version 0.3.0 · Beta**
 
-This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle now report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
+This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle all report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
 ### Collaboration & Sessions
 
@@ -53,7 +53,9 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Upgrade Notes
 
-This update changes inline card and replay page resources. Reload your MCP server and reopen views to load the new assets; already-open views do not hot-swap. For cross-client sidebar replay, confirm both clients point to the same state directory and history scope.
+If you used a 0.2.0 development build, start a new session to try the default manual review mode. Existing sessions keep their approval settings and can resume without migrating your history.
+
+Reload your MCP server and reopen the inline card or replay page to load the updated interface. For cross-client sidebar replay, confirm both clients point to the same state directory and history scope.
 
 - **Source installs**: Wait for active tasks to finish and resolve pending messages. After updating source, rebuild per [Quick Start](README.md#quick-start) and reload each MCP server using that directory. Restarting loses undelivered queued messages; reattach old cards with the existing `task_id`.
 - **Portable bundles**: Verify state and readable record paths before switching install directories or history scopes. See [Upgrade, Rollback, and Disable](docs/portable.md#upgrade-rollback-and-disable).
