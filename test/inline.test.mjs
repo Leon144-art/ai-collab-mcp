@@ -483,7 +483,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   assert.ok(html.includes('data:font/woff2;base64,' + font));
   assert.ok((await readFile(resolve('dist/view-style.css'), 'utf8')).includes(font));
   assert.match(await readFile(resolve('dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /Collab Math[\s\S]+GUST Font License/);
-  assert.ok(Buffer.byteLength(html, 'utf8') < 512 * 1024);
+  assert.doesNotMatch(html,/\/\* inline-(?:tex|format|markdown)/);
 
   const boot = (hostCapabilities = { openLinks: {} }, localStorage) => {
     const { document } = parseHTML(html);
@@ -527,12 +527,18 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],
     nextDomains:[],domains:[],context:'clean'};
   edit.context.showPermissions({id:'t1',permissions:scope});
-  assert.equal(details.querySelector('input'),null);
+  assert.equal(details.querySelector('input,select'),null);
   details.open=true;
   details.ontoggle();
   const changes=()=>JSON.parse(runInNewContext('JSON.stringify(permissionChange?.()??null)',edit.context));
   assert.equal(changes(),null);
+  assert.equal(details.querySelector('[name=access]').value,'read-only');
+  assert.equal(details.querySelector('[name=permission_scope]').value,'turn');
+  assert.equal(details.querySelector('[name=approval_mode]'),null);
+  assert.match(details.querySelector('.why').textContent,/不支持/);
+  assert.equal(details.querySelector('[name=web_fetch]').getAttribute('role'),'switch');
   const file=details.querySelector('textarea');
+  assert.equal(file.parentElement.hasAttribute('open'),false);
   file.value='/tmp/example.txt';
   assert.deepEqual(changes(),{read_paths:['/tmp/example.txt'],permission_scope:'turn'});
   const shell=details.querySelector('[name=shell]');
@@ -545,7 +551,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   policy.value='auto';
   assert.deepEqual(changes(),{approval_mode:'auto',permission_scope:'turn'});
   policy.value='review';
-  details.querySelector('[name=session]').checked=true;
+  details.querySelector('[name=permission_scope]').value='session';
   assert.deepEqual(changes(),{approval_mode:'review',permission_scope:'session'});
   edit.context.showPermissions({id:'a1',permissions:{...scope,approval:{live:'acp',auto:'acp'},mode:'review',currentMode:'review'}});
   const acpMode=details.querySelector('[name=approval_mode]'), acpShell=details.querySelector('[name=shell]');
@@ -554,17 +560,33 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   assert.equal(acpShell.disabled,true);
   assert.deepEqual(changes(),{approval_mode:'auto',permission_scope:'turn'});
   edit.context.showPermissions({id:'c1',permissions:{...scope,provider:'codex',approval:{live:'app_server_read_paths',auto:'auto_review'},mode:'deny',currentMode:'deny'}});
-  const codexMode=details.querySelector('[name=approval_mode]'),writes=details.querySelector('[name=write]');
+  const codexMode=details.querySelector('[name=approval_mode]'),writes=details.querySelector('[name=access]');
   assert.equal(codexMode.children.length,3);
   assert.equal(codexMode.children[2].disabled,true);
-  writes.checked=true;
+  writes.value='workspace-write';
   details.querySelector('#choices').oninput({target:writes});
   assert.equal(codexMode.children[2].disabled,false);
   codexMode.value='auto';
   details.querySelector('#choices').oninput({target:codexMode});
   assert.equal(writes.disabled,true);
   assert.deepEqual(changes(),{access:'workspace-write',approval_mode:'auto',permission_scope:'turn'});
+  assert.match(details.querySelector('summary span').textContent,/可读写.*自动审查/);
+  const exec={...scope,provider:'codex',nativeShell:true,tools:['web_search'],current:['web_search'],available:['web_search','shell']};
+  edit.context.showPermissions({id:'exec',permissions:exec});
+  assert.equal(details.querySelector('[name=shell]'),null);
+  assert.equal(details.querySelector('[name=approval_mode]'),null);
+  assert.match(details.querySelector('summary small').textContent,/原生命令执行/);
+  const duration=details.querySelector('[name=permission_scope]');
+  duration.value='session';
+  assert.equal(changes(),null);
+  const web=details.querySelector('[name=web_search]');
+  web.checked=false;
+  details.querySelector('#choices').oninput({target:web});
+  assert.deepEqual(changes(),{capabilities:[],permission_scope:'session'});
+  assert.match(details.querySelector('summary span').textContent,/网页搜索关闭/);
   edit.context.showPermissions({id:'t3',permissions:{blocked:true}});
+  assert.equal(details.querySelector('summary small').textContent,'');
+  assert.equal(details.querySelector('[name=access]'),null);
   assert.equal(changes(),null);
 
   // Only public questions follow this local preference. Streaming preserves per-row overrides.

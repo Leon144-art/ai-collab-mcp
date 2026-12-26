@@ -16,13 +16,20 @@ function editor(kind, patch = {}) {
   const { document, Event } = parseHTML(card ? inline :
     '<html><body><span class="readonly"></span>' + composer + '</body></html>');
   const el = selector => document.querySelector(selector);
-  for (const select of document.querySelectorAll('select')) {
-    let value = select.options[0].value;
+  function wireSelect(select) {
+    let value = select.options[0]?.value;
     Object.defineProperties(select, {
       value:{get:() => value, set:v => { value = v; }},
       selectedOptions:{get:() => [...select.options].filter(o => o.value === value)},
     });
   }
+  for (const select of document.querySelectorAll('select')) wireSelect(select);
+  const create = document.createElement.bind(document);
+  document.createElement = (tag,...args) => {
+    const element = create(tag,...args);
+    if (tag === 'select') wireSelect(element);
+    return element;
+  };
   let now = 0, serial = 0;
   const timers = new Map(), sent = [], events = {};
   const ctx = createContext({
@@ -146,6 +153,30 @@ test('inline rechecks steering without invalidating matching streaming progress'
   assert.equal(page.sent.length,1);
   assert.equal(page.sent[0].params.arguments.steer,true);
   assert.equal(page.sent[0].params.arguments.task,'t1');
+});
+
+test('permission panel edits cancel the countdown and travel only with a new recipient turn',()=>{
+  const page=editor('inline',{permissions:{provider:'codex',context:'clean',nativeShell:true,access:'read-only',
+    current:['web_search'],tools:['web_search'],available:['web_search','shell'],domains:[],nextDomains:[]}});
+  page.run("to.value='b';reply.value='b';showPermissions(task);permissions.open=true;permissions.ontoggle();updateRoute()");
+  const change=(name,value)=>{
+    const target=page.el('[name='+name+']');
+    if(typeof value==='boolean')target.checked=value;
+    else target.value=value;
+    page.el('#choices').oninput({target});
+  };
+  page.start();
+  change('access','workspace-write');
+  page.advance(5000);
+  assert.equal(page.sent.length,0);
+  change('web_search',false);
+  change('permission_scope','session');
+  page.el('#permissions').open=false;
+  assert.match(page.el('#permissions summary span').textContent,/可读写.*关闭.*后续沿用/);
+  page.start();
+  page.advance(5000);
+  assert.equal(page.sent.length,1);
+  assert.deepEqual(page.sent[0].params.arguments.permissions,{access:'workspace-write',capabilities:[],permission_scope:'session'});
 });
 
 test('inline holds host-only messages and sends nothing to the recipient', () => {
@@ -293,4 +324,48 @@ test('permission dialog combines high-impact changes and resets for ordinary rea
   assert.ok(!dialog.textContent.includes('Scope risk'));
   dialog.oncancel({...trusted,preventDefault(){}});
   assert.equal(page.sent[1].params.arguments.action,'deny');
+});
+
+test('one-click stop cancels send grace, binds the pressed turn and waits for the worker',async()=>{
+  const page=editor('inline',{status:'running',canStop:true});
+  const stop=page.el('#stop-turn');
+  page.run('showStop(current)');
+  assert.equal(stop.hidden,false);
+  await stop.onclick({isTrusted:false});
+  stop.onpointerdown();
+  page.run("current={...current,id:'t2',round:2};showStop(current)");
+  await stop.onclick({...trusted,detail:1});
+  assert.equal(page.sent.length,0);
+  page.start();
+  stop.onpointerdown();
+  void stop.onclick({...trusted,detail:1});
+  void stop.onclick(trusted);
+  page.advance(5000);
+  assert.equal(page.sent.length,1);
+  assert.equal(page.sent[0].params.name,'inline_message');
+  assert.deepEqual(page.sent[0].params.arguments,{key:'key',task:'t2',action:'stop'});
+  assert.equal(page.el('#state').textContent,'正在停止');
+  assert.equal(stop.disabled,true);
+  assert.ok(page.el('#send-grace').hidden);
+  page.run("current={...current,canStop:false,status:'cancelled'};showStop(current);updateRoute()");
+  assert.ok(stop.hidden);
+  assert.match(page.el('#note').textContent,/已停止.*不会回滚/);
+  page.run("current={...current,status:'running',id:'t3',canStop:true};replay={};showStop(current)");
+  assert.ok(stop.hidden);
+});
+
+test('routing hints separate initiator context, immediate replies and the recipient queue',()=>{
+  const page=editor('inline');
+  const text=()=>page.el('#note').textContent;
+  page.run("senderName='Gemini';receiverName='GPT';to.value='ab';reply.value='b';updateRoute()");
+  assert.match(text(),/Gemini.*下次.*不会实时监督/);
+  page.run("reply.value='a';updateRoute()");
+  assert.match(text(),/Gemini.*回答.*下轮公开请求/);
+  assert.doesNotMatch(text(),/不会实时监督/);
+  page.run("reply.value='none';updateRoute()");
+  assert.match(text(),/不启动模型.*GPT.*公开请求.*Gemini/);
+  page.run("current={...current,status:'running'};updateRoute()");
+  assert.match(text(),/本轮成功后.*下轮公开请求.*GPT.*Gemini.*不会实时监督或叫停/);
+  page.run("to.value='b';reply.value='b';updateRoute()");
+  assert.ok(!text().includes('Gemini'));
 });

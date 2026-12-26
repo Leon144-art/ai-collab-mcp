@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { writeFile, readFile, readdir } from 'node:fs/promises';
+import { writeFile, readFile, readdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -220,4 +220,53 @@ test('Codex Auto combines all risks in one card decision and restores read-only 
   assert.deepEqual(opens.map(({params:p})=>[p.sandbox,p.approvalPolicy,p.approvalsReviewer]),
     [['workspace-write','on-request','auto_review'],['read-only','never',undefined]]);
   assert.equal(trace.filter(e=>e.method==='turn/start').length,2);
+});
+
+test('one-click stop is scoped to the live public turn and drops queued replies on sibling cards',async t=>{
+  const {call,ok,show,start,state}=await fixture(t);
+  const first=await ok('start_task',{...start,wait_until_done:true});
+  assert.equal(first.status,'completed');
+  const old=await show(first.task_id);
+  const sync=card=>ok('inline_event',{...card,action:'sync'});
+  const stop=card=>call('inline_message',{...card,action:'stop'});
+  assert.equal((await sync(old)).canStop,undefined);
+  const second=await ok('continue_task',{task_id:first.task_id,prompt:'HANG_FIXTURE',wait_seconds:0});
+  const id=second.task_id;
+  try {
+    const [a,b,ro]=await Promise.all([show(id),show(id),show(id,false)]);
+    assert.ok((await stop(a)).isError); // no live snapshot yet
+    const [live,other,readOnly]=await Promise.all([sync(a),sync(b),sync(ro)]);
+    assert.ok(live.canStop&&other.canStop);
+    assert.equal(readOnly.canStop,undefined);
+    for(const invalid of [ro,old,{...a,task:first.task_id},{...a,task:randomUUID()},{...a,permissions:{}},{...a,steer:true}]){
+      assert.ok((await stop(invalid)).isError);
+    }
+    const owner=join(state,first.task_id,'operator');
+    await writeFile(owner,JSON.stringify({pid:process.pid,held:true}),{flag:'wx'});
+    try { assert.ok((await stop(a)).isError); }
+    finally { await unlink(owner); }
+    const queue=await ok('inline_message',{...b,action:'send',prompt:'do not run'});
+    assert.ok(queue.pending);
+    const before=await sync(b);
+    assert.ok(before.pending);
+    const watching=ok('inline_event',{...b,action:'sync',revision:before.revision});
+    const answer=await ok('inline_message',{...a,action:'stop'});
+    assert.equal(answer.requested,true);
+    await watching;
+    const after=await sync(b);
+    assert.ok(after.stopping||after.status==='cancelled');
+    assert.equal(after.pending,false);
+    const result=await ok('get_task',{task_id:id,wait_until_done:true,include_result:false});
+    assert.equal(result.status,'cancelled');
+    for(const card of [a,b,ro]){
+      const last=await sync(card);
+      assert.equal(last.status,'cancelled');
+      assert.ok(!last.pending&&!last.canStop&&!last.stopping&&!last.next);
+    }
+    assert.ok((await stop(b)).isError);
+    assert.equal((await readdir(state)).filter(name=>/^[a-f0-9-]{36}$/.test(name)).length,2);
+  } finally {
+    await call('cancel_task',{task_id:id});
+    await call('get_task',{task_id:id,wait_seconds:5,include_result:false});
+  }
 });

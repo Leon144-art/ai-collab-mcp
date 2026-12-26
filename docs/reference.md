@@ -444,7 +444,7 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 ### Permission changes and live approval
 
-On a live card, choose the recipient as the responder and expand **Next turn permissions**. Changes apply to one turn unless **Keep for later turns** is checked. The initiating AI can request the same changes on `start_task` or `continue_task`. The model can request changes. You decide in the interactive card. History, silent notes and mid-turn steering never change permissions.
+On a live card, choose the recipient as the responder and expand **Next turn permissions**. Choose **Workspace** access, **Live approvals** and individual tools separately. Select **Unavailable** to see why a connection cannot forward prompts. **Apply changes to** defaults to **Next turn only**. Choose **Rest of session** to keep the changes for subsequent turns. Changing the duration alone grants nothing. The initiating AI can request the same changes on `start_task` or `continue_task`. You decide in the interactive card. History, silent notes and mid-turn steering never change permissions.
 
 - `access`, `capabilities`, `shell_network_domains` and `approval_mode` use `permission_scope`. For tool calls the default is `session`. Pass `"turn"` to restore the previous settings on the following turn. `web` and `read_paths` always last one turn. A session's context mode stays fixed.
 - The initial scope is a clean, read-only workspace with the provider's default tools, subject to the owner’s policy. Confirm native context, workspace writes, additional tools, shell domains and extra read paths. Check the recipient, directory and scope, then choose **Allow** or **Decline**. Ordinary reads and narrower permissions need no extra click. The policy and native sandbox still apply. There is no automatic retry.
@@ -468,9 +468,9 @@ To make manual review the default for new supported sessions, the owner can set 
 
 #### Codex auto-review
 
-Use a native resumable Codex session (`context_mode:"native"`, `session_policy:"resumable"`). Under **Next turn permissions**, enable **Workspace writes** and choose **Native auto-review**. The initiating model can request the same change with `access:"workspace-write"` and `approval_mode:"auto"`. For one turn only, leave **Keep for later turns** unchecked or pass `permission_scope:"turn"`.
+Use a native resumable Codex session (`context_mode:"native"`, `session_policy:"resumable"`). Under **Next turn permissions**, set **Workspace** to **Read & write** and **Live approvals** to **Native auto-review**. The initiating model can request the same change with `access:"workspace-write"` and `approval_mode:"auto"`. For one turn only, select **Next turn only** or pass `permission_scope:"turn"`.
 
-Codex starts in the workspace-write sandbox. The native reviewer may approve extra writes, commands outside the sandbox and network transfers without individual prompts, even when web search is off. An owner limit of `web_tools:false` blocks this mode. The bridge checks the effective sandbox, approval policy and `auto_review` reviewer before sending the prompt. Review events appear in tool details when the server emits them. To return to read-only, switch to manual review or deny pending requests, then disable workspace writes.
+Codex starts in the workspace-write sandbox. The native reviewer may approve extra writes, commands outside the sandbox and network transfers without individual prompts, even when web search is off. An owner limit of `web_tools:false` blocks this mode. The bridge checks the effective sandbox, approval policy and `auto_review` reviewer before sending the prompt. Review events appear in tool details when the server emits them. To return to read-only, choose **Manual review** or **Deny requests**, then set **Workspace** to **Read-only**.
 
 #### Antigravity sessions
 
@@ -616,6 +616,10 @@ If an earlier card paused, scrolled out of view, or was evicted, call `show_coll
 Pass `initiator_model` on `show_collaboration` to override only the card's display label (omitting reuses the launch value or falls back to "Initiator"); the recipient shows CLI-reported model first, falling back to invoked model, disambiguating identical names with roles.
 
 Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-only) independently. Initiator messages submit via `ui/message`; silent initiator context uses `ui/update-model-context` (keeping the last 4 notes). Unsupported combinations are disabled. Delivery statuses display per side without auto-retrying on partial failure. Silent recipient notices store one note attached to the next public request. Because local records under the same OS account are shared, use the dedicated user entry for confidential messages.
+
+**Who responds.** When **To** is **Both**, only the model selected under **Reply** is asked to answer. If the recipient answers, the host receives context for a later exchange with the initiator. Submission does not confirm that the initiator has read the note or wake it to supervise the turn. If the initiator answers, the recipient gets the note with its next public request. While the recipient is running, the note is queued and saved only if that turn succeeds. **Sync only** asks neither side to reply.
+
+**Stop turn.** On a live card with input enabled, click **Stop turn** at the top right to immediately request cancellation of the recipient’s current public turn. The card shows **Stopping** until the outcome arrives. A stopped turn cannot launch its queued follow-up. Completed actions and messages already delivered remain in effect. If the turn finishes first, its actual result stands and the click cannot stop a later turn. Read-only cards, sidebar history and private turns have no stop control. If you have taken control in the dedicated user entry, stop the turn there.
 
 **5-second undo window**: Both writable cards and the user interaction composer hold sends locally for 5 seconds (`Ctrl/Cmd+Enter` to start, `Esc` to undo and keep the draft, or **Send now** to skip). Editing, switching targets, or turn changes cancel the countdown; reloading/closing drops unsent drafts. New independent sessions in the user entry share the same window; control commands and model-initiated turns do not.
 

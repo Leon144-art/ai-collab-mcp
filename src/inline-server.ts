@@ -9,7 +9,7 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v14' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v15' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -17,7 +17,7 @@ const eventSchema = z.strictObject({
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny']), token: uuid.optional(),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop']), token: uuid.optional(),
   notice_id: uuid.optional(),
   permissions: permissionSchema.optional(),
   silent: z.boolean().optional(), steer: z.boolean().optional(),
@@ -79,7 +79,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, handle);
   server.registerTool('inline_message', {
-    description: 'Card send or withdraw. Never call from a model.',
+    description: 'Card input, approval or stop for the displayed turn. Never call from a model.',
     inputSchema: sendSchema, _meta: appOnly,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, handle);
@@ -97,7 +97,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     if (!codex && !agyGlobal) return;
     if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
-    const resourceUri = 'ui://ai-collab/replay-v5' + suffix + '.html';
+    const resourceUri = 'ui://ai-collab/replay-v6' + suffix + '.html';
     const title = ui('协作回看', 'Collaboration history');
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {

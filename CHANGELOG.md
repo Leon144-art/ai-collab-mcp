@@ -12,6 +12,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests.
 - Reload the rebuilt MCP and open a fresh live card to choose native approvals. New Antigravity tasks can use isolated ACP sessions for live review. Existing headless sessions stay on their original connection. Native Auto is opt-in for Antigravity ACP without Shell, Claude Code and writable Codex App Server sessions. Codex manual prompts remain limited to reads. DSH stays read-only. No settings migration is required.
+- The live card separates workspace access, approvals, tool switches and duration. Expand unavailable approvals for details. Read-only history skips the permission editor.
 - Review high-impact permission changes in one dialog, including the recipient, duration and applicable file, command and network risks. The card shows native Codex auto-review events when available.
 - Show missing paths, directory reads and permission denials separately in tool details. Pass approved paths to Antigravity and ask for a precise filename when shell discovery is unavailable.
 - Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.
@@ -23,6 +24,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Interjections & Undo
 
+- Stop the active public turn from the top right of a live card. Sending to **Both** now explains who will answer and when the other side receives context. Reload the updated MCP and open a fresh card. Existing conversations need no migration.
 - [Live cards](docs/reference.md#show_collaboration) now allow interjections by default on eligible turns. Pass `allow_input: false` to keep a card read-only. Sidebar history remains read-only.
 - Add a 5-second undo window before sending in [writable cards](docs/reference.md#card-interjections-and-undo) and the [user interaction entry](docs/reference.md#user-interaction-entry), with **Send now** to skip waiting and `Esc` to cancel while preserving the draft.
 - Support live mid-turn corrections on active public Codex App Server turns. In-turn interjections share the current turn's answer and may increase reasoning usage; unconfirmed deliveries never auto-retry or silently convert into a next turn.

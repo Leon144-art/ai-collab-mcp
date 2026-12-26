@@ -134,7 +134,10 @@ try {
       .map(file => readFile(join(root, 'src', file), 'utf8')));
   const bootstrap = await readFile(join(root, 'src/card-locale.js'), 'utf8');
   const live = injectGrace(card);
-  const history = live.replace('<!-- replay-navigation -->', () => navigation)
+  // The read-only history uses the same renderer, without the permission editor.
+  // Strip the marked CSS and JS before localization and minification.
+  const history = live.replace(/\/\* live-permissions \*\/[\s\S]*?\/\* end-permissions \*\//g, '')
+    .replace('<!-- replay-navigation -->', () => navigation)
     .replace('/* replay-client */', () => safeInlineScript(client));
   await Promise.all([['card', live], ['replay', history]].map(([name, html]) =>
     writeFile(join(staging, name + '.auto.html'), automaticCard(html, bootstrap))));
@@ -142,12 +145,11 @@ try {
     const suffix = locale === 'en' ? '.en' : '';
     const html = (name, text) => {
       const page = localize(text, locale);
-      return writeFile(join(staging, name + suffix + '.html'), name === 'card' ? compactCard(page) : page);
+      return writeFile(join(staging, name + suffix + '.html'), name === 'card' || name === 'replay' ? compactCard(page) : page);
     };
-    const parts = { navigation: localize(navigation, locale), client: safeInlineScript(localize(client, locale)) };
     await Promise.all([
       html('card', live), html('viewer', viewer), html('composer', injectGrace(composer)),
-      html('session-panel', panel), writeFile(join(staging, 'replay-parts' + suffix + '.json'), JSON.stringify(parts)),
+      html('session-panel', panel), html('replay', history),
     ]);
   }
   await copyFile(join(root, 'src/providers/dsh-readonly.yml'), join(staging, 'dsh-readonly.yml'));

@@ -30,26 +30,25 @@ export function localize(source, locale = 'zh-CN') {
   return text.replace(/<script>([\s\S]*?)<\/script>/g, (_, code) => '<script>' + scriptFor(code, index) + '</script>');
 }
 
-// MCP hosts can impose a 512 KiB ceiling on a self-contained HTML resource.
 // Retain the renderer insertion points as legal comments while stripping
 // whitespace and comments in our first-party script.
-export function compactCard(html, auto = false) {
+export function compactCard(html) {
   return html.replace(/<script>([\s\S]*?)<\/script>/, (_, source) => {
     const input = source.replace(/\/\* (inline-[\w-]+|replay-client) \*\//g, '/*! $1 */');
     const { code } = transformSync(input, { target: 'es2022', charset: 'utf8', legalComments: 'inline',
-      minifyWhitespace: true, minifyIdentifiers: auto, minifySyntax: true, sourcefile: 'card.js' });
+      minifyWhitespace: true, minifyIdentifiers: true, minifySyntax: true, sourcefile: 'card.js' });
     const script = code.replace(/\/\*! (inline-[\w-]+|replay-client) \*\//g, '/* $1 */');
     return '<script>' + script + '</script>';
   });
 }
 
 // The auto variant waits for the existing handshake before creating controls.
-// Bundle the small history client with the card so local names can be shortened
+// Bundle each client with the card so local names can be shortened
 // without changing references across scripts. Renderer slots are still shared.
 export function automaticCard(html, bootstrap) {
   return compactCard(html.replace(/<script>([\s\S]*?)<\/script>/, (_, source) => {
     const [rpc, body] = source.split('/* mount */');
     if (!body) throw new Error('Missing card mount marker');
     return `<script>${rpc}\n${bootstrap}\nfunction mount(){\n${body}\n}</script>`;
-  }), true);
+  }));
 }

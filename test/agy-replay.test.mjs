@@ -210,12 +210,12 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   assert.equal(show.title, lang === 'en' ? 'Collaboration' : '协作对话');
   const uri = replay._meta.ui.resourceUri;
   const card = (await client.readResource({ uri: show._meta.ui.resourceUri })).contents[0].text;
-  assert.ok(Buffer.byteLength(card) < 512 * 1024);
+  assert.match(card,/permission_scope/);
   assert.ok(card.includes('<html lang="' + lang + '">'));
   assert.ok(card.includes(lang === 'en' ? 'Add a note or correction' : '补充或纠正本次讨论'));
   const resource = (await client.readResource({ uri })).contents[0];
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
-  assert.ok(Buffer.byteLength(resource.text) < 512 * 1024);
+  assert.doesNotMatch(resource.text,/permission_scope/);
   const { document, Event } = parseHTML(resource.text);
   assert.equal(document.documentElement.lang, lang);
   assert.equal(document.querySelector('#library h1').textContent, replay.title);

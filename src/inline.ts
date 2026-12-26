@@ -21,6 +21,8 @@ interface Card {
   input: boolean;
   waiting?: AbortController;
   pending?: AbortController;
+  liveTask?: string;
+  stopping?: string;
   busy?: boolean;
   note?: string;
   noteTask?: string;
@@ -118,13 +120,17 @@ export class InlineCards {
       if (previous && c.lastInserts?.revision === previous && c.lastInserts.count === count) interjections = undefined;
       c.lastInserts = { revision, count };
     }
+    // Only a live snapshot can arm Stop. History, pagination and read-only
+    // bindings never move its target, even when they show the same turn.
+    const canStop = !!revision && !offset && c.input && running && !t.privateTurn && !t.continuedBy;
+    if (revision && !offset) c.liveTask = canStop ? id : undefined;
     const body = t.privateTurn ? '' : running ? t.preview || '' : t.result || '';
     return {
       revision, id, round: t.round, previous: t.parentId ?? null, next: t.continuedBy, status: t.status,
       redacted: t.privateTurn || undefined,
       trace: t.privateTurn ? null : traceSummary(t),
       model: t.reportedModel || t.model || t.provider, sender: sourceLabel(t), senderKind: sourceOf(t),
-      canSend, permissions,
+      canSend, permissions, canStop: canStop || undefined, stopping: (canStop && c.stopping === id) || undefined,
       canSteer: canSend && running && !!t.steerKey || undefined,
       interjections,
       noticeId: canSend && revision && !offset && t.notice && t.noticeFromCard ? t.noticeId ?? t.id : undefined,
@@ -192,13 +198,31 @@ export class InlineCards {
     const c = this.cards.get(e.key);
     if (!c) throw new Error(ui('卡片已断开，请重新打开协作卡片。', 'Card disconnected. Reopen the collaboration card.'));
     signal.throwIfAborted();
+    if (e.action === 'stop') {
+      if (!c.input || c.liveTask !== e.task || Object.keys(e).some(k => k !== 'key' && k !== 'task' && k !== 'action'))
+        throw new Error(ui('只能停止当前卡片正在运行的公开轮次。', 'Only the active public turn on this card can be stopped.'));
+      if (c.stopping === e.task) return { requested: true };
+      // Manager rechecks the exact task, conversation and operator under the
+      // launch lock. Never follow a continuation on behalf of a delayed click.
+      const { cancellation_requested: requested } = await this.manager.cancel(e.task, c.root);
+      if (requested) {
+        for (const card of this.cards.values()) {
+          if (card.root !== c.root || card.liveTask !== e.task) continue;
+          card.stopping = e.task;
+          card.pending?.abort();
+          card.pending = undefined;
+          this.notify(card, e.task, '');
+        }
+      }
+      return { requested };
+    }
     if (e.action === 'allow' || e.action === 'deny') {
       if (!c.input || !e.token || !this.manager.approvals) throw Error('Invalid approval.');
       return this.manager.approvals.decide(c.root, e.task, e.key, e.token, e.action === 'allow');
     }
     if (e.action === 'send' || e.action === 'withdraw' || e.action === 'clear') {
       if (e.permissions && (e.action !== 'send' || e.steer || e.silent)) throw Error('Only a new recipient turn can request permissions.');
-      if (!c.input || c.busy) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
+      if (!c.input || c.busy || c.stopping === e.task) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
       if (e.action === 'withdraw') {
         if (!c.pending) throw new Error(ui('没有待撤回的插话。', 'No message to withdraw.'));
         c.pending.abort();
@@ -294,6 +318,7 @@ export class InlineCards {
     await this.manager.modelPolicy.assertAllowed(t.provider, t.model);
     await this.manager.store.checkControl(t.rootId);
     signal.throwIfAborted();
+    if (c.stopping === id) throw new Error(ui('正在停止本轮。','Stopping this turn.'));
     const ticket = new AbortController();
     c.pending = ticket;
     this.notify(c, t.id, silent ? ui('已排队，成功结束后存为下轮补充。', 'Queued. The note will be saved if this turn succeeds.') : ui('已排队，当前轮成功结束后发送。', 'Queued. The message will be sent if this turn succeeds.'));

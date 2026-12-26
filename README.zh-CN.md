@@ -56,7 +56,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 | 原生操作 | [`control_session`](docs/zh-CN/reference.md#control_session) | 先核对目标平台支持的操作，例如手动压缩 |
 | 对话内嵌 | [`show_collaboration`](docs/zh-CN/reference.md#show_collaboration) | 在支持 MCP Apps 的客户端中，用 `task_id` 挂载实时卡片。传 `allow_input: false` 可将这张卡片设为只读 |
 
-在实时卡片「下轮权限」里调整工具和工作区写入，或让发起方 AI 代为申请。扩大权限时，在受支持的可信客户端里直接点卡片确认。90 秒内未确认会自动拒绝。想在卡片里处理 Antigravity 的运行中审批，新建任务时用 `approval_mode: "review"` 和 `view: "inline"`。原有后台会话仍可提前申请本轮读取路径。Antigravity、Claude Code 和 Codex App Server 在支持的会话里可选原生自动审查。Codex 需要先勾选「允许工作区写入」。卡片会在同一个弹窗里说明授权范围和风险，确认一次即可。详见[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。
+在实时卡片「下轮权限」里调整工具和工作区写入，或让发起方 AI 代为申请。扩大权限时，在受支持的可信客户端里直接点卡片确认。90 秒内未确认会自动拒绝。想在卡片里处理 Antigravity 的运行中审批，新建任务时用 `approval_mode: "review"` 和 `view: "inline"`。原有后台会话仍可提前申请本轮读取路径。Antigravity、Claude Code 和 Codex App Server 在支持的会话里可选原生自动审查。Codex 需要先把「工作区」设为「可读写」。卡片会在同一个弹窗里说明授权范围和风险，确认一次即可。详见[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。
 
 新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 
@@ -81,6 +81,8 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 本机保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 
 ## 用户介入
+
+**停止本轮。** 在可操作的实时卡片右上角点「停止本轮」，已完成的操作不会回滚。发给「双方」并指定接收方回答时，发起方客户端只会保存上下文供后续对话使用，不会唤醒发起方来监督或叫停本轮。
 
 **在卡片里插话。** 实时卡片默认允许在符合条件的轮次插话，侧栏「协作回看」保持只读。你可以分别选择「发给」和「回答」。发送前有 5 秒可以按 Esc 撤销，也可点「立即发送」。公开的 Codex App Server 轮次显示「本轮插话」时，可直接纠正正在生成的回答。若显示「排队插话」，本轮成功结束且复核通过后才会启动下一轮。详见[卡片插话与撤销](docs/zh-CN/reference.md#卡片插话与撤销)。
 
