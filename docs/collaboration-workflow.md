@@ -105,7 +105,7 @@ Currently the initiator passes known coverage in `context` and the recipient not
 
 ## Session & Material Sizing
 
-Scope sessions to a collaboration goal rather than reusing one endless thread per platform. Continue when history remains useful; start a new session for independent opinions, unrelated tasks, or when excluding prior context. Use `single-use` for guaranteed one-offs; `resumable` sessions may also stop after one turn without follow-up.
+Scope sessions to a collaboration goal rather than reusing one endless thread per platform. Continue when history remains useful; start a new session for independent opinions, unrelated tasks, or when excluding prior context. Codex and Claude Code support `single-use` to prevent continuation. A `resumable` session on any platform can also stop after one turn.
 
 For large materials, decide what this turn actually needs. When the workspace is readable, prefer referencing file paths, symbols, and constraints rather than pasting large dumps, and do not add an extra model call just to filter context the initiator can scope directly. Continuations send only incremental instructions and new evidence.
 
