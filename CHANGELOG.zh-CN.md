@@ -11,7 +11,8 @@
 ### 协作与会话
 
 - 实时卡片与发起方 AI 都能申请[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。扩大权限默认在卡片内确认，90 秒超时拒绝。可手动切回 macOS 弹窗。Antigravity 可按文件或目录申请本轮读取。
-- 更新并重载 MCP 后，用新挂载的实时卡片选择原生审批方式。Antigravity 新任务可用独立 ACP 会话实时审批，旧后台会话沿用原通道。关闭 Shell 的 Antigravity ACP、Claude Code 和允许工作区写入的 Codex App Server 会话可经确认启用原生自动审查。Codex 手动审查仍仅接受额外读取，DSH 保持只读。无需迁移配置。
+- 支持实时审批的新会话默认启用手动审查，适用于 Antigravity ACP、Claude Code 和 Codex App Server。调用时明确指定的模式和用户的 `approval_defaults` 优先。要保留原行为，可[将对应平台设为 `deny`](docs/zh-CN/reference.md#原生审批方式)。重载 MCP 后重新打开卡片即可，已有会话沿用原设置和通道，无需迁移。
+- 关闭 Shell 的 Antigravity ACP、Claude Code 和允许工作区写入的 Codex App Server 会话可按需申请原生自动审查。Codex 手动审查仍仅接受额外读取，DSH 保持只读。
 - 实时卡片分开显示工作区、审批、工具开关和生效范围。实时审批不可用时可展开查看原因。只读回看页不再加载权限编辑器。
 - 高权限申请在同一个弹窗里说明接收方、有效期和相关的文件、命令、联网风险，只需确认一次。卡片会显示 Codex 返回的自动审查记录。
 - 工具列表区分路径不存在、把目录当文件读取和权限被拒。向 Antigravity 传递本轮获准路径，关闭 Shell 时提示它遇到缺失文件先索取准确路径。

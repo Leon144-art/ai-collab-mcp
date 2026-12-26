@@ -56,7 +56,9 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 | 原生操作 | [`control_session`](docs/zh-CN/reference.md#control_session) | 先核对目标平台支持的操作，例如手动压缩 |
 | 对话内嵌 | [`show_collaboration`](docs/zh-CN/reference.md#show_collaboration) | 在支持 MCP Apps 的客户端中，用 `task_id` 挂载实时卡片。传 `allow_input: false` 可将这张卡片设为只读 |
 
-在实时卡片「下轮权限」里调整工具和工作区写入，或让发起方 AI 代为申请。扩大权限时，在受支持的可信客户端里直接点卡片确认。90 秒内未确认会自动拒绝。想在卡片里处理 Antigravity 的运行中审批，新建任务时用 `approval_mode: "review"` 和 `view: "inline"`。原有后台会话仍可提前申请本轮读取路径。Antigravity、Claude Code 和 Codex App Server 在支持的会话里可选原生自动审查。Codex 需要先把「工作区」设为「可读写」。卡片会在同一个弹窗里说明授权范围和风险，确认一次即可。详见[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。
+**支持实时审批的新会话默认启用手动审查**（`review`）。Antigravity 使用 ACP，Claude Code 使用交互式工具审批，Codex 在 App Server 通道上启用审查。在可信客户端用 `view: "inline"` 打开实时卡片即可处理申请。90 秒内未确认的卡片申请自动失效。已有会话沿用原审批方式和通道。
+
+展开「下轮权限」或让发起方 AI 申请调整。原生自动审查（`auto`）需要确认后才会启用。Antigravity 启用 Auto 时需关闭 Shell，Codex 需允许工作区写入。详见[原生审批方式与平台默认值](docs/zh-CN/reference.md#原生审批方式)。
 
 新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 

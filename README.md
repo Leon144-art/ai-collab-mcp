@@ -56,7 +56,9 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
 | Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
 
-Expand **Next turn permissions** on a live card or ask the initiating AI to request a change. Confirm increases in the live card. Only supported, trusted clients can show approval controls. Requests expire after 90 seconds. For live prompts from Antigravity, start a new task with `approval_mode: "review"` and `view: "inline"`. Existing headless sessions retain per-turn path grants. Native Auto is opt-in for supported Antigravity, Claude Code and Codex App Server sessions. Codex requires workspace writes. Review the scope and risks in one dialog before enabling it. See [Permission changes and live approval](docs/reference.md#permission-changes-and-live-approval).
+**New sessions default to manual review** (`review`) on supported connections. Antigravity uses ACP, Claude Code uses interactive tool prompts and Codex uses review on App Server. In a trusted client, open the live card with `view: "inline"` to handle requests. Unanswered card requests expire after 90 seconds. Existing sessions keep their approval mode and connection.
+
+Expand **Next turn permissions** or ask the initiating AI to request changes. Native `auto` requires confirmation. Antigravity Auto requires Shell off. Codex Auto requires workspace writes. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 
