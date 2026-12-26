@@ -3,15 +3,20 @@ import type { ControlDriver, ControlUpdate } from '../session-controls.js';
 import { invocation } from './index.js';
 
 const message = (value: unknown) => JSON.stringify(value) + '\n';
-export function createDriver(task: Task, settings: Settings): ControlDriver {
-  const sessionId = task.resumeSessionId;
-  if (!sessionId) throw new Error('Missing native session ID for compaction.');
-  const environment = invocation(task, settings).env;
+export function codexConfig(task: Task) {
   const config: Record<string, unknown> = {};
   for (const [field, value] of Object.entries({ model_reasoning_effort: task.effort, model_verbosity: task.verbosity,
     model_reasoning_summary: task.reasoningSummary, model_auto_compact_token_limit: task.autoCompactTokens })) {
     if (value !== undefined) config[field] = value;
   }
+  return config;
+}
+
+export function createDriver(task: Task, settings: Settings): ControlDriver {
+  const sessionId = task.resumeSessionId;
+  if (!sessionId) throw new Error('Missing native session ID for compaction.');
+  const environment = invocation(task, settings).env;
+  const config = codexConfig(task);
   let expected = 1;
   let requested = false;
   let accepted = false;

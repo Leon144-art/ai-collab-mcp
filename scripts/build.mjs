@@ -92,15 +92,27 @@ try {
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   const safeInlineScript = text => text.replace(/<\/(script)/gi, '<\\/$1');
   const card = await readFile(join(root, 'src/inline.html'), 'utf8');
-  const renderedCard = card
+  const grace = safeInlineScript(await readFile(join(root, 'src/send-grace.js'), 'utf8'));
+  const injectGrace = html => {
+    if (!html.includes('/* send-grace */')) throw new Error('Missing send confirmation placeholder.');
+    return html.replace('/* send-grace */', () => grace);
+  };
+  const renderedCard = injectGrace(card)
     .replace('/* inline-format */', () => safeInlineScript(format.outputFiles[0].text))
     .replace('/* inline-markdown */', () => safeInlineScript(inlineMarkdown.outputFiles[0].text));
   if (renderedCard.includes('/* inline-format */') || renderedCard.includes('/* inline-markdown */')) {
     throw new Error('Failed to inject inline card bundles.');
   }
   await writeFile(join(staging, 'inline.html'), renderedCard);
+  const navigation = await readFile(join(root, 'src/replay.html'), 'utf8');
+  const replayClient = await readFile(join(root, 'src/replay-client.js'), 'utf8');
+  if (!renderedCard.includes('<!-- replay-navigation -->') || !renderedCard.includes('/* replay-client */')) {
+    throw new Error('Missing replay placeholders.');
+  }
+  // Keep one copy of the card renderer and Markdown engine in the runtime.
+  await writeFile(join(staging, 'replay-parts.json'), JSON.stringify({ navigation, client: safeInlineScript(replayClient) }));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
-  await copyFile(join(root, 'src/composer.html'), join(staging, 'composer.html'));
+  await writeFile(join(staging, 'composer.html'), injectGrace(await readFile(join(root, 'src/composer.html'), 'utf8')));
   await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));
   // Publish only after all entry points and notices have been generated successfully.
   if (portable) {

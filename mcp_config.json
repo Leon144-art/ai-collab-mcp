@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ai-collab": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/server.js"
+      ],
+      "timeoutSeconds": 3660
+    }
+  }
+}

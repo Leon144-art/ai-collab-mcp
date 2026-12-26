@@ -22,6 +22,11 @@ test('portable runtime installs cleanly, changes clients and directories without
   run(home,build,'--portable',first);
   assert.throws(()=>run(home,build,'--portable',first), /EEXIST/);
   const manifest=JSON.parse(await readFile(join(first,'package.json'),'utf8'));
+  const nativeAgy = JSON.parse(await readFile(join(first,'mcp_config.json'),'utf8')).mcpServers['ai-collab'];
+  const standard = JSON.parse(await readFile(join(first,'mcp.json'),'utf8')).mcpServers['ai-collab'];
+  assert.equal(nativeAgy.command, standard.command);
+  assert.deepEqual(nativeAgy.args, standard.args);
+  assert.equal(nativeAgy.timeoutSeconds, 3660);
   assert.equal(manifest.dependencies,undefined);
   assert.equal(manifest.license,'Apache-2.0');
   assert.equal(manifest.author,'Luxuan Sun');
@@ -33,7 +38,7 @@ test('portable runtime installs cleanly, changes clients and directories without
     assert.ok((await readFile(join(first,file),'utf8')).includes(copyright));
   }
   assert.ok((await readFile(join(first,'dist/THIRD_PARTY_NOTICES.txt'),'utf8')).includes('@modelcontextprotocol/sdk'));
-  assert.deepEqual((await readdir(first)).sort(),['LICENSE','NOTICE','README.md','dist','examples','mcp.json','package.json','plugin.json','scripts']);
+  assert.deepEqual((await readdir(first)).sort(),['LICENSE','NOTICE','README.md','dist','examples','mcp.json','mcp_config.json','package.json','plugin.json','scripts']);
   const config = (base,host) => {
     const source=run(home,join(base,'scripts/client-config.mjs'),host);
     const service=host==='codex'?parse(source).mcp_servers['ai-collab']:JSON.parse(source).mcpServers['ai-collab'];

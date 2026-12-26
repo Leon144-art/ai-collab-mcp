@@ -30,6 +30,8 @@ export const conversationId = z.string().pipe(z.uuid()).optional().describe('Exp
 export const startSchema = z.object({
   request_id: z.string().pipe(z.uuidv4().toLowerCase()).optional().describe('UUIDv4 for deduplication. Becomes task_id.'),
   provider: z.enum(providerIds).describe('Recipient CLI.'),
+  initiator_model: z.string().trim().min(1).max(128).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u).optional()
+    .describe('Known sender model for attribution and automatic titles. Omit if unknown. Never a client name.'),
   session_name: z.string().trim().min(1).max(80)
     .refine(value => !value.startsWith('-') && !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value), 'Use a single-line topic.')
     .optional().describe('Usually omit for automatic naming. Keep a user-supplied title. If a custom title helps, describe the task briefly and naturally. The recipient may see it.'),
@@ -42,7 +44,7 @@ export const startSchema = z.object({
   capabilities: capabilitySchema.optional().describe('Omit for default web tools. An exact list replaces defaults for the session. [] clears extras. agy shell excludes URL reads.'),
   shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
-    .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads.'),
+    .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads. New resumable native Codex sessions use App Server (sidebar + live input).'),
   model: z.string({ error: 'An explicit resolved model ID is required. Reuse a clear user choice in this chat or ask before starting.' })
     .trim().min(1).max(100).describe('Explicitly selected model ID.'),
   effort: z.string().regex(effortPattern).optional()
@@ -108,6 +110,8 @@ export function summary(original: Task, parent?: Task) {
     // A gap is only a hint. The host owns visibility and a user can refresh any card.
     ...(task.inlineView && parent?.finishedAt && Date.parse(task.createdAt) - Date.parse(parent.finishedAt) >= inlineIdleMs
       ? { inlineMayBePaused: true } : {}),
+    ...(task.appServer ? { transport: 'app-server', sidebar: task.sidebar,
+      ...(task.interjections?.length ? { interjections: task.interjections.length } : {}) } : {}),
     ...(task.sessionName ? { session_name: task.sessionName } : {}),
     session_id: task.sessionId, created_at: task.createdAt, started_at: task.startedAt,
     finished_at: task.finishedAt, progress: task.progress, error: task.error,
@@ -310,7 +314,8 @@ export class Manager {
         access: data.access, contextMode: data.context_mode, model: data.model,
         ...modelParameters,
         ...permissions,
-        sessionPolicy: data.session_policy, sessionName: data.session_name,
+        sessionPolicy: data.session_policy, sessionName: data.session_name, initiatorModel: data.initiator_model,
+        ...(data.provider === 'codex' && data.context_mode === 'native' && data.session_policy === 'resumable' ? { appServer: true } : {}),
         ...display,
         requireVerifiedReadBoundary: data.require_verified_read_boundary,
         timeoutSeconds: data.timeout_seconds, round: 1,
@@ -330,6 +335,22 @@ export class Manager {
     this.checkChild();
     const data = continueSchema.parse(input);
     return this.followup(data, { view });
+  }
+
+  // Resolve an exact live turn only. A failed steer must never fall through to a paid continuation.
+  async steer(target: TurnTarget, text: string, source: 'card' | 'user', signal?: AbortSignal) {
+    this.checkChild();
+    const prompt = z.string().trim().min(1).max(4000).parse(text);
+    const task = await this.store.read(target.taskId, target.conversationId, false);
+    assertTurn(task, target);
+    if (!task.appServer || task.provider !== 'codex' || task.status !== 'running' || task.privateTurn ||
+        task.operation || task.continuedBy || !task.steerKey || task.sessionPolicy !== 'resumable') {
+      throw new Error('本轮不再接受插话，请刷新确认。未启动新轮。');
+    }
+    await this.store.checkControl(task.rootId, source === 'user');
+    await this.modelPolicy.assertAllowed(task.provider, task.model, task);
+    await (await import('./steer.js')).sendSteer(task, { source, prompt }, signal);
+    return '对方已受理本轮插话，不另开一轮。';
   }
 
   async previewCardTurn(parent: Task) {
@@ -478,6 +499,7 @@ export class Manager {
         modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
         modelConfigSources: data.effort === undefined ? parent.modelConfigSources : { ...parent.modelConfigSources, effort: 'task' },
         sessionPolicy: parent.sessionPolicy ?? 'resumable', sessionName: parent.sessionName,
+        appServer: parent.appServer, initiatorModel: parent.initiatorModel,
         ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, direct ? false : view, parent)),
         requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
         round: parent.round + 1, resumeSessionId: sessionId,

@@ -48,6 +48,12 @@ export interface Task {
   contextMode: 'clean' | 'native';
   sessionPolicy?: SessionPolicy;
   sessionName?: string;
+  initiatorModel?: string;
+  appServer?: true;
+  sidebar?: { title?: string; grouped?: boolean; warning?: string };
+  // Private per-worker endpoint. Never expose this key in a view or tool response.
+  steerKey?: string;
+  interjections?: { source: 'user' | 'card'; prompt: string; at: string }[];
   nativeView?: true;
   captureDetails?: boolean;
   trace?: RequestTrace;

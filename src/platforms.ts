@@ -13,6 +13,7 @@ interface ReadBoundary {
 
 export interface PlatformDescription {
   adapter: string;
+  live_session?: { transport: string; new_sessions: string; sidebar: string; live_input: string };
   native_view?: { surface: string; platforms: readonly NodeJS.Platform[] };
   last_checked: { version: string; date: string; os: string };
   sessions: { resumable: Verification; single_use: Verification; control_operations: readonly string[] };
@@ -28,6 +29,7 @@ export interface PlatformDescription {
 const platforms = {
   codex: {
     adapter: 'official Codex CLI',
+    live_session: { transport: 'app-server', new_sessions: 'native + resumable', sidebar: '协作', live_input: 'turn/steer' },
     last_checked: { version: '0.172.0', date: '2026-11-29', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
     file_read_boundary: {

@@ -53,6 +53,7 @@ export class Records {
       task.operation ? '## 原生会话操作\n\n' + quote(JSON.stringify({ operation: task.operation, options: task.controlOptions ?? {}, session_id: task.resumeSessionId }, null, 2))
         : '## 发给对方的任务\n\n' + quote(task.prompt),
       ...(task.context ? ['## 补充材料\n\n' + quote(task.context)] : []),
+      ...(task.interjections ?? []).map(i => '## 同轮插话 · ' + (i.source === 'user' ? '用户本人' : '协作卡片') + '\n\n' + quote(i.prompt)),
       '## 对方的回答\n\n' + (task.privateTurn ? '私聊内容已隐藏。' : task.result !== undefined ? quote(task.result) : '尚无返回。'),
       ...(task.error ? ['## 错误\n\n' + quote(task.error)] : []),
     ];

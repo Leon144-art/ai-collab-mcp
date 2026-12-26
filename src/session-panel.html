@@ -18,6 +18,7 @@
 #session-panel label:has(select:disabled)::after{visibility:hidden}
 #session-panel textarea,#session-panel input[type=text]{display:block;resize:vertical;background:var(--surface);border:none;
  color:inherit;padding:10px 12px;width:100%;font:inherit;box-sizing:border-box;margin:12px 0}
+#new-send-grace{color:var(--dim);font-size:12px;text-align:right}
 #session-panel #start-independent{display:flex;margin-left:auto}
 #session-panel button:disabled{color:var(--muted);opacity:.65;cursor:default}
 #session-panel #session-title{margin-bottom:10px;font-weight:550}
@@ -51,6 +52,11 @@
   <p id="new-boundary"></p>
   <textarea id="new-message" rows="4" maxlength="100000" aria-label="新会话首条消息" placeholder="输入第一条消息…"></textarea>
   <p>以用户本人身份发出，启动一次新请求。问答和可用工具详情保存在本机。</p>
+  <div id="new-send-grace" hidden>
+    <span id="new-send-delay" role="timer"></span>
+    <button type="button" id="new-send-now">立即发送</button>
+    <button type="button" id="new-send-undo" aria-keyshortcuts="Escape">撤销</button>
+  </div>
   <button id="start-independent" disabled>发送并新建会话 ↑</button>
  </section>
  <div id="session-error" role="status"></div>
@@ -75,6 +81,7 @@
     launch.disabled=working || !ready || !modelChoice.value || !message.value.trim() || !canSend() || stale();
   }
   function screen(create) {
+    initialGrace.reset();
     fresh.hidden=!create;
     currentView.hidden=create;
     el('#session-heading').textContent=create?'新会话':'会话';
@@ -184,7 +191,7 @@
   }
   close.onclick=()=>fresh.hidden?dialog.close():screen(false);
   dialog.oncancel=e=>{ if (working) e.preventDefault(); };
-  dialog.onclose=()=>{ revision++; message.value=focus.value=''; };
+  dialog.onclose=()=>{ initialGrace.reset(); revision++; message.value=focus.value=''; };
   el('#show-history').onclick=()=>{
     dialog.close();
     const first=threads.get(selected.root).log.firstElementChild;
@@ -197,10 +204,19 @@
   };
   modelChoice.onchange=levels;
   message.oninput=validate;
-  launch.onclick=()=>execute({action:'new',choice:{
+  const choices = () => ({
     model:modelChoice.value,effort:effort.value || undefined,access:access.value,sessionPolicy:policy.value,
-    capabilities:[...caps.querySelectorAll('input:checked')].map(box=>box.value),prompt:message.value
-  }});
+    capabilities:[...caps.querySelectorAll('input:checked')].map(box=>box.value)
+  });
+  const initialGrace = createSendGrace({
+    input:message, submit:launch, prefix:'new-', refresh:validate,
+    target:()=>dialog.open && !fresh.hidden && ready && !working && canSend() && !stale() &&
+      JSON.stringify([address(selected),choices()]),
+    send:()=>execute({action:'new',choice:{...choices(),prompt:message.value}}),
+    changed:()=>{ error.textContent='会话或设置已变化，请重新核对。'; }
+  });
+  fresh.addEventListener('change', e=>{ if (e.target!==message) initialGrace.cancel(); });
+  launch.onclick=e=>{ if(e.isTrusted&&!launch.disabled)initialGrace.start(); };
   el('#session-button').onclick=openSession;
 }
 </script>

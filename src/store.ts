@@ -72,7 +72,7 @@ export class Store {
     } catch { await rm(temp, { force: true }).catch(() => {}); }
   }
 
-  async displayTail(anchor: Task) {
+  async displayTail(anchor: Task, saveHint = true) {
     if (!anchor.continuedBy) return anchor;
     const root = anchor.rootId;
     const read = async (id: string) => {
@@ -97,7 +97,7 @@ export class Store {
       cursor = next;
     }
     // Older installations have no hint. Pay for the walk only on first open.
-    if (cursor.round - start >= 8) await this.checkpoint(cursor);
+    if (saveHint && cursor.round - start >= 8) await this.checkpoint(cursor);
     return cursor;
   }
 

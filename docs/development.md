@@ -18,6 +18,8 @@
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
+| Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
+| 两个用户编辑器发送缓冲、Antigravity 回看 | `send-grace.js`、`composer.html`、`inline.html`、`replay.ts`、`inline-server.ts` | `send-grace`、`agy-replay`、`inline` |
 | 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
 | 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
@@ -40,6 +42,8 @@
 提问和材料合计超过 8192 个 UTF-16 码元时只写一次。详细模式下，工具输入输出达到 512 码元后各自最多追加一次，每轮独立文件上限 2 MiB。修订值、超限或追加失败的内容随状态内联保存。先写数据再原子替换索引，未引用的尾部不参与回放。旧格式和小任务无需迁移。备份、恢复与导出以任务目录为单位。
 
 每条已选会话只监听末轮。每到第 8 轮的整数倍，启动成功后在根任务目录更新 `.tail-v1`，内容仅为这一轮的任务 ID。用早期 ID 打开时先校验归属和前后链接，再读取余下的轮次。缺失或损坏时沿后继查找，走过至少 8 条链接后补建。该文件只用于显示，不参与续接和鉴权。从末轮打开跳过查找。回放从末轮往前读取，按 8 轮、问答及错误合计 131,072 个 UTF-16 码元分页，单轮超出时保持完整。分页边界可能多读一轮以判断是否放得下。详情接口复用现有凭据，同时检查会话、轮次和私聊范围。仅展开文件活动时解析已存工具参数，不访问所列路径。
+
+公开 Codex App Server 轮次在生成期间按需接收同轮插话。每个活动轮次有一个随机本机 IPC 端点，Unix 使用私有目录中的套接字，Windows 使用命名管道。最多同时处理一条投递，随轮次退出释放，无额外轮询。运行记录和卡片只展示同轮确认过的插话，不能输出端点密钥。分组首次创建使用独立锁，不占任务启动锁。回看入口的读取边界见[协作回看](antigravity-replay.md)。
 
 本人交互由 `viewer.js --interact` 单独启动，仅在该入口加载 `interact.js`、`composer.html` 和 `session-panel.html`。新建会话只把本人明确创建的任务加入当前窗口。打开面板读取本地许可和能力声明，选择模型才查询档位，复用配置模块的缓存。MCP 的只读进程没有写路由。每次交互启动一个本机进程，最多监听 8 条会话的末轮。排队复用文件变更事件，正文只留在内存。控制标记由同一任务锁协调。服务与交互入口共享构建模块，更新时整体替换 `dist/`，不得只复制入口脚本。
 

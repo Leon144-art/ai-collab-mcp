@@ -22,6 +22,7 @@ interface Card {
   note?: string;
   noteTask?: string;
   version: number;
+  lastInserts?: { revision: string; count: number };
 }
 
 const page = 8192;
@@ -34,16 +35,18 @@ export class InlineCards {
   private readonly cards = new Map<string, Card>();
   constructor(private readonly manager: Manager) {}
 
-  async attach(key: string, id: string, input: boolean) {
+  async attach(key: string, id: string, input: boolean | 'replay') {
     const { store } = this.manager;
-    const t = await store.displayTail(await store.read(id, undefined, false));
+    const anchor = await store.read(id, undefined, false);
+    if (input === 'replay' && anchor.privateTurn) throw new Error('私聊请使用独立交互入口。');
+    const t = await store.displayTail(anchor, input !== 'replay');
     if (t.privateTurn) throw new Error('私聊请使用独立交互入口。');
     if (this.cards.size >= limit) {
       const old = [...this.cards].find(([, c]) => !c.busy && !c.pending && !c.waiting);
       if (!old) throw new Error('打开的卡片过多。');
       this.cards.delete(old[0]);
     }
-    this.cards.set(key, { root: t.rootId, input, version: 0 });
+    this.cards.set(key, { root: t.rootId, input: input === true, version: 0 });
     return t;
   }
 
@@ -52,7 +55,7 @@ export class InlineCards {
     return [task, info.ino, info.mtimeMs, info.size, c.version].join('/');
   }
 
-  private async snapshot(c: Card, id: string, revision: string, offset = 0, withPrompt = false) {
+  private async snapshot(c: Card, id: string, revision: string, offset = 0, withPrompt = false, previous?: string) {
     const t = publicTurn(await this.manager.store.read(id, c.root, withPrompt));
     const running = active(t.status);
     const canSend = c.input && !t.privateTurn && !t.continuedBy && t.sessionPolicy !== 'single-use'
@@ -68,12 +71,23 @@ export class InlineCards {
         tools: next.capabilities, nextDomains: next.shellNetworkDomains,
       } : { blocked: true };
     }
+    // An acknowledgement changes the transcript once. Don't retransmit the
+    // whole set on each subsequent delta. A full refresh always restores it.
+    let interjections = t.interjections;
+    if (offset) interjections = undefined;
+    else if (revision && interjections) {
+      const count = interjections.length;
+      if (previous && c.lastInserts?.revision === previous && c.lastInserts.count === count) interjections = undefined;
+      c.lastInserts = { revision, count };
+    }
     const body = t.privateTurn ? '' : running ? t.preview || '' : t.result || '';
     return {
       revision, id, round: t.round, previous: t.parentId ?? null, next: t.continuedBy, status: t.status,
       trace: t.privateTurn ? null : traceSummary(t),
       model: t.reportedModel || t.model || t.provider, sender: sourceLabel(t),
       canSend, permissions,
+      canSteer: canSend && running && !!t.steerKey || undefined,
+      interjections,
       noticeId: canSend && revision && !offset && t.notice && t.noticeFromCard ? t.noticeId ?? t.id : undefined,
       pending: !!c.pending, busy: !!c.busy, note: c.noteTask === id ? c.note : undefined,
       prompt: withPrompt ? t.prompt.slice(0, 2048) : undefined, promptClipped: withPrompt && t.prompt.length > 2048,
@@ -144,6 +158,7 @@ export class InlineCards {
         this.notify(c, e.task, '已撤回，未发送。');
       } else {
         if (c.pending) throw new Error('请先核对排队状态。');
+        if (e.steer && (e.silent || e.action !== 'send')) throw new Error('同轮插话只能指定接收方回答。');
         c.busy = true;
         try {
           if (e.action === 'clear') {
@@ -152,7 +167,10 @@ export class InlineCards {
             this.notify(c, e.task, '已撤回接收方的待同步消息。');
           } else {
             if (!e.prompt) throw new Error('请先核对插话内容。');
-            await this.submit(c, e.task, e.prompt, !!e.silent, signal);
+            if (e.steer) {
+              const t = await this.manager.store.read(e.task, c.root, false);
+              this.notify(c, t.id, await this.manager.steer(target(t), e.prompt, 'card', signal));
+            } else await this.submit(c, e.task, e.prompt, !!e.silent, signal);
           }
         } finally { c.busy = false; c.version++; }
       }
@@ -182,7 +200,7 @@ export class InlineCards {
         rev = await this.revision(e.task, c);
         if (rev === e.revision) return { unchanged: true };
       }
-      return await this.snapshot(c, e.task, rev, 0, !e.revision);
+      return await this.snapshot(c, e.task, rev, 0, !e.revision, e.revision);
     } finally {
       watcher?.close();
       if (c.waiting === controller) c.waiting = undefined;
