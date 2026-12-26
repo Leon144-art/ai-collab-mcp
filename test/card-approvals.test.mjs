@@ -46,7 +46,7 @@ for await (const line of createInterface({input:process.stdin})) {
 
 test('preflight reserves no worker, credentials are card-only and single-use across live cards',async t=>{
   const {call,ok,show,start,policy,state}=await fixture(t);
-  const request = {...start,read_paths:[policy],wait_until_done:true};
+  const request = {...start,approval_mode:'deny',read_paths:[policy],wait_until_done:true};
   const pending = await ok('start_task',request);
   assert.equal(pending.status,'awaiting_approval');
   const id=pending.task_id;
@@ -109,15 +109,20 @@ test('unmounted approvals time out, never launch late and support cancellation',
 });
 
 test('untrusted host cannot expand permissions and does not trigger an OS fallback',async t=>{
-  const {call,start,policy}=await fixture(t,'generic');
+  const {call,ok,start,policy}=await fixture(t,'generic');
+  const initial=await ok('start_task',{...start,wait_until_done:true});
+  assert.equal(initial.status,'completed',initial.error);
+  const snapshot=await ok('get_task',{task_id:initial.task_id,details:true,include_result:false});
+  assert.equal(snapshot.approval_mode,undefined);
+  assert.equal(snapshot.transport,undefined);
   const reply=await call('start_task',{...start,read_paths:[policy]});
   assert.ok(reply.isError);
   assert.match(reply.content[0].text,/trusted/);
 });
 
-test('Antigravity card can resolve a Claude tool prompt over worker IPC',async t=>{
+test('Antigravity card receives Claude prompts by default over worker IPC',async t=>{
   const {call,ok,show,start}=await fixture(t,'agy',{'io.modelcontextprotocol/ui':{},'com.google.antigravity/ui':{entrypoints:['global']}});
-  const task=await ok('start_task',{...start,provider:'claude',approval_mode:'review',wait_until_done:true});
+  const task=await ok('start_task',{...start,provider:'claude',wait_until_done:true});
   assert.notEqual(task.status,'awaiting_approval');
   const card=await show(task.task_id);
   let revision, approval;
@@ -135,10 +140,10 @@ test('Antigravity card can resolve a Claude tool prompt over worker IPC',async t
   assert.equal(result.result,'allow');
 });
 
-test('Codex card answers an agy ACP request once, with native resume and a one-turn override',async t=>{
+test('Codex card defaults to agy ACP review, with native resume and a one-turn override',async t=>{
   const {call,ok,show,start,state}=await fixture(t);
   await writeFile(join(start.cwd,'example.txt'),'file');
-  const task=await ok('start_task',{...start,approval_mode:'review',wait_until_done:true});
+  const task=await ok('start_task',{...start,wait_until_done:true});
   const card=await show(task.task_id);
   let approval,revision;
   for(let i=0;i<8&&!approval;i++){
@@ -213,18 +218,20 @@ test('Codex Auto combines all risks in one card decision and restores read-only 
   assert.ok((await call('inline_message',decision)).isError);
   const got=await ok('get_task',{task_id:task.task_id,wait_until_done:true});
   assert.equal(got.status,'completed',got.error);
-  const next=await ok('continue_task',{task_id:task.task_id,prompt:'second',wait_until_done:true});
+  const resume=await ok('continue_task',{task_id:task.task_id,prompt:'second',wait_until_done:true});
+  assert.equal(resume.status,'starting'); // Return the ID before a live prompt can block.
+  const next=await ok('get_task',{task_id:resume.task_id,wait_until_done:true});
   assert.equal(next.status,'completed',next.error);
   const trace=(await readFile(join(start.cwd,'turn-trace.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
   const opens=trace.filter(e=>['thread/start','thread/resume'].includes(e.method));
   assert.deepEqual(opens.map(({params:p})=>[p.sandbox,p.approvalPolicy,p.approvalsReviewer]),
-    [['workspace-write','on-request','auto_review'],['read-only','never',undefined]]);
+    [['workspace-write','on-request','auto_review'],['read-only','on-request','user']]);
   assert.equal(trace.filter(e=>e.method==='turn/start').length,2);
 });
 
 test('one-click stop is scoped to the live public turn and drops queued replies on sibling cards',async t=>{
   const {call,ok,show,start,state}=await fixture(t);
-  const first=await ok('start_task',{...start,wait_until_done:true});
+  const first=await ok('start_task',{...start,approval_mode:'deny',wait_until_done:true});
   assert.equal(first.status,'completed');
   const old=await show(first.task_id);
   const sync=card=>ok('inline_event',{...card,action:'sync'});

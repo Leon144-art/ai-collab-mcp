@@ -66,7 +66,10 @@ test('native Codex names and moves once, resumes the same thread without retriev
   assert.equal(by('thread/name/set').length,1);
   assert.equal(by('threadSection/create').length,1);
   assert.equal(by('thread/resume')[0].excludeTurns,true);
-  assert.equal(by('thread/start')[0].approvalPolicy,'never');
+  for (const request of [...by('thread/start'),...by('thread/resume')]) {
+    assert.equal(request.approvalPolicy,'on-request');
+    assert.equal(request.approvalsReviewer,'user');
+  }
   assert.equal(by('thread/start')[0].config.web_search,'disabled');
   assert.equal(by('thread/resume')[0].config.web_search,'live');
   assert.match(by('turn/start')[0].input[0].text,/Sender: initiating AI \("gemini-4-hydrogen"\)/);

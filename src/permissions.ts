@@ -13,7 +13,7 @@ export const permissionFields = {
   read_paths: z.array(z.string().min(1).max(1024)).min(1).max(8).optional()
     .describe('agy only. Existing absolute files or recursive directories for this turn. With shell off, supply verified file paths for the recipient.'),
   approval_mode: z.enum(['review','auto','deny']).optional()
-    .describe('Native approvals. review routes supported prompts to the user. auto needs consent, and Codex Auto requires native resumable workspace-write. Start agy with review or auto for ACP. Default deny.'),
+    .describe('New supported sessions default to review (agy via ACP), unless configured otherwise. Other connections use deny. Resumes inherit. auto requires consent and Codex Auto needs native resumable workspace-write.'),
 };
 export const permissionSchema = z.strictObject(permissionFields);
 export type PermissionRequest = z.infer<typeof permissionSchema>;
@@ -28,11 +28,13 @@ export function approvalOptions(provider: Provider, app?: boolean, acp?: boolean
 }
 
 export function launchPermissions(provider: Provider, data: Input, parent: Task | undefined,
-  limits: Parameters<typeof turnPermissions>[3], app?: boolean, defaultMode?: Task['approvalMode']): Launch {
+  limits: Parameters<typeof turnPermissions>[3], app?: boolean, defaultMode: 'review' | 'deny' = 'review'): Launch {
   const priorAccess: Access = parent ? sessionAccess(parent) : 'read-only';
   const access = data.access ?? priorAccess;
   const options = approvalOptions(provider, app, !parent || parent.agyAcp);
-  const mode = parent?.resumePermissions?.approvalMode ?? parent?.approvalMode ?? (!parent && options && defaultMode ? defaultMode : 'deny');
+  // An omitted mode on a stored turn means deny, including sessions created before review existed.
+  const mode = parent ? parent.resumePermissions?.approvalMode ?? parent.approvalMode ?? 'deny'
+    : options ? defaultMode : 'deny';
   const approvalMode = data.approval_mode ?? mode;
   if (provider === 'dsh' && access !== 'read-only') throw Error('DSH is read-only.');
   if (approvalMode !== 'deny' && !options) throw Error(provider === 'antigravity'
@@ -48,12 +50,14 @@ export function launchPermissions(provider: Provider, data: Input, parent: Task 
   if (approvalMode === 'auto' && options?.auto === 'acp' && tools.capabilities.includes('shell'))
     throw Error('agy Auto may run commands outside the sandbox. Use review for sandboxed shell.');
   const launch: Launch = { ...tools, access, ...(approvalMode !== 'deny' ? { approvalMode } : {}) };
-  if (parent?.agyAcp || (options?.live === 'acp' && approvalMode !== 'deny')) launch.agyAcp = true;
   if (data.permission_scope === 'turn') {
     const baseline = turnPermissions(provider, {}, parent, limits);
     launch.resumePermissions = { capabilities: baseline.capabilities, shellNetworkDomains: baseline.shellNetworkDomains,
       access: priorAccess, approvalMode: mode };
   }
+  // A headless session cannot switch to ACP after a one-turn deny expires.
+  if (parent?.agyAcp || (options?.live === 'acp' &&
+      (approvalMode !== 'deny' || launch.resumePermissions?.approvalMode === 'review'))) launch.agyAcp = true;
   return launch;
 }
 

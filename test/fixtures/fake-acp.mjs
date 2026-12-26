@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const flags = process.argv.slice(2);
@@ -28,6 +28,13 @@ for await (const line of createInterface({input:process.stdin})) {
   } else if (method === 'session/prompt') {
     promptId=id;
     const rawInput={Path:join(process.cwd(),'example.txt')};
+    // Only the approval fixtures provide a file. Ordinary turns need no decision.
+    if (!existsSync(rawInput.Path)) {
+      const prompt=params.prompt[0].text.split('\n\nDo the requested task only;')[0].replace(/^【[^\n]*】\n/, '').trim();
+      update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'fixture:'+prompt}});
+      reply({stopReason:'end_turn'});
+      break;
+    }
     const toolCall={toolCallId:'read',name:'read_file',kind:'read',args:rawInput,rawInput};
     update({sessionUpdate:'tool_call',...toolCall,status:'pending'});
     emit({id:90,method:'session/request_permission',params:{sessionId,toolCall,options:[

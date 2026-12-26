@@ -76,8 +76,8 @@ const platforms = {
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_fetch', 'shell'],
-    get execution_hint() { return ui('默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
-      'Defaults to --no-server and stream-json. On macOS, view="native" uses Terminal with a trusted project or empty directory. Both modes share model and tool permissions. Clean mode may load global or workspace rules and hooks. Web reads default to on. web:false denies read_url but may not block independent search. web_fetch and shell cannot be enabled together because read_url(*) also enables sandbox network access. No native single-use sessions or manual compaction.'); },
+    get execution_hint() { return ui('支持实时审批的新会话默认走 ACP 手动审查。会话级 deny 使用 --no-server 与 stream-json。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
+      'New sessions default to ACP review where supported. Session-wide deny starts with --no-server and stream-json. On macOS, view="native" uses Terminal with a trusted project or empty directory. Both modes share model and tool permissions. Clean mode may load global or workspace rules and hooks. Web reads default to on. web:false denies read_url but may not block independent search. web_fetch and shell cannot be enabled together because read_url(*) also enables sandbox network access. No native single-use sessions or manual compaction.'); },
   },
   dsh: {
     adapter:'DeepSeek Harness headless JSON',

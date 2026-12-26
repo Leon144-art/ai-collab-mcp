@@ -309,8 +309,10 @@ export class Manager {
       const policy = await this.modelPolicy.assertAllowed(data.provider, model, {
         access: data.access, contextMode: data.context_mode, capabilities: data.capabilities,
       });
-      taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer,
-        data.provider !== 'dsh' && !attach && mode !== 'native' ? policy.approval_defaults?.[data.provider] : undefined);
+      // Keep fixed transports and clients without a review channel on their existing path.
+      const defaultMode = data.provider === 'dsh' || attach || mode === 'native' ? 'deny'
+        : policy.approval_defaults?.[data.provider] ?? (this.approvals?.enabled === false ? 'deny' : undefined);
+      taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer, defaultMode);
     });
     const permissions = taskCapabilities;
     if (!permissions) throw new Error('Model permissions were not resolved.');

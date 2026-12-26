@@ -16,12 +16,19 @@ if (args.includes('--no-server') && !args.includes('--input-format') && process.
   await import('./fake-terminal.mjs');
   process.exit(0);
 }
-const provider = args.includes('--input-format') ? 'antigravity' : args.includes('--print') ? 'claude' : 'codex';
-const rawInput = readFileSync(0, 'utf8');
-let input = rawInput;
+const provider = args.includes('--print') ? 'claude' : args.includes('--input-format') ? 'antigravity' : 'codex';
+let input;
+if (provider === 'claude' && args.includes('--input-format')) {
+  // Interactive Claude keeps stdin open for permission decisions after the prompt.
+  const { createInterface } = await import('node:readline');
+  for await (const line of createInterface({ input:process.stdin })) {
+    input = JSON.parse(line).message.content;
+    break;
+  }
+} else input = readFileSync(0, 'utf8');
 if (provider === 'antigravity') {
   try {
-    const parsed = JSON.parse(rawInput.trim());
+    const parsed = JSON.parse(input.trim());
     input = typeof parsed?.message?.content === 'string' ? parsed.message.content : '';
   } catch {
     process.stdout.write(JSON.stringify({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error: 'Invalid stream-json input' } }) + '\n');
