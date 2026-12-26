@@ -8,6 +8,12 @@ Use any compatible MCP client to delegate a task, get a second opinion, or conti
 
 **Beta · 0.3.1 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
 
+<p align="center">
+  <img src="docs/assets/inline-review.en.gif" width="690" alt="In a sample code review, Gemini spots a coupon threshold bug. Expanding Tools shows the comparison in coupons.ts.">
+  <br>
+  <em>Sample review · Open Tools in the <a href="docs/reference.md#inline-collaboration-cards">inline card</a> to check the code behind a suggestion.</em>
+</p>
+
 ## Why AI Collab MCP
 
 - **CLI credentials.** Register the server in your [initiating client](docs/reference.md#connecting-clients) and choose a [recipient](docs/reference.md#recipient-platforms) for each task. Each recipient uses its local CLI credentials and billing.
@@ -82,7 +88,7 @@ Cards format Markdown and complete LaTeX expressions as text arrives. In cards a
 
 Tasks and replies are stored locally. Materials sent to a recipient still pass through the selected CLI and its backing service.
 
-In [Collaboration history](docs/reference.md#collaboration-history), open **···** next to a conversation to archive it or move it to the MCP trash. Both actions are reversible. Only permanent deletion frees space. Native CLI sessions are unaffected.
+In [Collaboration history](docs/reference.md#collaboration-history), open **···** next to a conversation to archive it or move it to the MCP trash. You can undo either action. Only permanent deletion frees space. Native CLI sessions are unaffected. [Watch a conversation move to Trash and back](docs/reference.md#organize-local-history).
 
 ## User Intervention
 

@@ -8,6 +8,12 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 **Beta · 0.3.1 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
 
+<p align="center">
+  <img src="docs/assets/inline-review.zh-CN.gif" width="690" alt="模拟代码审查中，Gemini 找到了优惠券门槛判断的问题。展开「工具」即可看到 coupons.ts 中的比较条件。">
+  <br>
+  <em>审查示例 · 展开<a href="docs/zh-CN/reference.md#内嵌协作卡片">内嵌卡片</a>里的「工具」，对照原代码核实修改建议。</em>
+</p>
+
 ## 主要功能
 
 - **沿用 CLI 账号。** 在[发起客户端](docs/zh-CN/reference.md#接入客户端)注册服务，按任务指定[接收平台](docs/zh-CN/reference.md#接收平台)。接收端沿用本机 CLI 的登录状态和计费方式。
@@ -82,7 +88,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 本机保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 
-在[协作回看](docs/zh-CN/reference.md#侧栏协作回看)中，点会话旁的 **···** 可归档或移到 MCP 回收站。两种操作都能恢复。永久删除才会释放空间，原生会话不受影响。
+在[协作回看](docs/zh-CN/reference.md#侧栏协作回看)中，点会话旁的 **···** 可归档或移到 MCP 回收站。两种操作都能恢复。永久删除才会释放空间，原生会话不受影响。[查看移入回收站和恢复会话的演示](docs/zh-CN/reference.md#整理本地历史)。
 
 ## 用户介入
 

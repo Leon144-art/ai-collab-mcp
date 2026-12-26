@@ -665,6 +665,12 @@ Open **···** on a conversation in the sidebar. Changes apply to both clients 
 - **Delete permanently** removes one conversation from the MCP trash. **Empty trash** removes the conversations in the preview, including those on other pages. Each requires a fresh confirmation. The preview shows the turn count, private turn count when present, and estimated file size. Actual disk space reclaimed varies. Trash has no expiry and is separate from the operating system trash.
 - History controls never remove native sessions, ACP profiles, host chats, external exports or backups. Minimal ID reservations remain. Use a trusted client that keeps app metadata separate from model input.
 
+<p align="center">
+  <img src="assets/restore-history.en.gif" width="860" alt="A sample review is moved to Trash. The user chooses Restore to recent and reopens the same review in Recent.">
+  <br>
+  <em>In Trash, open the conversation’s ··· menu and choose Restore to recent. Reopen the original review in Recent.</em>
+</p>
+
 ### Single-Page Viewer
 
 - **Single conversation**: `get_task({"task_id":"…","view":"conversation"})` returns a read-only link scoped strictly to that thread (`view_reused` when already open) without adding it to the dashboard. This choice applies only to `get_task` and leaves launch defaults unchanged. To keep a task off the dashboard from the start, launch with `view: false`. The link remains scoped to that conversation even if it later joins the dashboard.
