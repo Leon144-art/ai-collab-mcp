@@ -55,7 +55,9 @@ User interaction runs separately via `viewer.js --interact`, loading `interact.j
 
 Keep both languages together in first-party UI code. Use `ui('Chinese label', 'English label')` for labels, and `{{Chinese label|English label}}` for static HTML text and attributes. In HTML scripts, pass two string literals or template literals. Keep expressions free of side effects. The build selects the variant before adding external renderers or user content. Use stable identifiers for comparisons and routing. Preserve original messages, paths, code and tool data.
 
-`locale.ts` resolves the server locale once. `scripts/ui-templates.mjs` compiles the templates. Each resource read loads its own template, the shared offline renderer, and replay controls only for history. There is no locale poll or model call. The standalone viewer reuses a socket per state directory and language. Run `locale`, `agy-replay` and the affected surface tests. Check both languages against the 512 KiB host limit.
+`locale.ts` resolves the server fallback once. `server.ts` reads initialization metadata before tool discovery. Per-call overrides use async context only when the language differs. The viewer reuses one socket per state directory and language.
+
+`scripts/ui-templates.mjs` compiles fixed-language templates and an automatic variant. `src/card-locale.js` uses the existing `ui/initialize` response to select the language before controls are created. Only static labels and attributes are processed. The page passes the locale in existing app calls. A resource read loads one template and the shared offline renderer, plus navigation for fixed-language history. Language selection adds no polling, file probes or model calls. Run `locale`, `agy-replay` and the affected surface tests. Check the 512 KiB limit for both card and history in all three modes.
 
 ### Sidebar Replay and Math Typesetting
 

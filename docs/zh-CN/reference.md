@@ -35,9 +35,13 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 | `AI_COLLAB_LOCALE` | 显示效果 |
 | --- | --- |
-| `zh-CN` 或不设置 | 简体中文，侧栏入口为「协作回看」 |
-| `en` | 英文，侧栏入口为 **Collaboration history** |
-| `auto` | 按顺序取服务进程中 `LC_ALL`、`LC_MESSAGES`、`LANG` 的首个非空值。`en_US.UTF-8` 等英文标记选择英文，其余情况回退到简体中文。桌面客户端的界面语言可能与启动环境不同。 |
+| 不设置或 `auto`（默认） | 优先跟随客户端的界面语言，拿不到时跟随系统。 |
+| `en` | 固定英文，侧栏入口为 **Collaboration history**。 |
+| `zh-CN` | 固定简体中文，侧栏入口为「协作回看」。 |
+
+工具标题和侧栏入口使用客户端在连接时提供的语言。客户端也可以为单次请求指定语言。卡片和回看页在打开时还会读取宿主提供的界面语言。如果宿主到这时才提供，侧栏入口可能仍使用系统语言。本地网页沿用打开它的请求所用的语言。单独运行 `npm run interact` 时，交互页使用启动它的环境。
+
+服务依次检查 `LC_ALL`、`LC_MESSAGES` 和 `LANG`，取第一个非空值。三者都没有时使用运行时的默认语言。`en_US.UTF-8` 等英文标记显示为英文，中文标记显示为简体中文。客户端语言不受支持时跟随系统，系统语言也不受支持时使用简体中文。
 
 初次接入时，在配置命令末尾加上语言，例如 `node scripts/client-config.mjs antigravity en`。`codex`、`claude`、`dsh` 也支持同样的参数。命令只打印配置片段，不写客户端设置。
 
@@ -791,7 +795,7 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 | `AI_COLLAB_STATE_DIR` | 源码版 `.state/`，独立包 `~/.local/state/ai-collab-mcp` | 所有客户端共用的本地状态目录 |
 | `AI_COLLAB_CONVERSATIONS_DIR` | 源码版项目 `conversations/`，独立包或指定状态目录时为状态目录内的 `conversations/` | 供人查看的 Markdown 记录目录，与模型上下文分开 |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | 由使用者在宿主配置中指定的绝对路径；任务参数不可覆盖，共享任务的客户端应使用同一策略 |
-| `AI_COLLAB_LOCALE` | `zh-CN` | 本服务的[界面语言](#界面语言)，也可选 `en` 或 `auto`。 |
+| `AI_COLLAB_LOCALE` | `auto` | 本服务的[界面语言](#界面语言)，可用 `en` 或 `zh-CN` 固定语言。 |
 | `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | 可选的显示配置绝对路径，独立于模型开关 |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | 自动回传全文的体积阈值；正安全整数，不是生成长度限制 |
 | `AI_COLLAB_MAX_CONCURRENT` | `2` | 活跃任务上限，允许 1–8；共享状态的客户端应使用相同值 |
