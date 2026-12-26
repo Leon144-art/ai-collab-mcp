@@ -1,0 +1,42 @@
+Collab Math 1.000 (collab-math.woff2)
+Derived from Latin Modern Math 1.959, latinmodern-math.otf
+https://ctan.org/pkg/lm-math
+Copyright 2012–2014 B. Jackowski, P. Strzelczyk and P. Pianowski
+(on behalf of TeX Users Groups). Distributed under the GUST Font License.
+
+This project maintains the subset independently of the original authors.
+The font was renamed, subset without hinting and packaged as WOFF2 with
+the OpenType MATH table retained. Outlines and metrics are from the original.
+Source SHA-256: 6075562b771f8b82f0c179e363389684f2dd09de30038269e2628e504bd7be0f
+Unicode ranges selected with FontTools 4.69.1:
+0020-007E,00A0-00BF,00D7,00F7,0131,0237,0300-030C,0338,0391-03D6,03F0-03F6,2000-206F,20D0-20D7,20DB-20DC,20E1,2100-214F,2190-2199,21A6,21D0-21D5,2200-22FF,2308-230B,2329-232A,25A0-25A1,25B2,25B3,25CA-25CB,27E6-27EB,27F5-27FA,2A00-2A0B,2A7D-2A7E,1D400-1D467,1D538-1D56B,1D6A4-1D6A5,1D6E2-1D71B,1D7D8-1D7E1
+
+% This is a preliminary version (2006-09-30), barring acceptance from
+% the LaTeX Project Team and other feedback, of the GUST Font License.
+% (GUST is the Polish TeX Users Group, http://www.gust.org.pl)
+%
+% For the most recent version of this license see
+% http://www.gust.org.pl/fonts/licenses/GUST-FONT-LICENSE.txt
+% or
+% http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt
+%
+% This work may be distributed and/or modified under the conditions
+% of the LaTeX Project Public License, either version 1.3c of this
+% license or (at your option) any later version.
+%
+% Please also observe the following clause:
+% 1) it is requested, but not legally required, that derived works be
+%    distributed only after changing the names of the fonts comprising this
+%    work and given in an accompanying "manifest", and that the
+%    files comprising the Work, as listed in the manifest, also be given
+%    new names. Any exceptions to this request are also given in the
+%    manifest.
+%
+%    We recommend the manifest be given in a separate file named
+%    MANIFEST-<fontid>.txt, where <fontid> is some unique identification
+%    of the font family. If a separate "readme" file accompanies the Work,
+%    we recommend a name of the form README-<fontid>.txt.
+%
+% The latest version of the LaTeX Project Public License is in
+% http://www.latex-project.org/lppl.txt and version 1.3c or later
+% is part of all distributions of LaTeX version 2006/05/20 or later.

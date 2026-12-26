@@ -49,11 +49,20 @@ try {
   const inlineMarkdown = await build({ absWorkingDir: root, entryPoints: ['src/inline-markdown.mjs'], bundle: true,
     globalName: 'inlineMarkdown', format: 'iife', platform: 'browser', target: 'es2022', write: false,
     minify: true, metafile: true, legalComments: 'none', charset: 'utf8' });
+  // Keep the engine outside the Markdown initializer. Inline resources
+  // cannot fetch a module or font from the local viewer.
+  const inlineTex = await build({
+    absWorkingDir: root, entryPoints: ['src/temml.mjs', 'src/math.css'],
+    globalName: 'inlineTex', outdir: staging, format: 'iife', platform: 'browser', target: 'es2022',
+    loader: { '.woff2': 'dataurl' }, bundle: true, write: false,
+    minify: true, metafile: true, legalComments: 'none', charset: 'utf8',
+  });
   const allOutputs = [
     ...Object.values(result.metafile.outputs),
     ...Object.values(display.metafile.outputs),
     ...Object.values(format.metafile.outputs),
     ...Object.values(inlineMarkdown.metafile.outputs),
+    ...Object.values(inlineTex.metafile.outputs),
   ];
   for (const entry of allOutputs) {
     for (const imported of entry.imports) {
@@ -74,6 +83,7 @@ try {
     ...Object.keys(display.metafile.inputs),
     ...Object.keys(format.metafile.inputs),
     ...Object.keys(inlineMarkdown.metafile.inputs),
+    ...Object.keys(inlineTex.metafile.inputs),
   ]) {
     const offset = input.lastIndexOf('node_modules/');
     if (offset < 0) continue;
@@ -89,6 +99,7 @@ try {
     const contents = await Promise.all(licenses.map(name => readFile(join(directory, name), 'utf8')));
     notices.push(`${metadata.name}@${metadata.version}\n${contents.join('\n')}`);
   }
+  notices.push(await readFile(join(root, 'src/fonts/NOTICE.txt'), 'utf8'));
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   const safeInlineScript = text => text.replace(/<\/(script)/gi, '<\\/$1');
   const card = await readFile(join(root, 'src/inline.html'), 'utf8');
@@ -97,7 +108,14 @@ try {
     if (!html.includes('/* send-grace */')) throw new Error('Missing send confirmation placeholder.');
     return html.replace('/* send-grace */', () => grace);
   };
+  const tex = inlineTex.outputFiles.find(file => file.path.endsWith('.js'));
+  const styles = inlineTex.outputFiles.find(file => file.path.endsWith('.css'));
+  if (!tex || !styles || !card.includes('/* inline-tex */') || !card.includes('/* inline-tex-style */')) {
+    throw new Error('Missing card formula renderer or styles.');
+  }
   const renderedCard = injectGrace(card)
+    .replace('/* inline-tex-style */', () => styles.text)
+    .replace('/* inline-tex */', () => safeInlineScript(tex.text))
     .replace('/* inline-format */', () => safeInlineScript(format.outputFiles[0].text))
     .replace('/* inline-markdown */', () => safeInlineScript(inlineMarkdown.outputFiles[0].text));
   if (renderedCard.includes('/* inline-format */') || renderedCard.includes('/* inline-markdown */')) {

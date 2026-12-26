@@ -1,4 +1,4 @@
-@import "temml/dist/Temml-Local.css";
+@import "./math.css";
 .body.formatted{white-space:normal;min-width:0;overflow-wrap:anywhere}
 .formatted p,.formatted blockquote,.formatted ul,.formatted ol,.formatted .table-wrap,.formatted .block,.formatted .equation{margin-block:.68em}
 .formatted>:first-child,.formatted li>:first-child,.formatted blockquote>:first-child{margin-top:0}
@@ -27,7 +27,6 @@
 .formatted th,.formatted td{padding:.56em .78em;vertical-align:top;max-width:min(28em,68vw);border-bottom:1px solid var(--line)}
 .formatted th{background:var(--soft);color:var(--ink);font-weight:600}
 .formatted .block pre{white-space:pre;overflow:auto;max-width:100%}
-.formatted :is(.tex,math){font-size:1.05em}
 .inline-math{max-width:100%;display:inline-block;vertical-align:middle;overflow-x:auto;scrollbar-width:thin}
 .inline-math .tex{display:inline-block;padding:.08em .06em}
 .equation{position:relative;display:flex;align-items:center;gap:6px;max-width:100%}

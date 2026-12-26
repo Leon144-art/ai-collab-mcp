@@ -20,7 +20,14 @@ function safePath(href) {
   return value;
 }
 
+// Reuse the visible formula nodes when pagination reparses an answer. Each
+// body retains only its current render, and leaves the cache when evicted.
+const formulaRows = new WeakMap();
+let renderTex;
+
 export function renderInlineMarkdown(body, text, options = {}) {
+  const previous = formulaRows.get(body);
+  let formulas;
   const canOpen = () => !!options.canOpenLink?.();
   renderMarkdown(body, text, {
     link(href) {
@@ -67,12 +74,22 @@ export function renderInlineMarkdown(body, text, options = {}) {
       return span;
     },
     formula(math) {
-      if (math.display) {
-        const pre = element('pre', 'equation');
-        pre.append(element('code', '', math.raw.replace(/\n$/, '')));
-        return pre;
+      formulas ??= [];
+      const prior = previous?.[formulas.length];
+      let box = prior?.raw === math.raw && prior.display === math.display ? prior.box : null;
+      if (!box) {
+        box = element('span', math.display ? 'equation' : 'inline-math');
+        try {
+          renderTex ??= options.loadTex();
+          renderTex(math, box);
+          box.title = math.tex;
+        } catch {
+          box.replaceChildren(element('code', '', math.raw));
+          box.title = '公式未能解析，已保留原文';
+        }
       }
-      return element('code', 'inline-math', math.raw);
+      formulas.push({ raw: math.raw, display: math.display, box });
+      return box;
     },
     codeBlock(language, code) {
       const wrap = element('div', 'md-code');
@@ -84,4 +101,6 @@ export function renderInlineMarkdown(body, text, options = {}) {
     },
     jump: target => target && options.jumpToNote?.(target),
   });
+  if (formulas) formulaRows.set(body, formulas);
+  else if (previous) formulaRows.delete(body);
 }

@@ -50,8 +50,8 @@ replay=(()=>{
         const b=node(list,'button');
         const date=new Date(item.created).toLocaleDateString('zh-CN');
         b.value=item.id;b.title=item.id;
-        node(b,'b',item.title||item.model);
-        node(b,'span',[item.title&&item.model,date,item.id.slice(0,8)].filter(Boolean).join(' · '));
+        node(b,'span',item.title||item.model);
+        node(b,'small',[item.title&&item.model,date,item.id.slice(0,8)].filter(Boolean).join(' · '));
         b.onclick=()=>chooseConversation(b.value);
       }
       highlight();
