@@ -36,7 +36,7 @@
 | 查询可用能力 | `get_collaboration_guidance` | 按需查询模型、档位、权限或显示默认值 |
 | 发起 | `start_task` | 传 `provider`、`model`、`cwd`、`prompt`。可用 `wait_until_done: true` 一次等到回答 |
 | 取回 | `get_task` | 已拿到 ID 时只传 `task_id` 即可等待完成。短回答直接返回，长回答先返回索引 |
-| 续聊 | `continue_task` | 显式发起下一轮，沿用原会话和模型 |
+| 续聊 | `continue_task` | 显式发起下一轮，沿用原会话和模型，可用 `effort` 调整后续思考强度 |
 | 对话内嵌 | `show_collaboration` | 在支持 MCP Apps 的客户端中，传已有任务 ID 挂载卡片。需要插话时加 `allow_input:true` |
 | 停止 | `cancel_task` | 关闭页面或断开连接不会取消任务 |
 | 原生操作 | `control_session` | 先核对目标平台支持的操作，例如手动压缩 |

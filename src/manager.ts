@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { assertTurn, messageRoute, modelReport, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
-import { active, type Settings, type Task, type TaskView } from './types.js';
+import { active, inlineIdleMs, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
 import { ModelConfiguration } from './model-config.js';
 import { effortPattern } from './effort.js';
@@ -64,6 +64,7 @@ export const continueSchema = z.object({
   task_id: z.string(),
   prompt: z.string().trim().min(1).max(100_000),
   context: startSchema.shape.context.describe('New reference material only.'),
+  effort: startSchema.shape.effort.describe('Optional native level for this and later turns. Omit to keep the previous level. Never changes the model ID.'),
   timeout_seconds: z.number().int().min(5).max(3600).optional(),
   web: webOverride,
   capabilities: capabilitySchema.optional().describe('Omit to keep session tools. An explicit list replaces them for this and later turns.'),
@@ -96,7 +97,7 @@ export function continuationBlock(task: Task): string | null {
   return null;
 }
 
-export function summary(original: Task) {
+export function summary(original: Task, parent?: Task) {
   const task = publicTurn(original);
   const blocked = continuationBlock(task) ?? (task.privateTurn && !task.sharedAgain ? 'private_context' : null);
   return {
@@ -104,6 +105,9 @@ export function summary(original: Task) {
     view: task.inlineView ? 'inline' as const : task.nativeView ? 'native' as const : task.captureDetails && !task.operation ? true : undefined,
     access: task.access, context_mode: task.contextMode, round: task.round,
     parent_id: task.parentId, continued_by: task.continuedBy,
+    // A gap is only a hint. The host owns visibility and a user can refresh any card.
+    ...(task.inlineView && parent?.finishedAt && Date.parse(task.createdAt) - Date.parse(parent.finishedAt) >= inlineIdleMs
+      ? { inlineMayBePaused: true } : {}),
     ...(task.sessionName ? { session_name: task.sessionName } : {}),
     session_id: task.sessionId, created_at: task.createdAt, started_at: task.startedAt,
     finished_at: task.finishedAt, progress: task.progress, error: task.error,
@@ -161,7 +165,7 @@ export class Manager {
   }
 
   private async currentSummaries(tasks: Task[]) {
-    const results = tasks.map(summary);
+    const results = tasks.map(task => summary(task));
     if (!results.some(result => result.can_continue)) return results;
     // One fresh policy read for an entire listing; task history eligibility is separate.
     let policy: Awaited<ReturnType<ModelPolicy['read']>> | undefined;
@@ -405,9 +409,24 @@ export class Manager {
     card?: TurnTarget & { preview: ReturnType<typeof turnPermissions> };
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
+    // Probe only an explicit override, outside the task lock and without loading saved defaults.
+    const checked = data.effort === undefined ? undefined : await this.store.read(data.task_id, data.conversation_id, false);
+    if (checked) {
+      const blocked = continuationBlock(checked);
+      if (blocked) throw new Error(`Cannot resume this turn: ${blocked}.`);
+      await this.modelConfiguration.resolve(checked.provider, {
+        model: checked.model, effort: data.effort, inheritModelConfig: false,
+      }, model => this.modelPolicy.assertAllowed(checked.provider, model, {
+        access: checked.access, contextMode: checked.contextMode, capabilities: data.capabilities,
+      }));
+    }
     return this.store.locked(async () => {
       const tasks = await this.capacity();
-      const parent = await this.store.read(data.task_id, data.conversation_id);
+      // Links and authorization need only metadata. Recheck the target and policy after the probe.
+      const parent = await this.store.read(data.task_id, data.conversation_id, false);
+      if (checked && (checked.rootId !== parent.rootId || checked.provider !== parent.provider || checked.model !== parent.model)) {
+        throw new Error('Continuation target changed during effort validation.');
+      }
       if (userTarget) assertTurn(parent, userTarget);
       if (card) {
         assertTurn(parent, card);
@@ -454,17 +473,17 @@ export class Manager {
         ...(control ? { operation: control.operation, controlOptions: control.options } : { source: card ? 'card' : userTarget ? 'user' : 'initiator' }),
         ...taskCapabilities,
         model: parent.model, timeoutSeconds: data.timeout_seconds ?? parent.timeoutSeconds,
-        effort: parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,
+        effort: data.effort ?? parent.effort, verbosity: parent.verbosity, reasoningSummary: parent.reasoningSummary,
         autoCompactTokens: parent.autoCompactTokens, requestedModel: parent.requestedModel,
         modelConfigResolved: parent.modelConfigResolved, modelSnapshot: parent.modelSnapshot,
-        modelConfigSources: parent.modelConfigSources,
+        modelConfigSources: data.effort === undefined ? parent.modelConfigSources : { ...parent.modelConfigSources, effort: 'task' },
         sessionPolicy: parent.sessionPolicy ?? 'resumable', sessionName: parent.sessionName,
         ...(control ? { captureDetails: parent.captureDetails } : viewOptions(parent.provider, direct ? false : view, parent)),
         requireVerifiedReadBoundary: parent.requireVerifiedReadBoundary,
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
       };
-      return summary(await this.launch(task, parent));
+      return summary(await this.launch(task, parent), parent);
     });
   }
 

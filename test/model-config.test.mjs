@@ -131,6 +131,70 @@ test('continuation reuses model snapshot after restart without rereading changed
   assert.equal(second.model_parameters.snapshot_captured, true);
 });
 
+test('effort overrides use the original session, cached metadata outside the lock and no new defaults', async () => {
+  for (const provider of ['codex', 'claude', 'antigravity']) {
+    const home = await mkdtemp(join(root, 'resume-'));
+    const settings = { stateDir: join(home, 'state'), modelPolicyPath: await fixturePolicy(home),
+      maxConcurrent: 1, codexBin: fixture, claudeBin: fixture, antigravityBin: fixture };
+    const prompt = 'ECHO_ARGS_FIXTURE';
+    const initial = new Manager(settings, configuration({ CLAUDE_CODE_EFFORT_LEVEL: 'low' }).value);
+    const first = await finish(initial, await initial.start({ provider, cwd: home, prompt,
+      model: provider === 'claude' ? 'opus' : 'fixture-model', effort: provider === 'claude' ? undefined : 'low' }));
+    assert.equal(first.status, 'completed');
+    assert.equal(first.model_parameters.effort, 'low');
+    const probes = [];
+    let locked = false;
+    const config = new ModelConfiguration(async path => {
+      probes.push([basename(path), locked]);
+      return JSON.stringify({ models: [{ slug: 'fixture-model', supported_reasoning_levels: ['low', 'high'] }] });
+    }, {}, home, undefined, async () => { probes.push(['help', locked]); return '--effort (low|high)'; });
+    const manager = new Manager(settings, config);
+    const lock = manager.store.locked.bind(manager.store);
+    manager.store.locked = fn => lock(async () => {
+      locked = true;
+      try { return await fn(); } finally { locked = false; }
+    });
+    const turn = { task_id: first.task_id, prompt };
+    await assert.rejects(manager.continue({ ...turn, effort: 'invalid' }), /effort/);
+    const second = await finish(manager, await manager.continue({ ...turn, effort: 'high' }));
+    assert.deepEqual(probes, [[provider === 'codex' ? 'models_cache.json' : 'help', false]]);
+    // Ordinary continuations must not even consult the effort cache.
+    config.resolve = () => assert.fail('unexpected model lookup');
+    const third = await finish(manager, await manager.continue({ task_id: second.task_id, prompt }));
+    for (const answer of [second, third]) {
+      assert.equal(answer.status, 'completed');
+      assert.equal(answer.session_id, first.session_id);
+      assert.equal(answer.history_mode, 'resumed');
+      assert.deepEqual(answer.model_parameters, { ...first.model_parameters, effort: 'high',
+        sources: { ...first.model_parameters.sources, effort: 'task' } });
+      const { args, effortEnvironment } = JSON.parse(answer.result);
+      if (provider === 'codex') assert.ok(args.includes('model_reasoning_effort="high"'));
+      else assert.equal(args[args.indexOf('--effort') + 1], 'high');
+      if (provider === 'claude') assert.equal(effortEnvironment, 'high');
+    }
+    assert.equal((await manager.get(first.task_id)).model_parameters.effort, 'low');
+  }
+});
+
+test('an effort change cannot bypass policy or switch a fixed Antigravity variant', async () => {
+  const home = await mkdtemp(join(root, 'fixed-'));
+  const modelPolicyPath = await fixturePolicy(home);
+  let probes = 0;
+  const config = new ModelConfiguration(async () => '{}', {}, home, undefined,
+    async () => { probes++; return '--effort (low|high)'; });
+  const manager = new Manager({ stateDir: join(home, 'state'), modelPolicyPath, maxConcurrent: 1, antigravityBin: fixture }, config);
+  const first = await finish(manager, await manager.start({ provider: 'antigravity', cwd: home,
+    model: 'gemini-4-hydrogen-low', prompt: 'first', inherit_model_config: false }));
+  const next = { task_id: first.task_id, effort: 'high', prompt: 'second' };
+  await writeFile(modelPolicyPath, JSON.stringify({ version: 1, enabled: false, models: {} }));
+  await assert.rejects(manager.continue(next), /Model access denied/);
+  assert.equal(probes, 0);
+  await fixturePolicy(home);
+  await assert.rejects(manager.continue(next), /conflicts with effort/);
+  assert.equal(probes, 1);
+  assert.equal((await manager.get(first.task_id)).can_continue, true);
+});
+
 test('new local models are discoverable in-process but never silently selected or authorized', async () => {
   const home = await mkdtemp(join(root, 'refresh-'));
   const env = { CODEX_HOME: home, CLAUDE_CONFIG_DIR: home };

@@ -216,7 +216,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   const { runInNewContext } = await import('node:vm');
   const { parseHTML } = await import('linkedom/worker');
   const html = await readFile(resolve('dist/inline.html'), 'utf8');
-  const boot = () => {
+  const boot = (clock = Date) => {
     const { document } = parseHTML(html);
     for (const select of document.querySelectorAll('select')) {
       let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
@@ -228,11 +228,16 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
     const sent = [];
     const listeners = [];
     const timers = new Map();
+    let observing = false;
     let timerId = 0;
     const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
     const context = {
-      document, parent,
+      document, parent, Date: clock,
       addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      ResizeObserver: class {
+        observe() { observing = true; }
+        disconnect() { observing = false; }
+      },
       setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
       clearTimeout(id) { timers.delete(id); },
       performance: { now: () => 0 },
@@ -242,7 +247,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
     runInNewContext(document.querySelector('script').textContent, context);
     const deliver = (data, source = parent) => { for (const fn of listeners) fn({ source, data }); };
     const flush = () => new Promise(r => setImmediate(r));
-    return { document, sent, timers, deliver, flush };
+    return { document, sent, timers, deliver, flush, observing: () => observing };
   };
 
   // Ping with colliding ID, numeric 0, string ID, and unknown method must not clobber ui/initialize.
@@ -309,6 +314,59 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   await capable.flush();
   assert.equal(capable.document.getElementById('to').value, 'ab');
 
+  // Advance a virtual clock between sync responses. No idle timer or background polling.
+  let now = 100;
+  const idle = boot({ now: () => now });
+  idle.deliver({ jsonrpc: '2.0', id: 1, result: { hostCapabilities: {} } });
+  await idle.flush();
+  const original = { key: randomUUID(), task: randomUUID() };
+  idle.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: original } } });
+  const state = idle.document.getElementById('state'), refresh = idle.document.getElementById('refresh');
+  const respond = async value => {
+    const call = idle.sent.at(-1);
+    assert.equal(call.params.arguments.action, 'sync');
+    idle.deliver({ jsonrpc: '2.0', id: call.id, result: { content: [{ type: 'text', text: JSON.stringify(value) }] } });
+    await idle.flush();
+  };
+  const tick = () => {
+    assert.equal(idle.timers.size, 1);
+    const [id, fire] = idle.timers.entries().next().value;
+    idle.timers.delete(id);
+    void fire();
+  };
+  const done = { revision: 'r1', id: original.task, round: 1, previous: null, status: 'completed',
+    model: 'model', sender: '发起方', canSend: false, prompt: 'q', text: 'answer', total: 6, offset: 0 };
+  await respond({ ...done, pending: true });
+  now += 40000;
+  tick();
+  await respond({ unchanged: true });
+  assert.equal(state.textContent, '已完成');
+  tick();
+  await respond({ ...done, revision: 'r2' });
+  now += 34999;
+  tick();
+  await respond({ unchanged: true });
+  assert.equal(state.textContent, '已完成');
+  now++;
+  tick();
+  await respond({ unchanged: true });
+  assert.equal(state.textContent, '已完成 · 已暂停同步');
+  assert.equal(refresh.getAttribute('aria-label'), '刷新会话并恢复同步');
+  assert.equal(idle.timers.size, 0);
+  const beforeWake = idle.sent.length;
+  refresh.onclick();
+  assert.equal(idle.sent.length, beforeWake + 1);
+  assert.deepEqual(idle.sent.at(-1).params.arguments, { ...original, action: 'sync' });
+  const next = randomUUID();
+  await respond({ ...done, next, revision: 'r3' });
+  tick();
+  assert.equal(idle.sent.at(-1).params.arguments.task, next);
+  await respond({ ...done, id: next, round: 2, previous: original.task, revision: 'r4', status: 'running' });
+  assert.equal(state.textContent, '生成中');
+  assert.equal(refresh.getAttribute('aria-label'), '刷新会话');
+  assert.equal(idle.document.getElementById('turns').children.length, 2);
+  assert.equal(idle.timers.size, 1);
+
   // Teardown while a sync RPC is in-flight ignores the late response and stops polling.
   const inflight = boot();
   inflight.deliver({ jsonrpc: '2.0', id: 1, result: { hostCapabilities: {}, hostContext: { theme: 'light' } } });
@@ -317,8 +375,12 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   inflight.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: { key, task: taskId } } } });
   const syncCall = inflight.sent.find(m => m.method === 'tools/call' && m.params?.name === 'inline_event');
   assert.ok(syncCall);
+  assert.equal(inflight.observing(), true);
+  assert.equal(inflight.timers.size, 1);
   const countBeforeTeardown = inflight.sent.length;
   inflight.deliver({ jsonrpc: '2.0', id: 'td-2', method: 'ui/resource-teardown', params: {} });
+  assert.equal(inflight.observing(), false);
+  assert.equal(inflight.timers.size, 0);
   assert.deepEqual(inflight.sent[countBeforeTeardown], { jsonrpc: '2.0', id: 'td-2', result: {} });
   inflight.deliver({
     jsonrpc: '2.0', id: syncCall.id,
@@ -386,6 +448,9 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
 
+  let loads = 0;
+  const load = host.context.loadRenderer;
+  host.context.loadRenderer = () => { loads++; return load(); };
   // Streaming stays plain text; progress and error never parse as Markdown.
   const row = host.context.put({ ...baseTurn, status: 'running', text: '', total: 0, progress: '**working**' });
   assert.equal(row.mode, 'plain');
@@ -395,6 +460,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(row.mode, 'plain');
   assert.equal(row.body.querySelector('h1'), null);
 
+  assert.equal(loads, 0);
   // Terminal turn renders safe Markdown, CJK emphasis, tables, code blocks, footnotes and verbatim formulas.
   const mdSample = [
     '# 评审结论',
@@ -460,6 +526,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.match(host.document.getElementById('note').textContent, /未能打开链接/);
 
   // Host without openLinks degrades external links to non-button spans.
+  assert.equal(loads, 1);
   const noLinkHost = boot({});
   await noLinkHost.flush();
   const r2 = noLinkHost.context.put({ ...baseTurn, id: 't2', status: 'completed', text: '[文档](https://example.com/docs)', total: 31 });
@@ -544,10 +611,19 @@ test('new tasks honor inline defaults, explicit overrides and resume inheritance
     assert.equal(await readFile(defaults,'utf8'),config);
     await writeFile(defaults,JSON.stringify({default:'inline',providers:{antigravity:false,claude:'native'}}));
     assert.deepEqual(await settings(),{codex:'inline',claude:'native',antigravity:false});
+    // Simulate a long gap without holding a live watch or sleeping for 35 seconds.
+    const path=join(dir,started.task_id,'task.json');
+    const previous=JSON.parse(await readFile(path,'utf8'));
+    previous.finishedAt=new Date(Date.now()-36000).toISOString();
+    await writeFile(path,JSON.stringify(previous));
     const resume=await call('continue_task',{task_id:started.task_id,prompt:'follow up',wait_until_done:true});
     assert.equal(resume.status,'completed');
     assert.equal(resume.view,'inline');
-    assert.match(resume.view_hint,/Reuse/);
+    assert.match(resume.view_hint,/may be paused.*show_collaboration once/);
+    assert.equal(resume.inlineMayBePaused,undefined);
+    const remounted=await call('show_collaboration',{task_id:resume.task_id});
+    assert.equal(remounted.task_id,resume.task_id);
+    assert.equal((await call('get_task',{task_id:remounted.task_id,details:true})).route.conversation_id,started.task_id);
     const changed=await call('continue_task',{task_id:resume.task_id,prompt:'background',view:false,wait_until_done:true});
     assert.equal(changed.status,'completed');
     assert.equal(changed.view,undefined);
