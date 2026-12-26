@@ -6,7 +6,7 @@ replay=(()=>{
   let listKey, selected, busy=false;
   async function call(args){
     const r=await request('tools/call',{name:'replay_event',arguments:args});
-    if(r.isError||!r._meta?.replay)throw Error(r.content?.[0]?.text||'客户端未传递回看数据。');
+    if(r.isError||!r._meta?.replay)throw Error(r.content?.[0]?.text||ui('客户端未传递回看数据。','The client did not provide replay data.'));
     return r._meta.replay;
   }
   function highlight(){
@@ -16,7 +16,7 @@ replay=(()=>{
     if(busy||closed)return;
     busy=true;
     list.inert=reload.disabled=openButton.disabled=refresh.disabled=true;
-    status.textContent='读取中…';
+    status.textContent=ui('读取中…','Loading…');
     try{await work()}
     catch(e){status.textContent=e.message}
     finally{
@@ -28,7 +28,7 @@ replay=(()=>{
   function chooseConversation(task){
     if(!task||!listKey)return;
     if(!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(task)){
-      status.textContent='请输入完整会话或任务 ID。';return;
+      status.textContent=ui('请输入完整会话或任务 ID。','Enter a full session or task ID.');return;
     }
     return load(async()=>{
       const data=await call({action:'open',key:listKey,task:task.toLowerCase()});
@@ -48,7 +48,7 @@ replay=(()=>{
       status.textContent=data.notice||'';
       for(const item of data.items){
         const b=node(list,'button');
-        const date=new Date(item.created).toLocaleDateString('zh-CN');
+        const date=new Date(item.created).toLocaleDateString(ui('zh-CN','en-US'));
         b.value=item.id;b.title=item.id;
         node(b,'span',item.title||item.model);
         node(b,'small',[item.title&&item.model,date,item.id.slice(0,8)].filter(Boolean).join(' · '));

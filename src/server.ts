@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ui } from './locale.js';
 import { diagnostic } from './diagnostics.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -65,6 +66,7 @@ async function startedResponse(report: ReturnType<typeof summary>, seconds: numb
 }
 
 server.registerTool('get_collaboration_guidance', {
+  title: ui('查看协作选项', 'Check collaboration options'),
   description: 'Optional initiator guidance. Select one topic, capability or operation. Metadata does not verify login. '
     + 'Without a selector, omit IDs for the catalog, give one for details or both for planning with observations.',
   inputSchema: z.object({
@@ -100,6 +102,7 @@ server.registerTool('get_collaboration_guidance', {
 })));
 
 server.registerTool('start_task', {
+  title: ui('发起协作', 'Start collaboration'),
   description: 'Start with the user’s chosen provider and model in this chat. Ask if unclear. Send only relevant evidence, preferably paths and symbols. '
     + 'No parent history attached. resume_session_id reuses the recipient’s private context only after local confirmation. Clean and read-only do not hide files. No recursive delegation. Launch without waiting to show a live card. On view=inline call show_collaboration once, then get_task for answers.',
   inputSchema: startSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
@@ -111,6 +114,7 @@ server.registerTool('start_task', {
 }));
 
 server.registerTool('get_task', {
+  title: ui('查看协作进度和结果', 'Check progress and results'),
   description: 'Task ID alone waits for the answer once. Omit ID for 20 recent statuses. Explicit selectors or details return immediately unless asked to wait. '
     + 'Short replies return whole, large replies as an index. Use include_result:false for status only. For full saved errors add details:true.',
   inputSchema: z.object({
@@ -140,6 +144,7 @@ server.registerTool('get_task', {
 }));
 
 server.registerTool('continue_task', {
+  title: ui('继续协作', 'Continue collaboration'),
   description: 'Resume the latest stopped turn, including failures with a session ID. Send only new instructions and evidence. '
     + 'New task ID, same history, model, directory and write access. No bridge idle expiry. Follow view_hint for inline cards. Wait once for the answer.',
   inputSchema: continueSchema.extend({ ...waitFields, view: launchView }).refine(validWait, waitConflict),
@@ -150,12 +155,14 @@ server.registerTool('continue_task', {
 }));
 
 server.registerTool('cancel_task', {
+  title: ui('停止协作', 'Stop collaboration'),
   description: 'Cancel active execution; confirm stopped status with get_task. Finished tasks stay unchanged. Completed file edits are not undone.',
   inputSchema: z.object({ task_id: z.string(), conversation_id: conversationId }).strict(),
   annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
 }, input => call(async () => taskResponse(await manager.cancel(input.task_id, input.conversation_id))));
 
 server.registerTool('control_session', {
+  title: ui('管理原生会话', 'Manage native session'),
   description: 'Request native, verified compaction on the latest stopped resumable turn. May consume quota. Check operation guidance for options. Returns a task ID or waits for completion.',
   inputSchema: controlSchema.extend(waitFields).refine(validWait, waitConflict),
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },

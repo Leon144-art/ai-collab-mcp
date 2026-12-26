@@ -1,9 +1,10 @@
+import { ui } from './locale.js';
 import { diagnostic } from './diagnostics.js';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Manager } from './manager.js';
 import type { InlineEvent } from './inline-server.js';
-import { modelReport, publicTurn, sourceLabel } from './routing.js';
+import { modelReport, publicTurn, sourceLabel, sourceOf } from './routing.js';
 import { actionTitle } from './inline-format.js';
 import { restoreTools } from './task-details.js';
 import { inspectTurn, traceSummary } from './view-data.js';
@@ -21,6 +22,7 @@ interface Card {
   busy?: boolean;
   note?: string;
   noteTask?: string;
+  transient?: boolean;
   version: number;
   lastInserts?: { revision: string; count: number };
 }
@@ -47,12 +49,12 @@ export class InlineCards {
   async attach(key: string, id: string, input: boolean | 'replay') {
     const { store } = this.manager;
     const anchor = await store.read(id, undefined, false);
-    if (input === 'replay' && anchor.privateTurn) throw new Error('私聊请使用独立交互入口。');
+    if (input === 'replay' && anchor.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
     const t = await store.displayTail(anchor, input !== 'replay');
-    if (t.privateTurn) throw new Error('私聊请使用独立交互入口。');
+    if (t.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
     if (this.cards.size >= limit) {
       const old = [...this.cards].find(([, c]) => !c.busy && !c.pending && !c.waiting);
-      if (!old) throw new Error('打开的卡片过多。');
+      if (!old) throw new Error(ui('打开的卡片过多。', 'Too many open cards.'));
       this.cards.delete(old[0]);
     }
     this.cards.set(key, { root: t.rootId, input: input === true, version: 0 });
@@ -94,12 +96,13 @@ export class InlineCards {
       revision, id, round: t.round, previous: t.parentId ?? null, next: t.continuedBy, status: t.status,
       redacted: t.privateTurn || undefined,
       trace: t.privateTurn ? null : traceSummary(t),
-      model: t.reportedModel || t.model || t.provider, sender: sourceLabel(t),
+      model: t.reportedModel || t.model || t.provider, sender: sourceLabel(t), senderKind: sourceOf(t),
       canSend, permissions,
       canSteer: canSend && running && !!t.steerKey || undefined,
       interjections,
       noticeId: canSend && revision && !offset && t.notice && t.noticeFromCard ? t.noticeId ?? t.id : undefined,
       pending: !!c.pending, busy: !!c.busy, note: c.noteTask === id ? c.note : undefined,
+      transient: c.noteTask === id && c.transient || undefined,
       prompt: withPrompt ? t.prompt.slice(0, 2048) : undefined, promptClipped: withPrompt && t.prompt.length > 2048,
       progress: t.progress?.slice(0, 200), error: t.error?.slice(0, 500),
       text: body.slice(offset, offset + page), total: body.length, offset,
@@ -118,7 +121,7 @@ export class InlineCards {
       signal.throwIfAborted();
       const row = await this.snapshot(c, cursor, '', 0, true);
       if ((backwards ? row.next : row.previous) !== adjacent || row.round !== round + (backwards ? -1 : 1)) {
-        throw new Error('会话轮次不连续，已停止加载。');
+        throw new Error(ui('会话轮次不连续，已停止加载。', 'Missing turns. Loading stopped.'));
       }
       turns.push(row);
       round = row.round;
@@ -131,7 +134,7 @@ export class InlineCards {
   private async inspect(c: Card, id: string, part: string, index?: number) {
     const { store } = this.manager;
     const t = await store.read(id, c.root, part === 'request');
-    if (t.privateTurn) throw new Error('私聊详情仅在本人入口显示。');
+    if (t.privateTurn) throw new Error(ui('私聊详情仅在本人入口显示。', 'Private details are only available in the private interaction window.'));
     if (part === 'request') return { prompt: t.prompt, ...inspectTurn(t, part) };
     if (part === 'usage') return { reports: t.usageReports ?? [] };
     if (part === 'runtime') {
@@ -148,7 +151,7 @@ export class InlineCards {
     if (part === 'tools') return { tools: tools.map(({ name, status, atMs, finishedMs, truncated, input }) =>
       ({ name, status, atMs, finishedMs, truncated, title: input && input.length < 512 ? actionTitle(name,input) : undefined })) };
     const tool = index === undefined ? undefined : tools[index];
-    if (part !== 'tool' || !tool || !t.trace) throw new Error('工具记录不存在。');
+    if (part !== 'tool' || !tool || !t.trace) throw new Error(ui('工具记录不存在。', 'Tool record unavailable.'));
     // Restore only the selected event, never transfer the whole payload log.
     t.trace.tools = [tool];
     await restoreTools(store.path(id), t);
@@ -157,41 +160,41 @@ export class InlineCards {
 
   async handle(e: InlineEvent, signal: AbortSignal) {
     const c = this.cards.get(e.key);
-    if (!c) throw new Error('卡片已断开，请重新打开协作卡片。');
+    if (!c) throw new Error(ui('卡片已断开，请重新打开协作卡片。', 'Card disconnected. Reopen the collaboration card.'));
     signal.throwIfAborted();
     if (e.action === 'send' || e.action === 'withdraw' || e.action === 'clear') {
-      if (!c.input || c.busy) throw new Error('本卡片不可发送或正在投递。');
+      if (!c.input || c.busy) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
       if (e.action === 'withdraw') {
-        if (!c.pending) throw new Error('没有待撤回的插话。');
+        if (!c.pending) throw new Error(ui('没有待撤回的插话。', 'No message to withdraw.'));
         c.pending.abort();
         c.pending = undefined;
-        this.notify(c, e.task, '已撤回，未发送。');
+        this.notify(c, e.task, ui('已撤回，未发送。', 'Withdrawn before sending.'));
       } else {
-        if (c.pending) throw new Error('请先核对排队状态。');
-        if (e.steer && (e.silent || e.action !== 'send')) throw new Error('同轮插话只能指定接收方回答。');
+        if (c.pending) throw new Error(ui('请先核对排队状态。', 'Check the queue first.'));
+        if (e.steer && (e.silent || e.action !== 'send')) throw new Error(ui('同轮插话只能指定接收方回答。', 'Only the recipient can respond during the current turn.'));
         c.busy = true;
         try {
           if (e.action === 'clear') {
-            if (!e.notice_id) throw new Error('请先核对待同步消息。');
+            if (!e.notice_id) throw new Error(ui('请先核对待同步消息。', 'Check the pending note first.'));
             await this.manager.withdrawCardNote({ taskId: e.task, conversationId: c.root }, e.notice_id);
-            this.notify(c, e.task, '已撤回接收方的待同步消息。');
+            this.notify(c, e.task, ui('已撤回接收方的待同步消息。', 'Withdrew the note for the recipient.'));
           } else {
-            if (!e.prompt) throw new Error('请先核对插话内容。');
+            if (!e.prompt) throw new Error(ui('请先核对插话内容。', 'Check the message first.'));
             if (e.steer) {
               const t = await this.manager.store.read(e.task, c.root, false);
-              this.notify(c, t.id, await this.manager.steer(target(t), e.prompt, 'card', signal));
+              this.notify(c, t.id, await this.manager.steer(target(t), e.prompt, 'card', signal), true);
             } else await this.submit(c, e.task, e.prompt, !!e.silent, signal);
           }
         } finally { c.busy = false; c.version++; }
       }
-      return { note: c.note, pending: !!c.pending };
+      return { note: c.note, transient: c.transient, pending: !!c.pending };
     }
 
     const { store } = this.manager;
     if (e.action === 'earlier' || e.action === 'later') return this.history(c, e.task, e.action === 'earlier', signal);
     if (e.action === 'more') {
       const rev = await this.revision(e.task, c);
-      if (!e.offset || e.offset % page) throw new Error('无效的正文位置。');
+      if (!e.offset || e.offset % page) throw new Error(ui('无效的正文位置。', 'Invalid text offset.'));
       return this.snapshot(c, e.task, rev, e.offset);
     }
     if (e.action !== 'sync') return this.inspect(c, e.task, e.action, 'index' in e ? e.index : undefined);
@@ -217,7 +220,8 @@ export class InlineCards {
     }
   }
 
-  private notify(c: Card, id: string, note: string) {
+  private notify(c: Card, id: string, note: string, transient = false) {
+    c.transient = transient || undefined;
     c.noteTask = id;
     c.note = note || undefined;
     c.version++;
@@ -230,24 +234,24 @@ export class InlineCards {
       this.notify(c, t.id, ''); // Derive saved state from the turn, including changes on other cards.
     } else {
       const next = await this.manager.continueFromCard(target(t), prompt, preview);
-      this.notify(c, next.task_id, '已启动第 ' + (t.round + 1) + ' 轮。');
+      this.notify(c, next.task_id, ui(`已启动第 ${t.round + 1} 轮。`, `Started turn ${t.round + 1}.`), true);
     }
   }
 
   private async submit(c: Card, id: string, prompt: string, silent: boolean, signal: AbortSignal) {
     const t = await this.manager.store.read(id, c.root, false);
-    if (t.privateTurn || t.continuedBy || t.sessionPolicy === 'single-use') throw new Error('请核对最新公开轮次。');
+    if (t.privateTurn || t.continuedBy || t.sessionPolicy === 'single-use') throw new Error(ui('请核对最新公开轮次。', 'Check the latest public turn.'));
     signal.throwIfAborted();
     const preview = !silent && c.preview?.id === id ? c.preview.permissions : undefined;
-    if (!silent && !preview) throw new Error('请刷新并核对下轮权限。');
+    if (!silent && !preview) throw new Error(ui('请刷新并核对下轮权限。', 'Refresh and review permissions for the next turn.'));
     if (!active(t.status)) return this.apply(c, t, prompt, preview);
-    if (silent && t.notice) throw new Error('已有待同步消息。');
+    if (silent && t.notice) throw new Error(ui('已有待同步消息。', 'A note is already pending.'));
     await this.manager.modelPolicy.assertAllowed(t.provider, t.model);
     await this.manager.store.checkControl(t.rootId);
     signal.throwIfAborted();
     const ticket = new AbortController();
     c.pending = ticket;
-    this.notify(c, t.id, silent ? '已排队，成功结束后存为下轮补充。' : '已排队，当前轮成功结束后发送。');
+    this.notify(c, t.id, silent ? ui('已排队，成功结束后存为下轮补充。', 'Queued. The note will be saved if this turn succeeds.') : ui('已排队，当前轮成功结束后发送。', 'Queued. The message will be sent if this turn succeeds.'));
     // Do not hold the launch lock while waiting. A competing continuation
     // invalidates this target, never retarget a queued message automatically.
     void this.deliver(c, t, prompt, preview, ticket);
@@ -260,10 +264,10 @@ export class InlineCards {
       if (c.pending !== ticket) return;
       c.pending = undefined;
       c.busy = true;
-      if (!('status' in result) || result.status !== 'completed') throw new Error('原轮未成功。');
+      if (!('status' in result) || result.status !== 'completed') throw new Error(ui('原轮未成功。', 'The previous turn did not succeed.'));
       await this.apply(c, task, prompt, preview);
     } catch (e) {
-      if (!ticket.signal.aborted) this.notify(c, task.id, '排队已停止。' + diagnostic(e));
+      if (!ticket.signal.aborted) this.notify(c, task.id, ui('排队已停止。', 'Queue stopped. ') + diagnostic(e));
     } finally {
       if (c.pending === ticket) c.pending = undefined;
       if (!ticket.signal.aborted) c.busy = false;

@@ -25,39 +25,39 @@
 #session-panel #session-accounting{margin-bottom:8px}
 </style>
 <dialog id="session-panel" aria-labelledby="session-heading">
- <header><strong id="session-heading">会话</strong><button id="close-session" autofocus>关闭</button></header>
+ <header><strong id="session-heading">{{会话|Session}}</strong><button id="close-session" autofocus>{{关闭|Close}}</button></header>
  <section id="current-session">
   <div id="session-title"></div>
   <div id="session-info"></div>
   <p id="session-boundary"></p>
-  <button id="show-history">查看较早的消息 ↑</button>
-  <h2>Token 用量</h2><div id="session-accounting"></div>
-  <h2>压缩原会话</h2>
+  <button id="show-history">{{查看较早的消息 ↑|View earlier messages ↑}}</button>
+  <h2>{{Token 用量|Token usage}}</h2><div id="session-accounting"></div>
+  <h2>{{压缩原会话|Compact current session}}</h2>
   <p id="compact-note"></p>
-  <input type="text" id="compact-focus" aria-label="压缩时保留的重点" placeholder="需要保留的重点（可选）" maxlength="4000" hidden>
-  <button id="compact-session" hidden>压缩上下文</button>
-  <h2>独立会话</h2>
-  <p>换模型、档位或权限时，新开一条会话。原会话和本地记录保留。</p>
-  <button id="configure-session" disabled>设置新会话 →</button>
+  <input type="text" id="compact-focus" aria-label="{{压缩时保留的重点|Details to keep during compaction}}" placeholder="{{需要保留的重点（可选）|Details to keep (optional)}}" maxlength="4000" hidden>
+  <button id="compact-session" hidden>{{压缩上下文|Compact context}}</button>
+  <h2>{{独立会话|Independent session}}</h2>
+  <p>{{换模型、档位或权限时，新开一条会话。原会话和本地记录保留。|Start a new session to change the model, reasoning effort or permissions. The original session and local records stay intact.}}</p>
+  <button id="configure-session" disabled>{{设置新会话 →|Set up a new session →}}</button>
  </section>
  <section id="independent" hidden>
   <div id="new-location"></div>
-  <p>只发送下方输入，不带原会话历史、草稿和材料。使用干净模式，工作目录中的文件仍可能可读。</p>
-  <label>模型<select id="new-model"></select></label>
-  <label>思考强度<select id="new-effort"></select></label>
+  <p>{{只发送下方输入，不带原会话历史、草稿和材料。使用干净模式，工作目录中的文件仍可能可读。|Only your new message is sent. Earlier messages, drafts and materials are excluded. Clean mode may still allow access to files in the working directory.}}</p>
+  <label>{{模型|Model}}<select id="new-model"></select></label>
+  <label>{{思考强度|Reasoning effort}}<select id="new-effort"></select></label>
   <p id="effort-note"></p>
-  <label>工作区<select id="new-access"></select></label>
-  <label>原生历史<select id="new-policy"></select></label>
+  <label>{{工作区|Workspace}}<select id="new-access"></select></label>
+  <label>{{原生历史|Native history}}<select id="new-policy"></select></label>
   <div id="new-capabilities"></div>
   <p id="new-boundary"></p>
-  <textarea id="new-message" rows="4" maxlength="100000" aria-label="新会话首条消息" placeholder="输入第一条消息…"></textarea>
-  <p>以用户本人身份发出，启动一次新请求。问答和可用工具详情保存在本机。</p>
+  <textarea id="new-message" rows="4" maxlength="100000" aria-label="{{新会话首条消息|First message in the new session}}" placeholder="{{输入第一条消息…|Enter your first message…}}"></textarea>
+  <p>{{以用户本人身份发出，启动一次新请求。问答和可用工具详情保存在本机。|This starts a new request from you. Your message, the reply and available tool details are saved locally.}}</p>
   <div id="new-send-grace" hidden>
     <span id="new-send-delay" role="timer"></span>
-    <button type="button" id="new-send-now">立即发送</button>
-    <button type="button" id="new-send-undo" aria-keyshortcuts="Escape">撤销</button>
+    <button type="button" id="new-send-now">{{立即发送|Send now}}</button>
+    <button type="button" id="new-send-undo" aria-keyshortcuts="Escape">{{撤销|Undo}}</button>
   </div>
-  <button id="start-independent" disabled>发送并新建会话 ↑</button>
+  <button id="start-independent" disabled>{{发送并新建会话 ↑|Send and start session ↑}}</button>
  </section>
  <div id="session-error" role="status"></div>
 </dialog>
@@ -69,11 +69,16 @@
   const message=el('#new-message'), launch=el('#start-independent'), close=el('#close-session');
   const access=el('#new-access'), policy=el('#new-policy'), caps=el('#new-capabilities');
   const reasons={
-    unsupported_context:'当前平台或上下文模式不支持手动压缩。', single_use_session:'单次会话不保留可续接的历史。',
-    task_still_running:'请等待本轮结束。', private_context:'请先交还私聊上下文。', pending_notice:'请先处理待同步通知。',
-    model_access_denied:'当前模型未获许可。', missing_session_id:'平台未返回会话 ID。', session_mismatch:'原生会话 ID 不匹配。'
+    unsupported_context:ui('当前平台或上下文模式不支持手动压缩。','This platform or context mode does not support manual compaction.'),
+    single_use_session:ui('单次会话不保留可续接的历史。','Single-use sessions have no resumable history.'),
+    task_still_running:ui('请等待本轮结束。','Wait for this turn to finish.'),
+    private_context:ui('请先交还私聊上下文。','Release control of this private session first.'),
+    pending_notice:ui('请先处理待同步通知。','Send or withdraw the pending notice first.'),
+    model_access_denied:ui('当前模型未获许可。','This model is not authorized.'),
+    missing_session_id:ui('平台未返回会话 ID。','The platform did not return a session ID.'),
+    session_mismatch:ui('原生会话 ID 不匹配。','Native session ID mismatch.')
   };
-  const capabilityNames={web_search:'网络搜索',web_fetch:'网页读取',shell:'命令执行'};
+  const capabilityNames={web_search:ui('网络搜索','Web search'),web_fetch:ui('网页读取','Web fetch'),shell:ui('命令执行','Shell')};
   let selected, options, working=false, ready=false, revision=0;
   const stale=()=>!selected || selected.root!==displayed || selected.id!==latest.get(displayed)?.id;
   function option(select,value,label=value) { select.add(new Option(label,value)); }
@@ -84,8 +89,8 @@
     initialGrace.reset();
     fresh.hidden=!create;
     currentView.hidden=create;
-    el('#session-heading').textContent=create?'新会话':'会话';
-    close.textContent=create?'返回':'关闭';
+    el('#session-heading').textContent=create?ui('新会话','New session'):ui('会话','Session');
+    close.textContent=create?ui('返回','Back'):ui('关闭','Close');
     dialog.scrollTop=0;
   }
   async function levels() {
@@ -93,12 +98,12 @@
     ready=false;
     validate();
     effort.replaceChildren();
-    option(effort,'','由 CLI 决定');
+    option(effort,'',ui('由 CLI 决定','CLI default'));
     effort.disabled=true;
     const hint=el('#effort-note');
     hint.textContent='';
     if (!modelChoice.value) return;
-    hint.textContent='正在查询本机支持的档位…';
+    hint.textContent=ui('正在查询本机支持的档位…','Checking available effort levels…');
     try {
       const result=await operatorRequest({action:'levels',target:address(selected),model:modelChoice.value});
       if (r!==revision) return;
@@ -106,8 +111,10 @@
       for (const level of result.effort_levels || []) option(effort,level);
       if (result.scope==='model_id') effort.selectedIndex=1;
       effort.disabled=effort.options.length<2 || result.scope==='model_id';
-      hint.textContent=result.scope==='model_id'?'该模型 ID 已指定档位。':result.scope==='cli'?'档位来自本机 CLI，实际支持情况取决于模型。':
-        !result.effort_levels?.length?'没有可选择的档位，使用 CLI 默认值。':'';
+      hint.textContent=result.scope==='model_id'
+        ? ui('该模型 ID 已指定档位。','The model ID sets the effort level.')
+        : result.scope==='cli' ? ui('档位来自本机 CLI，实际支持情况取决于模型。','The local CLI lists these levels. Support varies by model.')
+        : !result.effort_levels?.length ? ui('没有可选择的档位，使用 CLI 默认值。','No selectable effort levels. Using the CLI default.'):'';
       ready=true;
     } catch (e) { if (r===revision) hint.textContent=e.message; }
     validate();
@@ -121,21 +128,27 @@
     configure.disabled=true;
     compact.hidden=focus.hidden=true;
     focus.value=message.value=error.textContent='';
-    el('#session-title').textContent=threads.get(t.root).title+' · 第 '+t.round+' 轮';
+    el('#session-title').textContent=threads.get(t.root).title+' · '+turnLabel(t);
     const info=el('#session-info');
     info.replaceChildren();
-    const continuity=m.sessionPolicy==='single-use'?'仅此一轮':m.resumeSessionId?
-      (m.sessionId===m.resumeSessionId?'已续接原生会话':'续接尚未确认'):m.sessionId?'新建原生会话':'未确认原生会话';
+    const continuity=m.sessionPolicy==='single-use'?ui('仅此一轮','Single turn'):m.resumeSessionId?
+      (m.sessionId===m.resumeSessionId?ui('已续接原生会话','Native session resumed'):ui('续接尚未确认','Resume unconfirmed'))
+      :m.sessionId?ui('新建原生会话','New native session'):ui('未确认原生会话','Native session unconfirmed');
     fields(info,'',[
-      ['当前对象',label(t)],['思考强度',m.effort || '未指定'],['原生历史',continuity],['工作目录',m.cwd],
-      ['工作区',m.access==='workspace-write'?'可写':'只读'],['附加能力',m.capabilities?.map(c=>capabilityNames[c] || c).join('、') || '无'],
-      ['命令网络',m.shellNetworkDomains?.join('、')],['压缩状态',m.compaction?.trigger==='manual'?'平台已确认手动压缩':undefined]
+      [ui('当前对象','Recipient'),label(t)],
+      [ui('思考强度','Reasoning effort'),m.effort || ui('未指定','Not specified')],
+      [ui('原生历史','Native history'),continuity],
+      [ui('工作目录','Working directory'),m.cwd],
+      [ui('工作区','Workspace'),m.access==='workspace-write'?ui('可写','Writable'):ui('只读','Read-only')],
+      [ui('附加能力','Additional capabilities'),m.capabilities?.map(c=>capabilityNames[c] || c).join(ui('、',', ')) || ui('无','None')],
+      [ui('命令网络','Shell domains'),m.shellNetworkDomains?.join(ui('、',', '))],
+      [ui('压缩状态','Compaction status'),m.compaction?.trigger==='manual'?ui('平台已确认手动压缩','Platform confirmed manual compaction'):undefined]
     ]);
     el('#show-history').hidden=t.round<2;
     renderUsage(el('#session-accounting'),t);
     el('#session-boundary').textContent='';
     const note=el('#compact-note');
-    note.textContent='正在核对本机能力…';
+    note.textContent=ui('正在核对本机能力…','Checking local capabilities…');
     dialog.showModal();
     try {
       const result=await operatorRequest({action:'options',target:address(t)});
@@ -144,11 +157,12 @@
       options=result;
       el('#session-boundary').textContent=result.boundary.note;
       configure.disabled=!result.models.length;
-      if (configure.disabled) error.textContent='没有已获许可的模型。';
+      if (configure.disabled) error.textContent=ui('没有已获许可的模型。','No authorized models available.');
       compact.hidden=!result.compact.available || !!s.queued;
       focus.hidden=compact.hidden || !result.compact.focus;
-      note.textContent=s.queued?'请先处理排队消息。':compact.hidden?(reasons[result.compact.reason] || '当前会话无法压缩。'):
-        '会改变模型后续可见的历史，可能消耗额度。本地问答原文仍保留。';
+      note.textContent=s.queued?ui('请先处理排队消息。','Send or withdraw the queued message first.')
+        :compact.hidden?(reasons[result.compact.reason] || ui('当前会话无法压缩。','This session cannot be compacted.')):
+        ui('会改变模型后续可见的历史，可能消耗额度。本地问答原文仍保留。','Compaction changes the history available to the model and may use quota. The original questions and replies stay on this device.');
     } catch (e) { if (r===revision) note.textContent=e.message; }
   }
   configure.onclick=()=>{
@@ -156,14 +170,14 @@
     screen(true);
     el('#new-location').textContent=(names[selected.provider] || selected.provider)+' · '+m.cwd;
     modelChoice.replaceChildren();
-    option(modelChoice,'','选择已授权模型');
+    option(modelChoice,'',ui('选择已授权模型','Select an authorized model'));
     for (const id of options.models) option(modelChoice,id);
     access.replaceChildren();
-    option(access,'read-only','只读');
-    if (m.access==='workspace-write') option(access,'workspace-write','允许写入');
+    option(access,'read-only',ui('只读','Read-only'));
+    if (m.access==='workspace-write') option(access,'workspace-write',ui('允许写入','Allow writes'));
     policy.replaceChildren();
-    if (m.sessionPolicy!=='single-use') option(policy,'resumable','保留，可续接');
-    if (options.singleUse) option(policy,'single-use','单次，不续接');
+    if (m.sessionPolicy!=='single-use') option(policy,'resumable',ui('保留，可续接','Keep for later turns'));
+    if (options.singleUse) option(policy,'single-use',ui('单次，不续接','Single use'));
     caps.replaceChildren();
     for (const id of m.capabilities || []) {
       const row=node('label'), box=node('input');
@@ -171,14 +185,15 @@
       row.append(document.createTextNode(capabilityNames[id] || id),box);
       caps.append(row);
     }
+    const domains=m.shellNetworkDomains?.join(ui('、',', '));
     el('#new-boundary').textContent=options.boundary.note+
-      (m.shellNetworkDomains?.length?' 命令网络仅沿用 '+m.shellNetworkDomains.join('、')+'。':'');
+      (domains?ui(` 命令网络仅沿用 ${domains}。`,` Shell network access stays limited to ${domains}.`):'');
     levels();
   };
   async function execute(data) {
-    if (working || !canSend() || stale()) { error.textContent='请重新打开并核对当前轮次。'; return; }
+    if (working || !canSend() || stale()) { error.textContent=ui('请重新打开并核对当前轮次。','Reopen this panel and check the current turn.'); return; }
     working=true;
-    error.textContent='正在提交…';
+    error.textContent=ui('正在提交…','Submitting…');
     const controls=[...dialog.querySelectorAll('button,select,input,textarea')].filter(b=>!b.disabled);
     for (const control of controls) control.disabled=true;
     try {
@@ -186,7 +201,7 @@
       if (result.error) { error.textContent=result.error; return; }
       if (result.detached) { error.textContent=result.status+' '+result.root; message.value=''; return; }
       dialog.close();
-    } catch { error.textContent='未收到确认。请先检查记录，避免重复发送。'; }
+    } catch { error.textContent=ui('未收到确认。请先检查记录，避免重复发送。','No confirmation received. Check the history before sending again.'); }
     finally { working=false; for (const control of controls) control.disabled=false; validate(); }
   }
   close.onclick=()=>fresh.hidden?dialog.close():screen(false);
@@ -198,7 +213,7 @@
     if (first) scrollBy(0,first.getBoundingClientRect().top-el('header').offsetHeight);
   };
   compact.onclick=()=>{
-    if (confirm('确认压缩当前原生会话？这会改变后续上下文，可能消耗模型额度。')) {
+    if (confirm(ui('确认压缩当前原生会话？这会改变后续上下文，可能消耗模型额度。','Compact the current native session? This changes future context and may use model quota.'))) {
       execute({action:'compact',confirm:true,focus:focus.hidden?undefined:focus.value.trim() || undefined});
     }
   };
@@ -213,7 +228,7 @@
     target:()=>dialog.open && !fresh.hidden && ready && !working && canSend() && !stale() &&
       JSON.stringify([address(selected),choices()]),
     send:()=>execute({action:'new',choice:{...choices(),prompt:message.value}}),
-    changed:()=>{ error.textContent='会话或设置已变化，请重新核对。'; }
+    changed:()=>{ error.textContent=ui('会话或设置已变化，请重新核对。','The session or settings changed. Check them again before sending.'); }
   });
   fresh.addEventListener('change', e=>{ if (e.target!==message) initialGrace.cancel(); });
   launch.onclick=e=>{ if(e.isTrusted&&!launch.disabled)initialGrace.start(); };

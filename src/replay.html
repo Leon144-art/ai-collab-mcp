@@ -8,7 +8,7 @@ body{
 #library h1{font-size:18px;letter-spacing:-.4px;margin:0 8px 3px;font-weight:620}
 #library p{font-size:12px;color:var(--muted);margin:0 8px}
 #lookup{display:flex;gap:9px;margin:20px 8px 0}
-#lookup input{font:inherit;color:inherit;border:1px solid var(--hair);border-radius:8px;min-width:0;flex:1;padding:7px 9px;background:var(--paper)}
+#lookup input{font:inherit;font-size:12px;color:inherit;border:1px solid var(--hair);border-radius:8px;min-width:0;flex:1;padding:7px 9px;background:var(--paper)}
 #lookup button,#reload{color:var(--accent);font-size:12px}
 #lookup button:hover,#reload:hover{text-decoration:underline;text-underline-offset:3px}
 #library h2{font-size:12px;color:var(--muted);font-weight:500;margin:24px 8px 8px;display:flex;justify-content:space-between;gap:8px}
@@ -36,15 +36,15 @@ body:not([data-reading]) #card,body[data-reading] #reader-empty,#editor{display:
   #recent button+button{margin-top:0}
 }
 </style>
-<aside id="library" aria-label="会话目录">
-  <h1>协作回看</h1>
-  <p>只读 · 手动刷新</p>
+<aside id="library" aria-label="{{会话目录|Conversation list}}">
+  <h1>{{协作回看|Collaboration history}}</h1>
+  <p>{{只读 · 手动刷新|Read-only · Manual refresh}}</p>
   <div id="lookup" role="search">
-    <input type="text" id="lookup-id" placeholder="完整会话或任务 ID" aria-label="完整会话或任务 ID" autocomplete="off" spellcheck="false" maxlength="64">
-    <button id="lookup-open" disabled>打开</button>
+    <input type="text" id="lookup-id" placeholder="{{完整会话或任务 ID|Full session or task ID}}" aria-label="{{完整会话或任务 ID|Full session or task ID}}" autocomplete="off" spellcheck="false" maxlength="64">
+    <button id="lookup-open" disabled>{{打开|Open}}</button>
   </div>
-  <h2>最近创建<button id="reload" disabled>刷新列表</button></h2>
-  <p id="reader-status" role="status">正在连接…</p>
-  <nav id="recent" aria-label="最近创建的公开会话"></nav>
+  <h2>{{最近创建|Recently created}}<button id="reload" disabled>{{刷新列表|Refresh list}}</button></h2>
+  <p id="reader-status" role="status">{{正在连接…|Connecting…}}</p>
+  <nav id="recent" aria-label="{{最近创建的公开会话|Recently created public conversations}}"></nav>
 </aside>
-<div id="reader-empty">选择会话或输入完整 ID 查看记录</div>
+<div id="reader-empty">{{选择会话或输入完整 ID 查看记录|Select a conversation or enter a full ID to view its history.}}</div>

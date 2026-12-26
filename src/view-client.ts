@@ -1,3 +1,4 @@
+import { locale, uiSuffix } from './locale.js';
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, unlink } from 'node:fs/promises';
@@ -37,7 +38,7 @@ function select(socket: string, id: string): Promise<View | undefined> {
 async function launch(dir: string, socket: string) {
   const child = fork(new URL('./viewer.js', import.meta.url), [socket], {
     cwd: dir, detached: true, stdio: 'ignore', execArgv: [],
-    env: { SystemRoot: process.env.SystemRoot, CODEX_HOME: process.env.CODEX_HOME || join(homedir(), '.codex') },
+    env: { AI_COLLAB_LOCALE: locale, SystemRoot: process.env.SystemRoot, CODEX_HOME: process.env.CODEX_HOME || join(homedir(), '.codex') },
   });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -52,9 +53,9 @@ async function launch(dir: string, socket: string) {
 }
 
 async function endpoint(dir: string) {
-  const direct = join(dir, '.viewer.sock');
+  const direct = join(dir, '.viewer' + uiSuffix + '.sock');
   if (process.platform !== 'win32' && Buffer.byteLength(direct) < 104) return direct;
-  const name = 'ai-collab-' + createHash('sha256').update(dir).digest('base64url').slice(0, 32);
+  const name = 'ai-collab-' + createHash('sha256').update(dir + uiSuffix).digest('base64url').slice(0, 32);
   if (process.platform === 'win32') return '\\\\.\\pipe\\' + name;
   // macOS limits Unix socket names to 103 bytes. Only use a private, user-owned temporary directory.
   const temp = await lstat(tmpdir());

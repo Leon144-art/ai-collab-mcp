@@ -1,3 +1,4 @@
+import { ui } from './locale.js';
 import type { Task } from './types.js';
 
 // A local turn has exactly one request. Its ID survives reconnects, unlike a
@@ -59,7 +60,7 @@ export function publicTurn(task: Task): Task {
     provider: task.provider, status: task.status, createdAt: task.createdAt, finishedAt: task.finishedAt,
     cwd: task.cwd, access: task.access, contextMode: task.contextMode, timeoutSeconds: task.timeoutSeconds,
     model: task.model, sessionPolicy: task.sessionPolicy, sessionId: task.sessionId, resumeSessionId: task.resumeSessionId,
-    privateTurn: true, sharedAgain: task.sharedAgain, source: 'user', prompt: '私聊内容已隐藏',
+    privateTurn: true, sharedAgain: task.sharedAgain, source: 'user', prompt: ui('私聊内容已隐藏', 'Private content hidden'),
     continuationError: task.continuationError, notice: task.notice,
   };
 }
@@ -72,5 +73,5 @@ export function modelReport(task: Task) {
 }
 
 export function sourceLabel(task: Task) {
-  return { initiator: '发起方', user: '用户本人', card: '卡片插话', system: '系统操作', unknown: '来源未记录' }[sourceOf(task)];
+  return { initiator: ui('发起方', 'Initiator'), user: ui('用户本人', 'User'), card: ui('卡片插话', 'Card interjection'), system: ui('系统操作', 'System action'), unknown: ui('来源未记录', 'Unknown sender') }[sourceOf(task)];
 }

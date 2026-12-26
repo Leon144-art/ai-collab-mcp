@@ -1,3 +1,4 @@
+import { compactCard, localize } from './ui-templates.mjs';
 import { build } from 'esbuild';
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
@@ -44,6 +45,9 @@ try {
   });
   // The embedded page has no network access. Share the same display and Markdown helpers safely.
   const format = await build({ absWorkingDir: root, entryPoints: ['src/inline-format.ts'], bundle: true,
+    plugins: [{ name: 'browser-locale', setup(ctx) {
+      ctx.onResolve({ filter: /^\.\/locale\.js$/ }, () => ({ path: join(root, 'src/browser-locale.mjs') }));
+    } }],
     globalName: 'presentation', format: 'iife', platform: 'browser', target: 'es2022', write: false,
     minify: true, metafile: true, legalComments: 'none', charset: 'utf8' });
   const inlineMarkdown = await build({ absWorkingDir: root, entryPoints: ['src/inline-markdown.mjs'], bundle: true,
@@ -113,26 +117,32 @@ try {
   if (!tex || !styles || !card.includes('/* inline-tex */') || !card.includes('/* inline-tex-style */')) {
     throw new Error('Missing card formula renderer or styles.');
   }
-  const renderedCard = injectGrace(card)
-    .replace('/* inline-tex-style */', () => styles.text)
-    .replace('/* inline-tex */', () => safeInlineScript(tex.text))
-    .replace('/* inline-format */', () => safeInlineScript(format.outputFiles[0].text))
-    .replace('/* inline-markdown */', () => safeInlineScript(inlineMarkdown.outputFiles[0].text));
-  if (renderedCard.includes('/* inline-format */') || renderedCard.includes('/* inline-markdown */')) {
-    throw new Error('Failed to inject inline card bundles.');
+  const slots = {
+    '/* inline-tex-style */': styles.text,
+    '/* inline-tex */': safeInlineScript(tex.text),
+    '/* inline-format */': safeInlineScript(format.outputFiles[0].text),
+    '/* inline-markdown */': safeInlineScript(inlineMarkdown.outputFiles[0].text),
+  };
+  for (const marker of [...Object.keys(slots), '<!-- replay-navigation -->', '/* replay-client */']) {
+    if (!card.includes(marker)) throw new Error('Missing card slot ' + marker);
   }
-  await writeFile(join(staging, 'inline.html'), renderedCard);
-  const navigation = await readFile(join(root, 'src/replay.html'), 'utf8');
-  const replayClient = await readFile(join(root, 'src/replay-client.js'), 'utf8');
-  if (!renderedCard.includes('<!-- replay-navigation -->') || !renderedCard.includes('/* replay-client */')) {
-    throw new Error('Missing replay placeholders.');
+  await writeFile(join(staging, 'card-renderer.json'), JSON.stringify(slots));
+  const [navigation, client, viewer, composer, panel] = await Promise.all(
+    ['replay.html', 'replay-client.js', 'viewer.html', 'composer.html', 'session-panel.html']
+      .map(file => readFile(join(root, 'src', file), 'utf8')));
+  for (const locale of ['zh-CN', 'en']) {
+    const suffix = locale === 'en' ? '.en' : '';
+    const html = (name, text) => {
+      const page = localize(text, locale);
+      return writeFile(join(staging, name + suffix + '.html'), name === 'card' ? compactCard(page) : page);
+    };
+    const parts = { navigation: localize(navigation, locale), client: safeInlineScript(localize(client, locale)) };
+    await Promise.all([
+      html('card', injectGrace(card)), html('viewer', viewer), html('composer', injectGrace(composer)),
+      html('session-panel', panel), writeFile(join(staging, 'replay-parts' + suffix + '.json'), JSON.stringify(parts)),
+    ]);
   }
-  // Keep one copy of the card renderer and Markdown engine in the runtime.
-  await writeFile(join(staging, 'replay-parts.json'), JSON.stringify({ navigation, client: safeInlineScript(replayClient) }));
   await copyFile(join(root, 'src/providers/dsh-readonly.yml'), join(staging, 'dsh-readonly.yml'));
-  await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
-  await writeFile(join(staging, 'composer.html'), injectGrace(await readFile(join(root, 'src/composer.html'), 'utf8')));
-  await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));
   // Publish only after all entry points and notices have been generated successfully.
   if (portable) {
     const { packageRuntime } = await import('./package-runtime.mjs');

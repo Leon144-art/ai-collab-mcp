@@ -1,13 +1,14 @@
+import { ui } from './locale.js';
 import { messageText } from './harness.js';
 import { active, type Task, type ToolRecord } from './types.js';
 
 // Project only event data the bridge already kept. Never stat a reported
 // path or interpret shell strings, search results or model prose as reads.
 const fileTools = new Map([
-  ['read', '读取'], ['read_file', '读取'], ['view_file', '读取'],
-  ['edit', '编辑'], ['multiedit', '编辑'], ['replace_file_content', '编辑'],
-  ['multi_replace_file_content', '编辑'], ['write', '写入'], ['write_to_file', '写入'],
-  ['write_file', '写入'], ['file_change', '变更'],
+  ['read', ui('读取', 'Read')], ['read_file', ui('读取', 'Read')], ['view_file', ui('读取', 'Read')],
+  ['edit', ui('编辑', 'Edit')], ['multiedit', ui('编辑', 'Edit')], ['replace_file_content', ui('编辑', 'Edit')],
+  ['multi_replace_file_content', ui('编辑', 'Edit')], ['write', ui('写入', 'Write')], ['write_to_file', ui('写入', 'Write')],
+  ['write_file', ui('写入', 'Write')], ['file_change', ui('变更', 'Change')],
 ]);
 
 function paths(event: ToolRecord, name: string) {

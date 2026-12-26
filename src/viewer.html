@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>协作对话</title>
+<title>{{协作对话|Collaboration}}</title>
 <style>
 :root{
   color-scheme:light dark;
@@ -113,8 +113,8 @@ details .block:last-child{margin-bottom:10px}
 code,pre{font:var(--code-size)/1.6 var(--mono);tab-size:4}
 code{background:var(--soft);padding:.12em .35em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 pre{margin:0;padding:10px 11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:min(52vh,530px);overflow:auto;color:var(--ink)}
-dl{display:grid;grid-template-columns:minmax(72px,auto) minmax(0,1fr);gap:6px 13px;margin:0;padding:6px 0 10px}
-dt{color:var(--dim)}
+dl{display:grid;grid-template-columns:fit-content(42%) minmax(0,1fr);gap:6px 13px;margin:0;padding:6px 0 10px}
+dt{color:var(--dim);min-width:72px}
 dd{margin:0;white-space:pre-wrap;color:var(--ink);font-variant-numeric:tabular-nums}
 h2{font-size:12px;color:var(--ink);font-weight:600;margin:0 0 2px;padding-top:7px}
 dl+h2{padding-top:10px}
@@ -141,39 +141,40 @@ dl+h2{padding-top:10px}
   <div class="wrap">
     <div class="heading">
       <div class="title">
-        <h1 class="ellipsis">等待协作消息</h1>
-        <select id="sessions" aria-label="切换会话" hidden></select>
+        <h1 class="ellipsis">{{等待协作消息|Waiting for messages}}</h1>
+        <select id="sessions" aria-label="{{切换会话|Switch session}}" hidden></select>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
       </div>
-      <button id="type-button" aria-label="字体设置" title="字体设置" aria-expanded="false" aria-controls="type-panel">Aa</button>
+      <button id="type-button" aria-label="{{字体设置|Font settings}}" title="{{字体设置|Font settings}}" aria-expanded="false" aria-controls="type-panel">Aa</button>
     </div>
-    <nav aria-label="协作对话">
+    <nav aria-label="{{协作对话|Collaboration}}">
       <span id="count"></span>
-      <span class="readonly">只读</span>
-      <span id="state" role="status">连接中</span>
+      <span class="readonly">{{只读|Read-only}}</span>
+      <span id="state" role="status">{{连接中|Connecting}}</span>
     </nav>
-    <section id="type-panel" aria-label="字体设置" hidden>
-      <div class="controls"><strong>字体设置</strong><button id="reset">重置</button></div>
-      <label class="setting"><span>正文</span><input id="font-size" type="range" min="10" max="22" value="14"><output for="font-size">14 px</output></label>
-      <label class="setting"><span>代码</span><input id="code-size" type="range" min="9" max="22" value="12"><output for="code-size">12 px</output></label>
-      <label class="setting"><span>跟随 Codex 字体设置</span><input id="follow" type="checkbox" role="switch" checked></label>
+    <section id="type-panel" aria-label="{{字体设置|Font settings}}" hidden>
+      <div class="controls"><strong>{{字体设置|Font settings}}</strong><button id="reset">{{重置|Reset}}</button></div>
+      <label class="setting"><span>{{正文|Text}}</span><input id="font-size" type="range" min="10" max="22" value="14"><output for="font-size">14 px</output></label>
+      <label class="setting"><span>{{代码|Code}}</span><input id="code-size" type="range" min="9" max="22" value="12"><output for="code-size">12 px</output></label>
+      <label class="setting"><span>{{跟随 Codex 字体设置|Use Codex font settings}}</span><input id="follow" type="checkbox" role="switch" checked></label>
     </section>
     <div id="warning" role="alert"></div>
   </div>
 </header>
 <main></main>
 <!-- operator -->
-<button id="jump" hidden><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="M8 2v11m-4-4 4 4 4-4"/></svg>查看新消息</button>
+<button id="jump" hidden><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="M8 2v11m-4-4 4 4 4-4"/></svg>{{查看新消息|View new messages}}</button>
 <script>
 'use strict';
 const el = selector => document.querySelector(selector);
 const sessions = el('#sessions'), main = el('main'), jump = el('#jump'), statusLine = el('#state');
 const threads = new Map(), turns = new Map();
-const stopped = {failed:'任务失败',cancelled:'已取消',timed_out:'已超时'};
+const stopped = {failed:ui('任务失败','Task failed'),cancelled:ui('已取消','Cancelled'),timed_out:ui('已超时','Timed out')};
 const names = {dsh:'DeepSeek Harness',claude:'Claude',codex:'Codex',antigravity:'Antigravity'};
 const present = value => value != null && value !== '';
 const display = value => typeof value === 'object' ? JSON.stringify(value,null,2) : String(value);
-const duration = ms => !Number.isFinite(ms) ? '' : ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' 秒';
+const turnCount = count => ui(`${count} 轮`,`${count} turn${count === 1 ? '' : 's'}`);
+const duration = ms => !Number.isFinite(ms) ? '' : ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ui(' 秒',' s');
 function node(tag, cls = '', text) {
   const element = document.createElement(tag);
   element.className = cls;
@@ -200,15 +201,15 @@ function icon(name) {
 function copyButton(label, getText) {
   const button = node('button','copy');
   button.append(icon('copy'));
-  button.title = '复制' + label;
+  button.title = ui(`复制${label}`,`Copy ${label}`);
   button.setAttribute('aria-label',button.title);
   let timer;
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(getText());
-      button.dataset.note = '已复制';
+      button.dataset.note = ui('已复制','Copied');
     } catch {
-      button.dataset.note = '复制失败';
+      button.dataset.note = ui('复制失败','Copy failed');
     }
     clearTimeout(timer);
     timer = setTimeout(() => delete button.dataset.note,1500);
@@ -285,7 +286,7 @@ function fields(panel, title, rows) {
   const list = node('dl');
   for (const [name,value] of rows) {
     if (!present(value)) continue;
-    const text = typeof value === 'boolean' ? (value ? '是' : '否') : display(value);
+    const text = typeof value === 'boolean' ? (value ? ui('是','Yes') : ui('否','No')) : display(value);
     list.append(node('dt','',name),node('dd','',text));
   }
   if (list.childElementCount) {
@@ -295,42 +296,60 @@ function fields(panel, title, rows) {
 }
 function renderMeta(panel,t) {
   const m = t.meta || {};
-  const list = a => Array.isArray(a) ? a.join('、') : a;
+  const list = a => Array.isArray(a) ? a.join(ui('、',', ')) : a;
   panel.replaceChildren();
-  fields(panel,'会话',[
-    ['会话 ID',m.sessionId],['续接会话',m.resumeSessionId],['会话策略',m.sessionPolicy],
-    ['上下文模式',m.contextMode],['工作目录',m.cwd],['操作',m.operation],['上下文压缩',m.compaction]
+  fields(panel,ui('会话','Session'),[
+    [ui('会话 ID','Session ID'),m.sessionId],
+    [ui('续接会话','Resume session ID'),m.resumeSessionId],
+    [ui('会话策略','Session policy'),m.sessionPolicy],
+    [ui('上下文模式','Context mode'),m.contextMode],
+    [ui('工作目录','Working directory'),m.cwd],
+    [ui('操作','Operation'),m.operation],
+    [ui('上下文压缩','Context compaction'),m.compaction]
   ]);
-  fields(panel,'权限',[
-    ['访问模式',m.access],['可用能力',list(m.capabilities)],['网络域名',list(m.shellNetworkDomains)],
-    ['要求验证读取边界',m.requireVerifiedReadBoundary]
+  fields(panel,ui('权限','Permissions'),[
+    [ui('访问模式','Access mode'),m.access],
+    [ui('可用能力','Capabilities'),list(m.capabilities)],
+    [ui('网络域名','Shell domains'),list(m.shellNetworkDomains)],
+    [ui('要求验证读取边界','Require verified read boundary'),m.requireVerifiedReadBoundary]
   ]);
-  fields(panel,'模型',[
-    ['提供方',names[t.provider] || t.provider],['请求模型',m.requestedModel || '未指定'],['调用型号',m.model || '未记录'],
-    ['CLI 回报',m.reportedModel || '未回报，实际型号未确认'],['型号比对',({matched:'与调用型号一致',different:'与调用型号不同'})[m.modelReport]],['推理强度',m.effort],['详细程度',m.verbosity],
-    ['推理摘要',m.reasoningSummary],['自动压缩阈值',m.autoCompactTokens]
+  fields(panel,ui('模型','Model'),[
+    [ui('提供方','Provider'),names[t.provider] || t.provider],
+    [ui('请求模型','Requested model'),m.requestedModel || ui('未指定','Not specified')],
+    [ui('调用型号','Invoked model'),m.model || ui('未记录','Not recorded')],
+    [ui('CLI 回报','CLI report'),m.reportedModel || ui('未回报，实际型号未确认','No report. Actual model unconfirmed.')],
+    [ui('型号比对','Model comparison'),({matched:ui('与调用型号一致','Matches invoked model'),different:ui('与调用型号不同','Differs from invoked model')})[m.modelReport]],
+    [ui('推理强度','Reasoning effort'),m.effort],
+    [ui('详细程度','Verbosity'),m.verbosity],
+    [ui('推理摘要','Reasoning summary'),m.reasoningSummary],[ui('自动压缩阈值','Auto-compaction threshold'),m.autoCompactTokens]
   ]);
-  fields(panel,'执行',[
-    ['开始时间',m.startedAt || t.time],['结束时间',m.finishedAt],['首次事件',duration(m.firstEventMs)],
-    ['执行耗时',duration(m.executionMs)],['超时限制',present(m.timeoutSeconds) ? m.timeoutSeconds + ' 秒' : ''],
-    ['退出码',m.exitCode]
+  fields(panel,ui('执行','Execution'),[
+    [ui('开始时间','Started'),m.startedAt || t.time],
+    [ui('结束时间','Finished'),m.finishedAt],
+    [ui('首次事件','Time to first event'),duration(m.firstEventMs)],
+    [ui('执行耗时','Duration'),duration(m.executionMs)],
+    [ui('超时限制','Timeout'),present(m.timeoutSeconds) ? m.timeoutSeconds + ui(' 秒',' s') : ''],
+    [ui('退出码','Exit code'),m.exitCode]
   ]);
 }
 const usageLabels = new Map([
-  ['session','整个会话'],['turn_main_loop','本轮主流程'],['last_reported_step','最后报告的步骤'],
-  ['interim','进行中'],['final','最终报告'],['includes_cache','含缓存'],['excludes_cache','不含缓存']
+  ['session',ui('整个会话','Entire session')],['turn_main_loop',ui('本轮主流程','Main loop for this turn')],['last_reported_step',ui('最后报告的步骤','Last reported step')],
+  ['interim',ui('进行中','Interim')],['final',ui('最终报告','Final')],['includes_cache',ui('含缓存','Includes cached tokens')],['excludes_cache',ui('不含缓存','Excludes cached tokens')]
 ]);
 function renderUsage(panel,t) {
   panel.replaceChildren();
   for (const r of t.meta?.usageReports || []) {
-    fields(panel,r.model || (panel.id === 'session-accounting' ? '' : 'Token 用量'),[
-      ['范围',usageLabels.get(r.scope) || r.scope],['报告状态',usageLabels.get(r.report_status) || r.report_status],
-      ['输入统计口径',usageLabels.get(r.input_basis) || r.input_basis],
-      ['输入',r.input_tokens],['输出',r.output_tokens],['缓存读取',r.cache_read_input_tokens],
-      ['缓存写入',r.cache_write_input_tokens],['推理输出',r.reasoning_output_tokens],['来源',r.source]
+    fields(panel,r.model || (panel.id === 'session-accounting' ? '' : ui('Token 用量','Token usage')),[
+      [ui('范围','Scope'),usageLabels.get(r.scope) || r.scope],
+      [ui('报告状态','Report status'),usageLabels.get(r.report_status) || r.report_status],
+      [ui('输入统计口径','Input count basis'),usageLabels.get(r.input_basis) || r.input_basis],
+      [ui('输入','Input'),r.input_tokens],[ui('输出','Output'),r.output_tokens],[ui('缓存读取','Cache reads'),r.cache_read_input_tokens],
+      [ui('缓存写入','Cache writes'),r.cache_write_input_tokens],
+      [ui('推理输出','Reasoning output'),r.reasoning_output_tokens],
+      [ui('来源','Source'),r.source]
     ]);
   }
-  if (!panel.childElementCount) panel.append(node('p','',t.status === 'running' ? '等待用量报告' : '未收到用量报告'));
+  if (!panel.childElementCount) panel.append(node('p','',t.status === 'running' ? ui('等待用量报告','Waiting for usage report') : ui('未收到用量报告','No usage report received')));
 }
 // Reconcile disclosures by key so a live tool update never closes a reader's open row.
 // Large prompts and tool bodies only get DOM nodes when the corresponding row opens.
@@ -363,7 +382,7 @@ function renderRows(panel,hint,rows) {
       if (row.status) item.summary.append(node('span','dot'));
       item.summary.append(node('strong','ellipsis',row.label));
       item.summary.title = row.label;
-      const state = {running:'运行中',completed:'完成',failed:'失败',reported:'已报告'}[row.status];
+      const state = {running:ui('运行中','Running'),completed:ui('完成','Completed'),failed:ui('失败','Failed'),reported:ui('已报告','Reported')}[row.status];
       if (state) item.summary.append(node('span','status',[state,row.timing].filter(Boolean).join(' · ')));
       item.summary.append(icon('chevron'));
     }
@@ -381,47 +400,51 @@ function renderRows(panel,hint,rows) {
 }
 function renderRequest(panel,t) {
   const trace = t.trace || {}, rows = [];
-  const source = {captured:'本次调用已记录',verified:'已核对历史原始记录',pending:'正在准备请求'};
-  if (t.question) rows.push({key:'question',label:'提问原文',blocks:[['提问原文',t.question]]});
-  for (const [key,label] of [['injection','桥接注入'],['context','上下文与材料'],['input','实际请求原文']]) {
+  const source = {captured:ui('本次调用已记录','Recorded for this request'),verified:ui('已核对历史原始记录','Verified against the original record'),pending:ui('正在准备请求','Preparing request')};
+  if (t.question) {
+    const label = ui('提问原文','Original prompt');
+    rows.push({key:'question',label,blocks:[[label,t.question]]});
+  }
+  for (const [key,label] of [['injection',ui('桥接注入','Bridge instructions')],['context',ui('上下文与材料','Context and materials')],['input',ui('实际请求原文','Full request sent')]]) {
     if (present(trace[key])) rows.push({key,label,blocks:[[key === 'injection' && trace.heading || label,trace[key]]]});
   }
   const blocks = [];
-  if (trace.command) blocks.push(['命令',trace.command]);
-  if (trace.args?.length) blocks.push(['参数',display(trace.args)]);
-  if (blocks.length) rows.push({key:'command',label:'启动命令与参数',blocks});
-  renderRows(panel,source[trace.source] || '此轮未留存原始请求',rows);
+  if (trace.command) blocks.push([ui('命令','Command'),trace.command]);
+  if (trace.args?.length) blocks.push([ui('参数','Arguments'),display(trace.args)]);
+  if (blocks.length) rows.push({key:'command',label:ui('启动命令与参数','Launch command and arguments'),blocks});
+  renderRows(panel,source[trace.source] || ui('此轮未留存原始请求','No original request saved for this turn'),rows);
 }
 function renderTools(panel,t) {
   const trace = t.trace || {}, events = trace.tools || [];
   const hints = [];
-  if (!trace.toolsRecorded && !events.length) hints.push('此轮未留存工具事件');
-  else if (!events.length && !trace.omitted) hints.push(t.status === 'running' ? '暂未收到工具事件' : '本轮未记录到工具事件');
-  else if (!trace.details) hints.push('仅留存工具概要，未记录参数和输出');
-  if (trace.omitted) hints.push('另有 ' + trace.omitted + ' 条工具事件已省略');
+  if (!trace.toolsRecorded && !events.length) hints.push(ui('此轮未留存工具事件','No tool events saved for this turn'));
+  else if (!events.length && !trace.omitted) hints.push(t.status === 'running' ? ui('暂未收到工具事件','No tool events yet') : ui('本轮未记录到工具事件','No tool events recorded for this turn'));
+  else if (!trace.details) hints.push(ui('仅留存工具概要，未记录参数和输出','Only tool summaries were saved. Arguments and output were omitted.'));
+  if (trace.omitted) hints.push(ui(`另有 ${trace.omitted} 条工具事件已省略`,
+    `${trace.omitted} more tool event${trace.omitted === 1 ? '' : 's'} omitted`));
   renderRows(panel,hints.join(' · '),events.map((event,index) => {
     const blocks = [];
-    if (present(event.input)) blocks.push(['参数',display(event.input)]);
-    if (present(event.output)) blocks.push(['输出',display(event.output)]);
+    if (present(event.input)) blocks.push([ui('参数','Arguments'),display(event.input)]);
+    if (present(event.output)) blocks.push([ui('输出','Output'),display(event.output)]);
     const note = [];
-    if (Number.isFinite(event.atMs)) note.push('启动后 ' + duration(event.atMs));
-    if (!blocks.length && (trace.details || !note.length)) note.push('未留存参数或输出');
-    if (event.truncated) note.push('内容已截断');
+    if (Number.isFinite(event.atMs)) note.push(ui(`启动后 ${duration(event.atMs)}`,`${duration(event.atMs)} after start`));
+    if (!blocks.length && (trace.details || !note.length)) note.push(ui('未留存参数或输出','No arguments or output saved'));
+    if (event.truncated) note.push(ui('内容已截断','Content truncated'));
     const timing = Number.isFinite(event.finishedMs) && Number.isFinite(event.atMs) ? duration(event.finishedMs - event.atMs) : '';
-    return {key:event.id ?? index,label:event.name || '工具',status:event.status,
+    return {key:event.id ?? index,label:event.name || ui('工具','Tool'),status:event.status,
       timing,blocks,note:note.join(' · ')};
   }));
 }
 
 function renderFiles(panel,t) {
   const { entries = [], limited, omitted, details } = t.trace;
-  const hints = [entries.length ? '仅列出工具事件中明确报告的路径和状态。'
-    : details ? '没有可确认路径的文件事件。' : '本轮未保留文件路径。'];
-  if (limited || omitted) hints.push('部分事件已省略。');
-  hints.push('缺少记录不能判断文件是否读过。');
-  renderRows(panel,hints.join(''),entries.map((item,i) => ({
+  const hints = [entries.length ? ui('仅列出工具事件中明确报告的路径和状态。','Only paths and statuses reported by tools are shown.')
+    : details ? ui('没有可确认路径的文件事件。','No file events with a confirmed path.') : ui('本轮未保留文件路径。','No file paths were saved for this turn.')];
+  if (limited || omitted) hints.push(ui('部分事件已省略。','Some events were omitted.'));
+  hints.push(ui('缺少记录不能判断文件是否读过。','A file may have been read even if it is missing from the log.'));
+  renderRows(panel,hints.join(ui('',' ')),entries.map((item,i) => ({
     key:i,label:item.action+'  '+item.path,status:item.status,timing:duration(item.atMs),
-    blocks:[['路径',item.path],['工具',item.tool]]
+    blocks:[[ui('路径','Path'),item.path],[ui('工具','Tool'),item.tool]]
   })));
 }
 
@@ -436,7 +459,7 @@ async function inspect(t, part) {
 function onDemand(part, render) {
   let last, loading = false, latest;
   function draw(panel,t) {
-    if (t.redacted) return renderRows(panel,'私聊详情仅在本人入口显示。',[]);
+    if (t.redacted) return renderRows(panel,ui('私聊详情仅在本人入口显示。','Private details are visible only in the user interaction window.'),[]);
     if (!t.trace?.lazy) return render(panel,t);
     latest = t;
     const revision = part === 'request' ? t.trace.source : t.trace;
@@ -444,13 +467,13 @@ function onDemand(part, render) {
     if (part === 'request' && revision === 'pending') return render(panel,t);
     if (part !== 'request' && !t.trace.count) return render(panel,t);
     loading = true;
-    if (!last) renderRows(panel,'正在读取…',[]);
+    if (!last) renderRows(panel,ui('正在读取…','Loading…'),[]);
     inspect(t,part).then(data => {
       last = revision;
       render(panel,{...t,trace:{...t.trace,...data}});
     }).catch(() => {
       last = undefined;
-      renderRows(panel,'暂时无法读取。请重新展开。',[]);
+      renderRows(panel,ui('暂时无法读取。请重新展开。','Unable to load. Reopen this section to retry.'),[]);
     }).finally(() => {
       loading = false;
       if (!panel.hidden && latest !== t) draw(panel,latest);
@@ -461,12 +484,12 @@ function onDemand(part, render) {
 
 function gap(thread,t,entry) {
   if (!t.parent || turns.has(t.parent)) return;
-  const button = node('button','older','加载更早的消息');
+  const button = node('button','older',ui('加载更早的消息','Load earlier messages'));
   thread.gaps.set(t.parent,button);
   entry.prepend(button);
   button.onclick = async () => {
     button.disabled = true;
-    button.textContent = '读取中…';
+    button.textContent = ui('读取中…','Loading…');
     try {
       const rows = await inspect(t,'history');
       if (rows.at(-1)?.id !== t.parent) throw new Error('Invalid history');
@@ -474,7 +497,7 @@ function gap(thread,t,entry) {
       for (const row of rows) receive(row,true);
       if (entry.isConnected) scrollBy(0,entry.getBoundingClientRect().top-y);
     } catch {
-      button.textContent = '重试加载更早的消息';
+      button.textContent = ui('重试加载更早的消息','Retry loading earlier messages');
       button.disabled = false;
     }
   };
@@ -511,32 +534,32 @@ function createTurn(t,thread) {
   const entry = node('article');
   const view = {entry,sections:[],t};
   entry.dataset.round = t.round;
-  const when = new Date(t.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  const when = new Date(t.time).toLocaleString(ui('zh-CN','en-US'),{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const line = node('div','line');
   if (t.sender) line.append(node('strong','',t.sender));
-  line.append(node('span','','第 ' + t.round + ' 轮'));
-  if (t.direct) line.append(node('span','private','私聊'));
+  line.append(node('span','',ui(`第 ${t.round} 轮`,`Turn ${t.round}`)));
+  if (t.direct) line.append(node('span','private',ui('私聊','Private turn')));
   line.append(node('time','',when));
   const question = answerBody(t.question || '');
   question.classList.add('question');
-  question.setAttribute('aria-label','提问');
+  question.setAttribute('aria-label',ui('提问','Prompt'));
   const request = node('div','actions request');
   line.append(request);
   entry.append(line,question,view.inserts = node('div'));
-  disclosure(view,request,'请求详情',onDemand('request',renderRequest));
-  request.append(copyButton('提问',() => view.t.question));
+  disclosure(view,request,ui('请求详情','Request details'),onDemand('request',renderRequest));
+  request.append(copyButton(ui('提问','prompt'),() => view.t.question));
   const sender = node('div','sender reply');
   if (names[t.provider]) sender.append(node('span','client',names[t.provider]));
-  sender.append(node('b','','回复'),view.model = node('span','model ellipsis'),
-    view.copy = copyButton('回复',() => view.t.answer));
+  sender.append(node('b','',ui('回复','Reply')),view.model = node('span','model ellipsis'),
+    view.copy = copyButton(ui('回复','reply'),() => view.t.answer));
   const actions = node('div','actions');
   entry.append(sender,view.answer = node('div'),actions);
-  view.toolLabel = disclosure(view,actions,'工具',onDemand('tools',renderTools));
-  disclosure(view,actions,'文件活动',onDemand('files',renderFiles));
-  disclosure(view,actions,'用量',renderUsage);
-  disclosure(view,actions,'运行信息',renderMeta);
-  disclosure(view,actions,'原文',(panel,data) => {
-    panel.replaceChildren(data.answer ? block('回复原文',data.answer) : node('p','','尚无回复正文'));
+  view.toolLabel = disclosure(view,actions,ui('工具','Tools'),onDemand('tools',renderTools));
+  disclosure(view,actions,ui('文件活动','File activity'),onDemand('files',renderFiles));
+  disclosure(view,actions,ui('用量','Usage'),renderUsage);
+  disclosure(view,actions,ui('运行信息','Runtime'),renderMeta);
+  disclosure(view,actions,ui('原文','Raw reply'),(panel,data) => {
+    panel.replaceChildren(data.answer ? block(ui('回复原文','Raw reply'),data.answer) : node('p','',ui('尚无回复正文','No reply yet')));
   });
   actions.append(view.timing = node('span','timing'));
   const log = thread.log;
@@ -551,7 +574,7 @@ function update(view,t,first = false) {
   const {model,trace,answer,status} = next;
   for (const i of (next.meta.interjections ?? []).slice(view.inserts.children.length)) {
     const row = node('details');
-    row.append(node('summary','',i.source === 'user' ? '本人同轮插话' : '卡片同轮插话'),node('p','',i.prompt));
+    row.append(node('summary','',i.source === 'user' ? ui('本人同轮插话','User interjection') : ui('卡片同轮插话','Card interjection')),node('p','',i.prompt));
     view.inserts.append(row);
   }
   if (first || model !== prev.model) view.model.textContent = view.model.title = model || '';
@@ -559,13 +582,13 @@ function update(view,t,first = false) {
     view.answer.replaceChildren();
     view.copy.hidden = !answer;
     if (answer) view.answer.append(answerBody(answer));
-    if (status === 'running') view.answer.append(node('div','wait','等待回复'));
+    if (status === 'running') view.answer.append(node('div','wait',ui('等待回复','Waiting for reply')));
     else if (stopped[status]) view.answer.append(node('div','error',stopped[status] +
       (next.error && next.error !== answer ? '\n' + next.error : '')));
-    else if (!answer) view.answer.append(node('div','wait-done','没有文本回复'));
+    else if (!answer) view.answer.append(node('div','wait-done',ui('没有文本回复','No text reply')));
   }
   const count = trace.count ?? trace.tools?.length ?? 0;
-  view.toolLabel.textContent = '工具' + (count ? ' ' + count + (trace.omitted ? '+' : '') : '');
+  view.toolLabel.textContent = ui('工具','Tools') + (count ? ' ' + count + (trace.omitted ? '+' : '') : '');
   view.timing.textContent = duration(next.meta.executionMs);
   for (const {panel,render} of view.sections) if (!panel.hidden) render(panel,next);
 }
@@ -593,7 +616,7 @@ function show(id) {
   current = id;
   sessions.value = id;
   el('.title h1').textContent = el('.title h1').title = thread.title;
-  el('#count').textContent = thread.round + ' 轮';
+  el('#count').textContent = turnCount(thread.round);
   document.title = thread.title;
   main.replaceChildren(thread.log);
   reveal(thread.log.lastElementChild);
@@ -604,7 +627,7 @@ function receive(t, historical = false) {
   let thread = threads.get(t.root);
   if (!thread) {
     const first = Array.from((t.preview || t.question || '').slice(0,80).split('\n',1)[0].trim());
-    const title = t.name || (first.length ? first.slice(0,36).join('') + (first.length > 36 ? '…' : '') : '协作对话');
+    const title = t.name || (first.length ? first.slice(0,36).join('') + (first.length > 36 ? '…' : '') : ui('协作对话','Collaboration'));
     const option = node('option','',title);
     option.value = t.root;
     sessions.append(option);
@@ -626,7 +649,7 @@ function receive(t, historical = false) {
   if (historical) return;
   if ((!current && !wanted) || wanted === t.root) show(t.root);
   if (current === t.root && changed) {
-    el('#count').textContent = thread.round + ' 轮';
+    el('#count').textContent = turnCount(thread.round);
     if (auto) reveal(old ? view.answer : view.entry);
     else jump.hidden = false;
   }
@@ -637,8 +660,8 @@ addEventListener('scroll',() => { if (bottom()) jump.hidden = true; },{passive:t
 const key = location.hash.slice(1);
 if (/^[\w-]{32}$/.test(key)) {
   const stream = new EventSource('/events/' + key);
-  stream.onopen = () => { statusLine.textContent = '已连接'; statusLine.className = 'live'; el('#warning').textContent = ''; };
-  stream.onerror = () => { statusLine.textContent = '重新连接中'; statusLine.className = ''; };
+  stream.onopen = () => { statusLine.textContent = ui('已连接','Connected'); statusLine.className = 'live'; el('#warning').textContent = ''; };
+  stream.onerror = () => { statusLine.textContent = ui('重新连接中','Reconnecting'); statusLine.className = ''; };
   let onTurn;
   stream.addEventListener('turn',event => {
     const t = JSON.parse(event.data);
@@ -653,8 +676,8 @@ if (/^[\w-]{32}$/.test(key)) {
   stream.addEventListener('refresh',() => location.reload());
   stream.addEventListener('focus',event => show(JSON.parse(event.data)));
   /* operator */
-  stream.addEventListener('unavailable',() => { el('#warning').textContent = '会话记录暂时不可用。'; });
-} else statusLine.textContent = '请从协作工具打开';
+  stream.addEventListener('unavailable',() => { el('#warning').textContent = ui('会话记录暂时不可用。','Session history is temporarily unavailable.'); });
+} else statusLine.textContent = ui('请从协作工具打开','Open this page from the collaboration tool');
 </script>
 </body>
 </html>
