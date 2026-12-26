@@ -1,26 +1,41 @@
-// Injected only in the standalone resource. Reuse the card's renderer and
-// history controls, without starting its live subscription or editor.
+// Only the sidebar loads these controls. Reading never starts a subscription.
 replay=(()=>{
   const status=$('#reader-status'), list=$('#recent'), lookup=$('#lookup-id');
-  const openButton=$('#lookup-open'), reload=$('#reload');
-  let listKey, selected, busy=false;
-  async function call(args){
-    const r=await request('tools/call',{name:'replay_event',arguments:args});
+  const openButton=$('#lookup-open'), reload=$('#reload'), folders=$('#folders');
+  const menu=$('#history-menu'), modal=$('#history-dialog'), empty=$('#reader-empty');
+  const more=$('#load-older'), clear=$('#empty-bin'), initial=empty.textContent;
+  let listKey, selected, busy=false, section='recent', cursor, trigger;
+  const trusted=e=>e.isTrusted&&!closed&&!document.hidden;
+  async function call(args,name='replay_event'){
+    const r=await request('tools/call',{name,arguments:args});
     if(r.isError||!r._meta?.replay)throw Error(r.content?.[0]?.text||ui('客户端未传递回看数据。','The client did not provide replay data.'));
     return r._meta.replay;
   }
+  const manage=args=>call({key:listKey,...args},'replay_manage');
   function highlight(){
-    for(const b of list.children)b.setAttribute('aria-current',String(b.value===selected));
+    for(const b of list.querySelectorAll('.history-open'))b.setAttribute('aria-current',String(b.value===selected));
+  }
+  function closeMenu(focus=false){
+    if(!trigger)return;
+    trigger.setAttribute('aria-expanded','false');
+    if(focus)trigger.focus();
+    trigger=undefined;menu.hidden=true;menu.replaceChildren();
+  }
+  function reset(){
+    stopMotion();rows.clear();turns.replaceChildren();latest=current=card=selected=undefined;
+    delete document.body.dataset.reading;
+    note.textContent='';
   }
   async function load(work){
     if(busy||closed)return;
+    closeMenu();
     busy=true;
-    list.inert=reload.disabled=openButton.disabled=refresh.disabled=true;
+    list.inert=folders.inert=more.disabled=clear.disabled=reload.disabled=openButton.disabled=refresh.disabled=true;
     status.textContent=ui('读取中…','Loading…');
     try{await work()}
     catch(e){status.textContent=e.message}
     finally{
-      list.inert=reload.disabled=busy=false;
+      list.inert=folders.inert=more.disabled=clear.disabled=reload.disabled=busy=false;
       refresh.disabled=!selected;
       openButton.disabled=!listKey;
     }
@@ -33,29 +48,118 @@ replay=(()=>{
     return load(async()=>{
       const data=await call({action:'open',key:listKey,task:task.toLowerCase()});
       if(closed)return;
-      stopMotion();rows.clear();turns.replaceChildren();latest=undefined;
-      card=data.card;current=data.turn;selected=data.root;
-      note.textContent=status.textContent=lookup.value='';
+      reset();card=data.card;current=data.turn;selected=data.root;
+      status.textContent=lookup.value='';
       document.body.dataset.reading='true';
       highlight();render(current);
     });
   }
-  function catalog(){
+  const label={
+    archive:ui('归档','Archive'),unarchive:ui('取消归档','Unarchive'),
+    trash:ui('移到回收站','Move to trash'),restore:ui('恢复到最近','Restore to recent'),
+    purge:ui('永久删除','Delete permanently'),empty:ui('清空回收站','Empty trash'),
+  };
+  const success={
+    archive:ui('已归档，可在「已归档」中查看。','Moved to Archived.'),
+    unarchive:ui('已取消归档。','Moved to Recent.'),
+    trash:ui('已移到回收站，可从那里恢复。','Moved to Trash. You can restore it there.'),
+    restore:ui('已恢复到「最近」。','Restored to Recent.'),
+    purge:ui('已永久删除本地记录。','Local history deleted permanently.'),
+    empty:ui('已删除确认时列出的记录。','Deleted the confirmed conversations.'),
+  };
+  function size(bytes){
+    const n=bytes>=1048576?2:bytes>=1024?1:0;
+    return Number((bytes/1024**n).toFixed(1))+' '+['B','KiB','MiB'][n];
+  }
+  async function changed(action,item){
+    if(closed)return;
+    if(item&&item.id===selected)reset();
+    await catalog(section);
+    status.textContent=[success[action],status.textContent].filter(Boolean).join(' ');
+  }
+  function act(action,item){
     return load(async()=>{
-      const data=await call({action:'list'});
+      const info=await manage({action,task:item?.id});
       if(closed)return;
-      listKey=data.key;list.replaceChildren();
-      status.textContent=data.notice||'';
-      for(const item of data.items){
-        const b=node(list,'button');
-        const date=new Date(item.created).toLocaleDateString(ui('zh-CN','en-US'));
-        b.value=item.id;b.title=item.id;
-        node(b,'span',item.title||item.model);
-        node(b,'small',[item.title&&item.model,date,item.id.slice(0,8)].filter(Boolean).join(' · '));
-        b.onclick=()=>chooseConversation(b.value);
-      }
-      highlight();
+      if(info.done)return changed(action,item);
+      if(!info.token)throw Error(ui('请重新预览。','Preview again.'));
+      status.textContent='';
+      const move=action==='trash',count=info.count,turns=info.turns,p=info.privateTurns;
+      $('#history-heading').textContent=move?ui('移到协作回收站？','Move to collaboration trash?'):
+        action==='empty'?ui('清空协作回收站？','Empty collaboration trash?'):ui('永久删除会话？','Delete conversation permanently?');
+      const summary=$('#history-summary');
+      summary.textContent=item?(item.title||item.model):ui(`全部 ${count} 段协作`,`All conversations (${count})`);
+      node(summary,'small',[
+        item?.id.slice(0,8),ui(`${turns} 轮`,`Turns: ${turns}`),
+        p&&ui(`含 ${p} 轮私聊`,`Private turns included: ${p}`),
+        ui(`预计可释放 ${size(info.bytes)}`,`Estimated space: ${size(info.bytes)}`),
+      ].filter(Boolean).join(' · '));
+      $('#history-detail').textContent=move?
+        ui('整段记录和工具结果会保留在 MCP 回收站，可随时恢复。清空或永久删除后才会释放空间。原生会话不受影响。',
+          'The MCP keeps all turns and tool results until you empty Trash or delete them permanently. You can restore them before then. Native sessions are unaffected.'):
+        ui('本地记录、工具结果和可读副本将永久删除，无法撤销。原生会话不受影响。',
+          'Local turns, tool results and readable copies will be permanently deleted. This cannot be undone. Native sessions are unaffected.');
+      const confirm=$('#history-confirm');
+      confirm.textContent=label[action];
+      confirm.onclick=e=>{
+        if(!trusted(e)||!modal.open||busy)return;
+        modal.close();
+        void load(async()=>{
+          await manage({action:'confirm',token:info.token});
+          await changed(action,item);
+        });
+      };
+      modal.onclose=()=>{if(!modal.open)confirm.onclick=null};
+      modal.showModal();
     });
+  }
+  function actions(button,item){
+    const same=trigger===button;
+    closeMenu();
+    if(same)return;
+    trigger=button;button.setAttribute('aria-expanded','true');
+    const choices=section==='trash'?['restore','purge']:[section==='archived'?'unarchive':'archive','trash'];
+    for(const [i,action] of choices.entries()){
+      const b=node(menu,'button',label[action],i?'history-danger':'');
+      b.onclick=e=>{if(trusted(e)){closeMenu(true);void act(action,item)}};
+    }
+    menu.hidden=false;
+    const r=button.getBoundingClientRect();
+    menu.style.left=Math.max(8,Math.min(r.right-menu.offsetWidth,innerWidth-menu.offsetWidth-8))+'px';
+    menu.style.top=Math.max(8,r.bottom+menu.offsetHeight+12>innerHeight?r.top-menu.offsetHeight-4:r.bottom+4)+'px';
+    menu.firstElementChild.focus();
+  }
+  async function catalog(target,append=false){
+    const data=await call({action:'list',section:target,offset:append?cursor:undefined});
+    if(closed)return;
+    if(section!==target)reset();
+    section=target;
+    for(const b of folders.children)b.setAttribute('aria-pressed',String(b.dataset.section===section));
+    const trash=section==='trash';
+    empty.textContent=trash?ui('从菜单恢复会话，或永久删除本地记录。','Use the menu to restore a conversation or delete it permanently.'):initial;
+    $('#lookup').hidden=trash;
+    listKey=data.key;cursor=data.next;more.hidden=!cursor;
+    if(!append)list.replaceChildren();
+    status.textContent=data.notice||'';
+    const known=new Set(Array.from(list.children,row=>row.firstChild.value));
+    for(const item of data.items){
+      if(known.has(item.id))continue;
+      const row=node(list,'div','','history-row');
+      const b=node(row,'button','','history-open');
+      const date=new Date(item.created).toLocaleDateString(ui('zh-CN','en-US'),{month:'short',day:'numeric'});
+      b.value=item.id;b.title=[item.title,item.model,item.created.slice(0,10),item.id].filter(Boolean).join(' · ');
+      node(b,'span',item.title||item.model);
+      const meta=node(b,'small');
+      node(meta,'span',item.title?item.model:item.id.slice(0,8));
+      node(meta,'time',date);
+      const options=node(row,'button','···','row-actions');
+      options.setAttribute('aria-label',ui('会话操作','Conversation actions')+' · '+(item.title||item.model));
+      options.setAttribute('aria-expanded','false');
+      options.onclick=()=>actions(options,item);
+      b.onclick=()=>trash?actions(options,item):chooseConversation(item.id);
+    }
+    $('#bin-bar').hidden=!trash||!list.children.length;
+    highlight();
   }
   return {
     start(){
@@ -63,10 +167,19 @@ replay=(()=>{
       $('#card').append(note);
       submit.onclick=withdraw.onclick=null;
       refresh.onclick=()=>chooseConversation(selected);
-      reload.onclick=catalog;
+      reload.onclick=()=>load(()=>catalog(section));
+      for(const b of folders.children)b.onclick=()=>load(()=>catalog(b.dataset.section));
+      more.onclick=()=>load(()=>catalog(section,true));
+      clear.onclick=e=>{if(trusted(e))void act('empty')};
+      $('#history-cancel').onclick=()=>modal.close();
+      document.addEventListener('pointerdown',e=>{if(trigger&&!menu.contains(e.target)&&!trigger.contains(e.target))closeMenu()});
+      document.addEventListener('keydown',e=>{if(trigger&&e.key==='Escape')closeMenu(true)});
+      document.addEventListener('focusin',e=>{if(trigger&&!menu.contains(e.target)&&trigger!==e.target)closeMenu()});
+      list.onscroll=()=>closeMenu();
+      addEventListener('resize',()=>closeMenu());
       openButton.onclick=()=>chooseConversation(lookup.value.trim());
       lookup.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)openButton.click()};
-      void catalog();
+      void load(()=>catalog(section));
     },
     fail(message){status.textContent=message},
     read(action,args){return call({action,key:card.key,task:card.task,...args})},

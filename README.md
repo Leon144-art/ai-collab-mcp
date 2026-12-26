@@ -82,11 +82,13 @@ Cards format Markdown and complete LaTeX expressions as text arrives. In cards a
 
 Tasks and replies are stored locally. Materials sent to a recipient still pass through the selected CLI and its backing service.
 
+In [Collaboration history](docs/reference.md#collaboration-history), open **···** next to a conversation to archive it or move it to the MCP trash. Both actions are reversible. Only permanent deletion frees space. Native CLI sessions are unaffected.
+
 ## User Intervention
 
 **Stop a turn.** Click **Stop turn** at the top right of a live, interactive card. Completed actions remain in effect. If you send to **Both** and ask the recipient to reply, the initiator gets context for a later exchange. It won’t wake up to supervise or stop the turn.
 
-**Card interjections.** Live cards accept input by default on eligible turns. Sidebar history stays read-only. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
+**Card interjections.** Live cards accept input by default on eligible turns. Sidebar history has no message composer. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 
 **Direct private turns or takeover**: Run `npm run interact -- <task-id>` manually from the project directory (replacing `<task-id>` with a real task ID). Open the user-only local URL printed in the terminal for targeted follow-ups, public notices, private turns, takeover, or [session controls](docs/reference.md#sessions-and-independent-requests). Regular read-only links cannot write. Private turns stay hidden in inline cards and sidebar replay while remaining in native CLI history. See [User Interaction Entry](docs/reference.md#user-interaction-entry).
 

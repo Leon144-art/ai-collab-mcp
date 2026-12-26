@@ -387,7 +387,7 @@ The Codex and Claude Code paths are verified against official protocols and mock
 
 Attach a live card to an existing `task_id` in a client with MCP Apps support. Supply `initiator_model` if known. Attaching a card does not start a model.
 
-`allow_input` defaults to `true`. Input is available on the latest public turn of a resumable session while it starts or runs, or after a successful or failed turn with a resumable session ID. A single-use session has no input box. Set `allow_input: false` to make just this card read-only. To change modes, attach a new card to the same task. Existing cards keep their setting. Sidebar history always stays read-only.
+`allow_input` defaults to `true`. Input is available on the latest public turn of a resumable session while it starts or runs, or after a successful or failed turn with a resumable session ID. A single-use session has no input box. Set `allow_input: false` to make just this card read-only. To change modes, attach a new card to the same task. Existing cards keep their setting. Sidebar history has no composer or approval controls.
 
 The card previews next-turn permissions on initial load, turn changes and full refreshes. Streaming updates, history pages and read-only cards skip this check. Sending still requires authorization. See [Card Interjections and Undo](#card-interjections-and-undo) for steering and queued messages.
 
@@ -550,7 +550,7 @@ npm run history -- <conversation-id>
 npm run history -- <conversation-id> --archive <confirmation>
 ```
 
-The first command previews paths, timestamps, turn/private counts, and a confirmation token without printing Q&A. The second moves raw turns, tool payloads, and readable copies into hidden archive directories (still on disk, no longer active or resumable). For permanent deletion, back up first and replace `--archive` with `--delete`. Cleanup re-verifies under lock, rejects stale previews, broken chains, unknown files, or symlinks, preserves minimal ID indexes for deduplication, and never deletes native CLI history or external copies.
+The CLI archive moves the original records out of the active store. Use [sidebar history](#collaboration-history) for reversible archiving and trash. The first command previews paths, timestamps, turn/private counts, and a confirmation token without printing Q&A. The second moves raw turns, tool payloads, and readable copies into hidden archive directories (still on disk, no longer active or resumable). For permanent deletion, back up first and replace `--archive` with `--delete`. Cleanup re-verifies under lock, rejects stale previews, broken chains, unknown files, or symlinks, preserves minimal ID indexes for deduplication, and never deletes native CLI history or external copies.
 
 ## Viewing Conversations and Records
 
@@ -654,7 +654,16 @@ Choose a recent public session or enter a full conversation or task ID. The read
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
 - **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
 - **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
-- **Missing entries**: The list inspects at most the 20 most recent root turns; enter a full ID for older threads or missing indexes. Reload MCP and reopen the page after upgrades.
+- **Missing entries**: Each page checks up to 20 root turns. Use **Load more** for older records or enter a full ID if the index is missing. Reload MCP and reopen the page after upgrades.
+
+#### Organize local history
+
+Open **···** on a conversation in the sidebar. Changes apply to both clients in the same history scope. Refresh an already open page to see changes from the other client. This view cannot send messages or edit turns.
+
+- **Archive** moves a conversation from Recent to Archived. **Unarchive** brings it back. You can still open it by ID and resume it through the original channel. Archiving saves no disk space.
+- **Move to trash** asks once before moving all local turns, including private turns, tool results and readable copies. Wait for active turns to finish, resolve pending messages and release any takeover first. In **Trash**, choose **Restore to recent** to recover the original IDs and links. The conversation cannot be opened or resumed while in Trash.
+- **Delete permanently** removes one conversation from the MCP trash. **Empty trash** removes the conversations in the preview, including those on other pages. Each requires a fresh confirmation. The preview shows the turn count, private turn count when present, and estimated file size. Actual disk space reclaimed varies. Trash has no expiry and is separate from the operating system trash.
+- History controls never remove native sessions, ACP profiles, host chats, external exports or backups. Minimal ID reservations remain. Use a trusted client that keeps app metadata separate from model input.
 
 ### Single-Page Viewer
 
@@ -680,7 +689,7 @@ These tools serve MCP Apps and the host. A model requests an inline card through
 | Surface | Tools | Availability |
 | --- | --- | --- |
 | Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
-| Sidebar history | `replay_collaboration` opens the page. `replay_event` lists and reads records. | Codex or Antigravity clients with global entry points. |
+| Sidebar history | `replay_collaboration` opens the page. `replay_event` lists and reads records. `replay_manage` handles archive and trash actions. | Codex or Antigravity clients with global entry points. |
 | File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
 
 ## User Interaction Entry

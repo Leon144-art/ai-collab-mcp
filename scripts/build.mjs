@@ -134,7 +134,7 @@ try {
       .map(file => readFile(join(root, 'src', file), 'utf8')));
   const bootstrap = await readFile(join(root, 'src/card-locale.js'), 'utf8');
   const live = injectGrace(card);
-  // The read-only history uses the same renderer, without the permission editor.
+  // History shares the renderer but never loads the live permission editor.
   // Strip the marked CSS and JS before localization and minification.
   const history = live.replace(/\/\* live-permissions \*\/[\s\S]*?\/\* end-permissions \*\//g, '')
     .replace('<!-- replay-navigation -->', () => navigation)

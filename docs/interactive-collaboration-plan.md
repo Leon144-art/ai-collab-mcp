@@ -11,7 +11,7 @@
 - **Chat cards**: [Inline collaboration cards](reference.md#inline-collaboration-cards) support multi-turn sync, history paging, Markdown, on-demand details, and resume after idle pause, plus optional client theme matching and default prompt expansion. Message editors provide a 5-second undo window before sending. Live cards with input enabled can [stop the current public turn](reference.md#card-interjections-and-undo) immediately and show which model is asked to reply.
 - **Live approvals.** New supported sessions default to [manual review](reference.md#native-approval-modes). Existing sessions keep their transport and approval mode. Test both a pending request and a turn that needs no confirmation.
 - **Native sessions**: [Codex App Server](reference.md#codex-native-collaboration) creates resumable native threads and attempts to title and group them in the desktop sidebar. Active public turns supporting [in-turn corrections](reference.md#card-interjections-and-undo) steer by thread and turn ID. Other paths stay scoped to their own verified capabilities—live results on one client never imply support on another.
-- **Standalone replay**: [Collaboration history](reference.md#collaboration-history) shares read-only history and math typesetting across Codex Desktop and Antigravity App using client-specific entrypoints without auto-tracking live generation.
+- **Standalone replay**: [Collaboration history](reference.md#collaboration-history) shares archive, trash, recovery and math rendering across Codex Desktop and Antigravity App using client-specific entrypoints without auto-tracking live generation.
 
 **Verification summary**
 

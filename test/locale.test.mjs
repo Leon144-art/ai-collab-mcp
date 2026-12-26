@@ -139,6 +139,8 @@ test('auto cards and history use the existing handshake before binding data, wit
       assert.equal(sent[1]?.method, 'ui/notifications/initialized', document.querySelector('#note').textContent);
       if (replay) {
         assert.equal(document.querySelector('#library h1').textContent, english ? 'Collaboration history' : '协作回看');
+        assert.equal(document.querySelector('#history-cancel').textContent, english ? 'Cancel' : '取消');
+        assert.equal(document.querySelector('#history-menu').getAttribute('aria-label'), english ? 'Conversation actions' : '会话操作');
         assert.equal(sent[2].params.arguments.action, 'list');
       } else {
         if (!early) {
