@@ -9,7 +9,7 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v14' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v15' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({

@@ -61,6 +61,12 @@ Keep both languages together in first-party UI code. Use `ui('Chinese label', 'E
 
 `scripts/ui-templates.mjs` compiles fixed-language templates and an automatic variant. `src/card-locale.js` uses the existing `ui/initialize` response to select the language before controls are created. Only static labels and attributes are processed. The page passes the locale in existing app calls. Each resource read loads one template and the shared offline renderer. History bundles navigation at build time and omits the permission editor. Language selection adds no polling, file probes or model calls. Run `locale`, `agy-replay` and the affected surface tests. Verify that live and replay pages load in both fixed languages and in automatic mode. Track page size when investigating performance. Base any hard cap on a documented or reproduced host constraint.
 
+### Permission panel acceptance criteria
+
+- **Layout.** Keep labels left and values right. Separate scope from workspace, approvals and tools. Show each setting once, with an explanation on demand when live approvals are unavailable. Keep the conversation and send controls reachable.
+- **Visual checks.** Inspect the built card in English and Chinese, light and dark, at 320 px and a normal desktop width. No horizontal overflow, clipped labels or overlapping actions. Verify visible keyboard focus and reduced motion.
+- **Behavior.** Tab through menus and switches. Check the collapsed summary, one-turn reset, session changes, unavailable options and cancellation during the send delay. Opening a panel or changing a draft must not start a task, grant access or add a request. Replay stays read-only.
+
 ### Sidebar Replay and Math Typesetting
 
 - **Entrypoint discovery**: `inline-server.ts` registers replay metadata after client initialization. Local Codex App Server connects as `codex-mcp-client` without advertising UI extensions, so the server emits [OpenAI global entrypoints](https://developers.openai.com/plugins/build/extensions#sidebar-apps) (`openai/ui.entrypoints`) for that client name (the CLI may share the name; whether to show an entry is up to the host). [Antigravity](antigravity-replay.md) keeps its dual-capability check. Neither client names nor capabilities authenticate a human user.

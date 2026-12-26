@@ -444,7 +444,7 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 ### Permission changes and live approval
 
-On a live card, choose the recipient as the responder and expand **Next turn permissions**. Changes apply to one turn unless **Keep for later turns** is checked. The initiating AI can request the same changes on `start_task` or `continue_task`. The model can request changes. You decide in the interactive card. History, silent notes and mid-turn steering never change permissions.
+On a live card, choose the recipient as the responder and expand **Next turn permissions**. Choose **Workspace** access, **Live approvals** and individual tools separately. Select **Unavailable** to see why a connection cannot forward prompts. **Apply changes to** defaults to **Next turn only**. Choose **Rest of session** to keep the changes for subsequent turns. Changing the duration alone grants nothing. The initiating AI can request the same changes on `start_task` or `continue_task`. You decide in the interactive card. History, silent notes and mid-turn steering never change permissions.
 
 - `access`, `capabilities`, `shell_network_domains` and `approval_mode` use `permission_scope`. For tool calls the default is `session`. Pass `"turn"` to restore the previous settings on the following turn. `web` and `read_paths` always last one turn. A session's context mode stays fixed.
 - The initial scope is a clean, read-only workspace with the provider's default tools, subject to the owner’s policy. Confirm native context, workspace writes, additional tools, shell domains and extra read paths. Check the recipient, directory and scope, then choose **Allow** or **Decline**. Ordinary reads and narrower permissions need no extra click. The policy and native sandbox still apply. There is no automatic retry.
@@ -468,9 +468,9 @@ To make manual review the default for new supported sessions, the owner can set 
 
 #### Codex auto-review
 
-Use a native resumable Codex session (`context_mode:"native"`, `session_policy:"resumable"`). Under **Next turn permissions**, enable **Workspace writes** and choose **Native auto-review**. The initiating model can request the same change with `access:"workspace-write"` and `approval_mode:"auto"`. For one turn only, leave **Keep for later turns** unchecked or pass `permission_scope:"turn"`.
+Use a native resumable Codex session (`context_mode:"native"`, `session_policy:"resumable"`). Under **Next turn permissions**, set **Workspace** to **Read & write** and **Live approvals** to **Native auto-review**. The initiating model can request the same change with `access:"workspace-write"` and `approval_mode:"auto"`. For one turn only, select **Next turn only** or pass `permission_scope:"turn"`.
 
-Codex starts in the workspace-write sandbox. The native reviewer may approve extra writes, commands outside the sandbox and network transfers without individual prompts, even when web search is off. An owner limit of `web_tools:false` blocks this mode. The bridge checks the effective sandbox, approval policy and `auto_review` reviewer before sending the prompt. Review events appear in tool details when the server emits them. To return to read-only, switch to manual review or deny pending requests, then disable workspace writes.
+Codex starts in the workspace-write sandbox. The native reviewer may approve extra writes, commands outside the sandbox and network transfers without individual prompts, even when web search is off. An owner limit of `web_tools:false` blocks this mode. The bridge checks the effective sandbox, approval policy and `auto_review` reviewer before sending the prompt. Review events appear in tool details when the server emits them. To return to read-only, choose **Manual review** or **Deny requests**, then set **Workspace** to **Read-only**.
 
 #### Antigravity sessions
 
