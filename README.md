@@ -53,6 +53,7 @@
 
 ## 按需查阅
 
+- [报告问题或建议](https://github.com/Leon144-art/ai-collab-mcp/issues/new/choose) · [私下报告安全问题](SECURITY.md) · [参与开发](CONTRIBUTING.md) · [更新记录](CHANGELOG.md)
 - [工具调用与示例](docs/reference.md#发起方准备与任务管理) · [会话与用量](docs/reference.md#会话历史与用量) · [显示与记录](docs/reference.md#查看问答记录) · [状态与恢复](docs/reference.md#状态并发与恢复)
 - [项目协作规则](AGENTS.md) · [开发规范与测试定位](docs/development.md) · [Git 工作流](docs/development.md#git-工作流)
 - [交互客户端开发计划](docs/interactive-collaboration-plan.md) 记录各阶段进度、原生能力和验收条件。

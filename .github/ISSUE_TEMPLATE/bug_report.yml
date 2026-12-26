@@ -1,0 +1,51 @@
+name: 报告故障
+description: 反馈安装、协作、会话或显示异常
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **怀疑有越权、凭据泄露或私聊内容外泄？** 请改用[安全报告渠道](https://github.com/Leon144-art/ai-collab-mcp/security/policy)。
+        请用虚构材料复现。不要粘贴完整配置、任务记录、本人操作链接或含账号信息的截图。
+  - type: input
+    id: version
+    attributes:
+      label: 项目版本与安装方式
+      description: 填写版本号或提交短哈希，注明源码构建或独立运行包。不清楚时可填未知。
+      placeholder: 独立运行包，版本见 package.json
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 只填写相关项。模型名不能代替客户端或 CLI 版本。
+      placeholder: |
+        系统与架构、Node.js 版本
+        发起方客户端与版本
+        接收方 CLI 与版本、模型（如适用）
+        显示方式（后台、网页、内嵌卡片、原生终端）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤
+      description: 写明首次启动还是续聊、涉及的工具和必要选项。无需为提交问题再次付费调用模型。
+      placeholder: |
+        1. 新建一个空目录……
+        2. 调用……
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期和实际结果
+      description: 说明原本期待的行为、实际停在哪一步，以及是否每次都出现。
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: 已脱敏的报错片段（可选）
+      description: 仅保留定位所需的几行，替换路径、任务 ID、会话 ID 和令牌。无法确认时请留空。
+      render: text
