@@ -8,6 +8,24 @@
 
 按工具查阅 [get_collaboration_guidance](#get_collaboration_guidance按需) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [control_session](#control_session按需原生操作) · [cancel_task](#cancel_task)
 
+## DeepSeek Harness
+
+作为发起方，在构建后运行 `node scripts/client-config.mjs dsh`，把输出的 `servers.ai-collab` 合并到 DSH 的 `mcp-manager.config.servers` 下，保留其他服务。重新加载客户端。各端指向同一服务和状态目录即可共享协作记录。
+
+作为接收方，在 DSH 的 Models 页面为 `deepseek-official` 保存凭据，或在 MCP 服务环境中设置 `DEEPSEEK_API_KEY`。默认仅 DSH 子进程接收该变量。协作任务通过临时配置层启用 DSH 内置的本地凭据插件，已保存的凭据优先于环境变量。此设置不修改全局 headless 配置。请使用支持 `headless --patch --json` 的 DSH。若服务进程找不到 `dsh`，请在各发起端的 MCP 环境中设置 `AI_COLLAB_DSH_BIN` 为可执行文件的绝对路径。保留构建输出中的 `dsh-readonly.yml`。
+
+由用户在已启用的模型策略的 `models` 中加入 `"dsh": {"deepseek-official/deepseek-flash": true}`。发起时使用 `provider: "dsh"` 和 `model: "deepseek-official/deepseek-flash"`。该别名对应的模型版本可能随平台更新。
+
+DSH 接收任务仅支持 clean、只读、可续聊模式，不支持网页、Shell、写入、effort 或原生旁看。只读不保证只能读取工作目录。协作监控显示工具状态和最终回复，最近一步的用量不能当作全程总量。
+
+## 指定已有会话
+
+在 macOS 上首次调用 `start_task` 时可传 `resume_session_id`。Codex 和 Antigravity 使用 CLI 可识别的 UUID，DSH 使用 `session-UUID`。请确认会话空闲且目录一致。仅支持 clean、只读、可续聊，首次消息最多 600 字符，不附加 context、会话名或原生旁看。核对本机弹窗后确认。DSH 会应用所选模型和权限。
+
+确认框列出目标会话、工作目录、额外工具权限、调用方填写的发起模型和首次消息。首次接入时，CLI 返回匹配的会话 ID 后才显示回复和工具记录。若直到任务结束都未确认 ID，先检查原生会话中是否已收到消息，再按需用 `start_task` 重新确认接入，避免重复发送。使用了 `request_id` 时请为新请求换一个 ID。
+
+接入成功后使用最新任务的 `task_id` 调用 `continue_task`。已有历史可能影响回答，协作记录从接入时开始。CLI 续聊不保证桌面窗口同步，也无法阻止其他客户端同时写入。
+
 ## 模型开关
 
 外部策略文件默认为 `~/.config/ai-collab-mcp/model-policy.json`。服务只读该文件；首次安装时由使用者参考 [策略示例](../../examples/model-policy.json) 创建，运行时不会自动创建、修复或启用。初始总开关为关闭：
@@ -17,6 +35,7 @@
   "version": 1,
   "enabled": false,
   "models": {
+    "dsh": {"deepseek-official/deepseek-flash": false},
     "codex": {"gpt-6.1-sol": true, "gpt-6.2-sol": true},
     "claude": {"claude-opus-5-5": true, "claude-sonnet-5-5": true}
   }
@@ -60,7 +79,7 @@
 
 ## 接入客户端
 
-构建后，在安装目录运行 `node scripts/client-config.mjs codex`、`node scripts/client-config.mjs claude` 或 `node scripts/client-config.mjs antigravity`。脚本将本机 Node 与入口绝对路径填入对应模板，只输出配置。把 `ai-collab` 条目合并到目标客户端，保留其他配置。手动填写可参考 [Codex](../../examples/codex.toml)、[Claude Code](../../examples/claude-mcp.json) 或 [Antigravity](../../examples/antigravity-mcp.json) 模板。宿主找不到对应 CLI 时按需补充文末的环境变量。
+构建后，在安装目录运行 `node scripts/client-config.mjs codex`、`node scripts/client-config.mjs claude`、`node scripts/client-config.mjs antigravity` 或 `node scripts/client-config.mjs dsh`。脚本将本机 Node 与入口绝对路径填入对应模板，只输出配置。把 `ai-collab` 条目合并到目标客户端，保留其他配置。手动填写可参考 [Codex](../../examples/codex.toml)、[Claude Code](../../examples/claude-mcp.json) 或 [Antigravity](../../examples/antigravity-mcp.json) 模板。宿主找不到对应 CLI 时按需补充文末的环境变量。
 
 也可以从 Claude Code 临时加载示例，启动新会话：
 
@@ -154,6 +173,8 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 ### start_task
 
+在 macOS 上接入现有原生会话时，先阅读[指定已有会话](#指定已有会话)。[DeepSeek Harness](#deepseek-harness) 仅支持只读续聊，不支持额外工具或思考档位。
+
 启动一次任务，默认立即返回任务 ID。平台和角色按任务选择。
 
 ```json
@@ -165,7 +186,7 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 }
 ```
 
-必填项是 `provider`、`model`、`cwd`、`prompt`。`cwd` 必须是已存在的绝对目录。默认只读、干净上下文、可恢复会话、10 分钟超时，每轮需显式发起。
+必填项是 `provider`、`model`、`cwd`、`prompt`。`cwd` 必须是已存在的绝对目录。默认只读、干净上下文、可恢复会话。`timeout_seconds` 默认 600 秒，范围为 5–3600 秒。每轮需显式发起。
 
 需要防止首轮重复启动时，调用方可在发送前生成一个 UUIDv4，作为 `request_id`。桥接器用其小写形式作为首轮 `task_id`。同一状态目录中已经占用的 ID 会被拒绝，即使正文变化也不会重发。连接断开后用这个 ID 查询 `get_task`。省略时由桥接器随机分配，每次新建独立任务。删除本地状态后无法依赖旧 ID 去重。
 
@@ -377,6 +398,7 @@ CLI 进程每轮启动，回答完成后退出；逻辑会话历史另行处理�
 
 | 来源 | `scope` | `input_basis` | 如何理解 |
 | --- | --- | --- | --- |
+| DSH `dsh.step_end.usage` | `last_reported_step` | `unknown` | 只记录最近一步的临时用量，缓存统计口径未知 |
 | Codex App Server `thread/tokenUsage/updated` | `session` | `includes_cache` | 取原生会话的 `total`，同轮插话可能产生额外推理请求 |
 | Codex `turn.completed.usage` | `session` | `includes_cache` | 本机 CLI 将原生会话总计快照映射至该事件，不按轮次重复相加 |
 | Claude `result.usage` | `turn_main_loop` | `excludes_cache` | 当前用户轮次主循环的报告；缓存读写单列 |
@@ -385,13 +407,15 @@ CLI 进程每轮启动，回答完成后退出；逻辑会话历史另行处理�
 
 不同来源或范围的报告不能直接求和；当前不推算累计值的本轮增量，也不把 CLI 的美元估算当订阅实际扣费。口径依据本机 Codex 0.172.0、Claude Code 2.1.332 的接口与官方资料。
 
-详细查询中的 `timing` 返回 worker 启动等待、CLI 执行时长和首个可识别事件时间，单位为毫秒。首事件通常是会话元数据，不是首个模型 token；未知值为 `null`。
+详细查询中的 `timing` 返回 worker 启动等待时间（`worker_start_delay_ms`）、CLI 执行时长（`execution_ms`）和首个可识别事件时间（`first_event_ms`），单位为毫秒。首个事件通常是会话元数据。未知值为 `null`。
 
 模型侧缓存与本地观察文件缓存分别管理。恢复会话不保证缓存命中；保持本地进程存活也不能保证缓存有效。这里通过现有事件观测用量，不另发缓存探测请求、不维护常驻池。
 
 历史保留与清理仍由原生 CLI 和本服务各自管理，本版不自动删除历史或结果。
 
 ## 上下文和权限
+
+[DSH](#deepseek-harness) 仅支持干净上下文、只读、可续聊任务，不能追加工具权限。下表对比其他三个接收平台。
 
 父聊天记录不会自动传入。发起方决定 `prompt`、`context` 和工作目录；服务不替模型编写任务，也不固定“谁负责规划、谁负责实现”。
 
@@ -490,15 +514,25 @@ Antigravity 等支持 MCP Apps 的客户端可直接在对话中展示协作卡�
 
 每轮可展开请求详情（包括桥接注入）、工具、文件活动、用量和运行信息。新发起或续接的内嵌任务沿用只读页的工具详情存储与脱敏规则。工具列表优先用已记录的简短参数显示动作和对象，长参数在展开后补充。点开单项才取回留存的参数和输出。默认给出结果摘要，展开「原始记录」可核对留存原文。摘要只使用本地规则，不调用模型。旧任务不会补录。工具数量为 0 表示没有收到工具事件，不能据此断言平台没有调用过工具。私聊详情不能从卡片读取。
 
-生成中的回答片段以纯文本预览。预览取决于接收平台，目前支持 Antigravity 的 `agent_response.text_delta` 和 Codex App Server 的 `item/agentMessage/delta`，最多显示 8192 个 UTF-16 代码单元，约每半秒合并写入一次。旧 `codex exec` 路径仍只在结束时展示完整回答。
+生成中的回答片段直接按 Markdown 排版。预览取决于接收平台，目前支持 Antigravity 的 `agent_response.text_delta` 和 Codex App Server 的 `item/agentMessage/delta`，最多显示 8192 个 UTF-16 代码单元，约每半秒合并写入一次。旧 `codex exec` 路径仍只在结束时展示完整回答。
 
-本轮结束后，卡片按 Markdown 显示回答正文，支持标题、列表、表格、引用、代码块和脚注。点「继续展开」后，卡片会把新旧片段合在一起重新排版，跨页的表格或代码块可能到下一页才显示完整。宽表格和代码块可横向滚动，代码不做语法高亮。进度和错误提示按纯文本显示。
+卡片支持标题、列表、表格、引用、代码块和脚注。点「继续展开」后，卡片会把新旧片段合在一起重新排版，跨页的表格或代码块可能到下一页才显示完整。宽表格和代码块可横向滚动，代码不做语法高亮。进度和错误提示按纯文本显示。
 
-卡片和侧栏回看共用公式排版。已完成的回答支持行内 `$…$`、`\(…\)`，独立公式 `$$…$$`、`\[…\]` 和常用数学环境。使用随页面提供的 Temml 生成 MathML，无需联网或改写历史。行内代码和普通代码块保留原样，标为 `math` 的代码块按公式处理。无法解析的公式保留原文。
+卡片和侧栏回看共用公式排版。公式定界符配对后即可显示。支持行内 `$…$`、`\(…\)`，独立公式 `$$…$$`、`\[…\]` 和常用数学环境。使用随页面提供的 Temml 生成 MathML，无需联网或改写历史。行内代码和普通代码块保留原样，标为 `math` 的代码块按公式处理。无法解析的公式保留原文。
 
 卡片和回看页优先采用客户端通过 `--font-text-md-size` 提供的正文像素字号，未提供时用 14 px。公式按所在段落字号的 1.21 倍排版。卡片、回看页和独立网页优先使用本机的 Latin Modern Math，页面内置常用字符子集，缺少的符号由系统数学字体补齐。
 
-客户端支持打开外链且正文已加载完整时，点击 HTTP 或 HTTPS 链接会请求客户端打开网页；正文尚未展开完整或客户端不支持时，链接仅供查看。本地路径和相对路径不会跳转，图片只显示文字说明，脚注在卡片对话区内跳转。
+客户端支持打开外链且正文已加载完整时，点击 HTTP 或 HTTPS 链接会请求客户端打开网页；正文尚未展开完整或客户端不支持时，链接仅供查看。图片只显示文字说明，脚注在卡片对话区内跳转。
+
+#### 文件引用
+
+卡片、回看和独立网页把本地文件链接显示为文件名和位置，例如 `Icon.cpp:324`。点击后可查看或复制路径和起始行列。系统限制剪贴板时可以选中文字手动复制。支持 Markdown 中的 `file:///`、绝对路径、项目相对路径、VS Code 和 Cursor 文件链接，以及 `#L10-L15`、`#L10C3`、`:10:3` 等位置写法。代码示例保留原文。识别和显示引用不读取磁盘文件。
+
+**可选的 VS Code 定位**　仅在受信任的本机 MCP 服务环境中把 `AI_COLLAB_VSCODE_ROOT` 设为允许使用的项目目录绝对路径，确保服务可直接执行 `code`，重载服务并重新打开页面。移除该变量并重载即可关闭。未设置时不注册打开工具。独立网页始终只提供位置。
+
+在支持侧栏回看的客户端中，点已完成的公开回答里的文件引用，再选「在 VS Code 中打开」。服务会核对卡片所属会话、回答中的引用、任务工作目录和文件的真实路径。只有工作目录位于允许范围内且文件在工作目录内时才调用编辑器。文件必须已经存在。行号范围定位到起始行。目录越界、私聊和缺失文件不允许打开。
+
+此选项授权接入该服务的本机客户端发起打开请求。卡片密钥和仅供应用使用的工具标记无法证明调用者是本人。请勿在不受信任或多人共用的客户端上开启。
 
 #### 暂停与恢复
 
@@ -543,7 +577,7 @@ Antigravity 等支持 MCP Apps 的客户端可直接在对话中展示协作卡�
 }
 ```
 
-`providers` 使用接收平台 ID（`codex`、`claude`、`antigravity`）。两个字段都可省略。布尔值 `true`、`false` 不加引号，内嵌卡片写成 `"inline"`，原生模式写成 `"native"`。升级到支持内嵌默认值的版本后，先重载一次 MCP 服务。新版服务在新任务需要默认值时读取配置，编辑后无需重启。查询 `get_collaboration_guidance({"topic":"delivery"})` 的 `delivery.default_views` 可核对各平台的生效值，不会启动模型。
+`providers` 使用接收平台 ID（`codex`、`claude`、`antigravity`、`dsh`）。两个字段都可省略。布尔值 `true`、`false` 不加引号，内嵌卡片写成 `"inline"`，原生模式写成 `"native"`。升级到支持内嵌默认值的版本后，先重载一次 MCP 服务。新版服务在新任务需要默认值时读取配置，编辑后无需重启。查询 `get_collaboration_guidance({"topic":"delivery"})` 的 `delivery.default_views` 可核对各平台的生效值，不会启动模型。
 
 | 选择 | 新任务 | 续聊 |
 | --- | --- | --- |
@@ -688,6 +722,9 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 | `AI_COLLAB_CODEX_BIN` | `codex` | Codex 可执行文件路径 |
 | `AI_COLLAB_CLAUDE_BIN` | `claude` | Claude 可执行文件路径 |
 | `AI_COLLAB_AGY_BIN` | `agy` | Antigravity CLI 可执行文件路径 |
+| `AI_COLLAB_DSH_BIN` | `dsh` | DeepSeek Harness 可执行文件路径 |
+| `AI_COLLAB_DSH_ENV_PASS` | 空 | 额外传给 DSH 的变量名 |
+| `AI_COLLAB_VSCODE_ROOT` | 未设置 | [允许定位文件的项目目录](#文件引用) |
 | `AI_COLLAB_CODEX_ENV_PASS` | 空 | 额外传给 Codex 的变量名 |
 | `AI_COLLAB_CLAUDE_ENV_PASS` | 空 | 额外传给 Claude 的变量名 |
 | `AI_COLLAB_AGY_ENV_PASS` | 空 | 额外传给 Antigravity 的变量名 |

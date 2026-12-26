@@ -4,10 +4,12 @@
 
 ## Unreleased
 
-The following changes are merged on `main` for Beta testing. Formal version numbers and release dates are tracked in GitHub Releases.
+These changes are in development for the beta. Formal version numbers and release dates are tracked in GitHub Releases.
 
 ### Collaboration & Sessions
 
+- Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.
+- On macOS, [attach an existing Codex, Antigravity or DSH session](docs/reference.md#attach-an-existing-session) after local confirmation. The first reply stays private until the CLI confirms the session ID. An unconfirmed attempt can be retried after it stops.
 - Support initiating collaborations, resuming sessions, and retrieving answers through native **Codex**, **Claude Code**, and **Antigravity (`agy`)** CLIs. Long replies return a section index first for selective retrieval.
 - Allow `continue_task` to adjust `effort` within the same native session. Subsequent turns inherit the new level; omitting `effort` adds no extra lookup overhead.
 - Use [Codex App Server](docs/reference.md#codex-native-collaboration) when starting new resumable Codex sessions with `context_mode: "native"`, titling the thread and attempting to organize it into a desktop sidebar group. The default `clean` mode, `single-use` tasks, and existing `exec` sessions remain unchanged.
@@ -21,10 +23,11 @@ The following changes are merged on `main` for Beta testing. Formal version numb
 
 ### Viewing & Replay
 
-- Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), streaming text previews where supported, and Markdown rendering on completion. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
+- Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
 - Default cards to light/dark grayscale, with palette options for **Follow client** theme colors and **Expand prompts by default**. Standard prompts start collapsed; private turn bodies and details stay hidden in cards and replay.
 - Show a **Resume** control when an inline card pauses after idle timeout, and allow reattaching an existing `task_id` without resending tasks.
 - Share [Sidebar Collaboration Replay](docs/reference.md#sidebar-collaboration-replay) across Codex Desktop and Antigravity App to read public collaborations from the same history scope regardless of initiator, with session selection, full ID lookup, manual refresh, and zero idle polling. Entry placement and pinning depend on the client.
+- Show compact [file references](docs/reference.md#file-references) in cards, replay and the standalone viewer. Click to inspect or copy a location. Local VS Code navigation is optional and off by default.
 - Render LaTeX math natively with bundled Temml and a Latin Modern Math font subset in inline cards and sidebar replay (scaling with body font size). Historical answers render on reopen without migration; code blocks stay verbatim and unparseable math falls back to source text.
 
 ### Permissions & Privacy

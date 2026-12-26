@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-通过本地 MCP 服务委派一次任务、取得第二意见或续接原生 CLI 会话。当前支持 Codex、Claude Code 和 Antigravity（`agy`）。可从任意兼容的 MCP 客户端发起，平台与分工由用户选择。
+通过本地 MCP 服务委派一次任务、取得第二意见或续接原生 CLI 会话。当前支持 Codex、Claude Code、Antigravity（`agy`）和 [DeepSeek Harness（`dsh`）](docs/zh-CN/reference.md#deepseek-harness)。可从任意兼容的 MCP 客户端发起，平台与分工由用户选择。
 
 当前为 Beta 阶段。查看[更新记录](CHANGELOG.zh-CN.md)或[升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)。
 
@@ -19,7 +19,7 @@
    npm run build
    ```
 
-2. **接入客户端。** 运行 `node scripts/client-config.mjs codex`，也可将最后一个参数换成 `claude` 或 `antigravity`。命令按当前安装目录打印配置，只合并 `ai-collab` 条目。其他宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
+2. **接入客户端。** 运行 `node scripts/client-config.mjs codex`，也可将最后一个参数换成 `claude`、`antigravity` 或 `dsh`。命令按当前安装目录打印配置，只合并 `ai-collab` 条目。其他宿主可通过 stdio 启动 `node /绝对路径/dist/server.js`。
 3. **由用户设置模型许可。** 参考[策略示例](examples/model-policy.json)手动配置 `~/.config/ai-collab-mcp/model-policy.json`。总开关和模型条目都须开启。缺失、格式错误或未列出的型号均拒绝调用。AI 无权替用户放行。
 4. **检查接入。** 确认客户端能发现下表七个工具。调用 `get_collaboration_guidance`，参数 `{"topic":"targets"}`，核对已许可的模型。这一步不发起模型对话，也不证明账号可用。
 
@@ -45,7 +45,7 @@
 | 停止 | `cancel_task` | 关闭页面或断开连接不会取消任务 |
 | 原生操作 | `control_session` | 先核对目标平台支持的操作，例如手动压缩 |
 
-新协作默认开放接收平台已接入的网页工具，不要求每轮使用。`web:false` 和 `web:true` 只影响本轮，下一轮自动恢复会话设置。持续限制用 `capabilities` 指定工具列表。agy 的开关控制网页读取，独立搜索没有经验证的禁用开关。命令权限单独设置。
+新协作默认开放接收平台已接入的网页工具，不要求每轮使用。DSH 未开放网页工具。`web:false` 和 `web:true` 只影响本轮，下一轮自动恢复会话设置。持续限制用 `capabilities` 指定工具列表。agy 的开关控制网页读取，独立搜索没有经验证的禁用开关。命令权限单独设置。
 
 在 [Antigravity 中请 Codex 协作](docs/zh-CN/reference.md#从-antigravity-发起-codex-协作)时，可以这样说（把括号中的内容换成已许可的型号）：
 
@@ -63,7 +63,7 @@
 | 在本机打开只读页 | `view:true` 复用总览。只看一条会话时，给 `get_task` 传 [`view:"conversation"`](docs/zh-CN/reference.md#单页查看)。 |
 | 在终端旁看 Antigravity | macOS 上的 Antigravity 任务支持 `view:"native"`。这个选项只控制显示方式。 |
 
-卡片和回看页会在回答完成后排版 Markdown 与 LaTeX 公式。旧记录可直接重开。
+卡片收到回答片段后就会排版 Markdown 和完整的 LaTeX 公式。卡片和回看页会把[文件引用](docs/zh-CN/reference.md#文件引用)缩成 `Icon.cpp:324` 这样的短标签，点击可查看或复制位置。旧记录可直接重开。
 
 本机保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 

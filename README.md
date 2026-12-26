@@ -2,18 +2,18 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A local Model Context Protocol (MCP) server for multi-AI collaboration, independent code reviews, second opinions, and resumable native CLI sessions across **Codex**, **Claude Code**, and **Antigravity (`agy`)**.
+AI Collab MCP connects **Codex**, **Claude Code**, **Antigravity (`agy`)** and [DeepSeek Harness (`dsh`)](docs/reference.md#deepseek-harness) through a local Model Context Protocol server.
 
-Start tasks from any compatible MCP client (Codex, Claude Code, Antigravity, or any stdio MCP host) using your existing CLI logins and billing—without duplicating API keys, leaking parent chat history, or giving up explicit model and permission controls.
+Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
 
 Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGELOG.md#upgrade-notes).
 
 ## Why AI Collab MCP
 
-- **Reuse existing CLI logins**: Invokes official native CLIs (`codex`, `claude`, `agy`) under your local account and billing—no separate API keys required.
-- **Explicit multi-AI collaboration**: Delegate a task, get an independent second opinion, or resume multi-turn native CLI sessions with explicit `continue_task` calls and adjustable `effort`.
-- **Native UI & MCP Apps**: Watch live progress, tool calls, Markdown, and LaTeX math inside MCP Apps inline conversation cards, browse shared history in the Codex / Antigravity sidebar **Collaboration Replay**, or use the local read-only web viewer and macOS Antigravity terminal viewer.
-- **Bounded permissions & user control**: External user-managed `model-policy.json` allowlist and capability limits, read-only default, per-turn web/shell controls, 5-second send undo window, live Codex App Server mid-turn corrections, and a dedicated user-only takeover interface (`npm run interact`).
+- **CLI credentials.** Each recipient uses its configured local account and billing. [DSH setup](docs/reference.md#deepseek-harness) covers saved credentials and the API key option.
+- **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. On macOS you can also [attach an existing session](docs/reference.md#attach-an-existing-session) after local confirmation.
+- **Conversation views.** Follow progress and tool calls in an inline card, open **协作回看** (Collaboration Replay) in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
+- **User controls.** Set model and tool limits in `model-policy.json`. The collaboration starts read-only by default. Undo a queued message within five seconds, steer an active Codex App Server turn, or take over with `npm run interact`.
 
 ## Quick Start
 
@@ -28,7 +28,7 @@ If you have a standalone portable bundle, follow the [Portable Runtime Guide](do
    npm run build
    ```
 
-2. **Connect your MCP client.** Run `node scripts/client-config.mjs codex` (or replace `codex` with `claude` or `antigravity`). The script prints a config snippet using your current installation path—merge only the `ai-collab` entry into your client config. Other hosts can launch `node /absolute/path/to/dist/server.js` over stdio.
+2. **Connect your MCP client.** Run `node scripts/client-config.mjs codex` (or replace `codex` with `claude`, `antigravity`, or `dsh`). The script prints a config snippet using your current installation path—merge only the `ai-collab` entry into your client config. Other hosts can launch `node /absolute/path/to/dist/server.js` over stdio.
 3. **Configure the model allowlist (user-managed).** Copy [examples/model-policy.json](examples/model-policy.json) to `~/.config/ai-collab-mcp/model-policy.json`. Both the top-level `enabled` switch and each target model entry must be `true`. Missing, invalid, or unlisted models are rejected. AI agents are not allowed to edit or bypass this file.
 4. **Verify discovery.** Confirm your client discovers the seven conversation tools below, then call `get_collaboration_guidance` with `{"topic":"targets"}` to verify your allowed models. This check does not start a model or verify remote account login.
 
@@ -54,7 +54,7 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Stop work | `cancel_task` | Closing a view or disconnecting does not cancel a running task |
 | Native control | `control_session` | Run supported native session operations such as manual compaction |
 
-New collaborations enable each recipient platform's integrated web tools by default without requiring the model to use them. `web: false` and `web: true` apply to the current turn only and restore session defaults on the next turn. For persistent tool restrictions, pass an explicit `capabilities` array. On Antigravity (`agy`), the web switch controls URL reading (`read_url`) and has no verified toggle for standalone web search. Shell access is configured separately.
+New collaborations allow web tools where the adapter supports them. DSH has no web tools. `web: false` and `web: true` apply to the current turn only and restore session defaults on the next turn. For persistent tool restrictions, pass an explicit `capabilities` array. On Antigravity (`agy`), the web switch controls URL reading (`read_url`) and has no verified toggle for standalone web search. Shell access is configured separately.
 
 Example prompt when asking **Codex** for a review from **Antigravity** (see [Starting a Codex Collaboration from Antigravity](docs/reference.md#starting-a-codex-collaboration-from-antigravity); replace `<model>` with an allowed model ID):
 
@@ -72,7 +72,7 @@ Omitting `view` uses your [display defaults](docs/reference.md#choosing-a-displa
 | Open a local read-only web page | Use `view: true` to reuse the shared dashboard, or pass [`view: "conversation"`](docs/reference.md#single-page-viewer) to `get_task` for a single-thread read-only link. |
 | Watch Antigravity in Terminal.app | Antigravity tasks on macOS support `view: "native"` (controls display only). |
 
-Both inline cards and sidebar replay render Markdown and LaTeX math locally once a turn completes; historical records can be reopened directly.
+Cards format Markdown and complete LaTeX expressions as text arrives. In cards and replay, click a [file reference](docs/reference.md#file-references) such as `Icon.cpp:324` to inspect or copy the location. Reopen older answers to see the same formatting.
 
 Tasks and replies are stored locally. Materials sent to a recipient still pass through the selected CLI and its backing service.
 

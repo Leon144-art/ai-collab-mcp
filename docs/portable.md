@@ -12,9 +12,12 @@ Run one of the following commands from the portable bundle root. The script only
 node scripts/client-config.mjs codex
 node scripts/client-config.mjs claude
 node scripts/client-config.mjs antigravity
+node scripts/client-config.mjs dsh
 ```
 
-Merge only the `ai-collab` entry into your client config while preserving existing servers. Other stdio-compatible MCP hosts can launch `dist/server.js` directly with Node using a single absolute path argument. Plugin hosts must support `${PLUGIN_ROOT}` in `mcp.json`. If a desktop client cannot locate a recipient CLI on `PATH`, set `AI_COLLAB_CODEX_BIN`, `AI_COLLAB_CLAUDE_BIN`, or `AI_COLLAB_AGY_BIN` to the CLI's absolute path in the server's `env`.
+For DSH, merge `servers.ai-collab` into `mcp-manager.config.servers`. As a recipient, DSH uses `deepseek-official/deepseek-flash` in read-only, resumable sessions. Keep `dist/dsh-readonly.yml`. Save credentials in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment.
+
+Merge only the `ai-collab` entry into your client config while preserving existing servers. Other stdio-compatible MCP hosts can launch `dist/server.js` directly with Node using a single absolute path argument. Plugin hosts must support `${PLUGIN_ROOT}` in `mcp.json`. If a desktop client cannot locate a recipient CLI on `PATH`, set `AI_COLLAB_CODEX_BIN`, `AI_COLLAB_CLAUDE_BIN`, `AI_COLLAB_AGY_BIN`, or `AI_COLLAB_DSH_BIN` to the CLI's absolute path in the server's `env`.
 
 Antigravity's plugin loader selects either `mcp.json` or `mcp_config.json` depending on Agent Plugins compatibility mode; both point to the same server. If you already registered the server manually, do not add a duplicate. Antigravity App versions supporting `global` entrypoints expose read-only public history under **Plugins → 协作回看** (Collaboration Replay) in the left sidebar; the CLI does not render that page.
 
@@ -34,7 +37,7 @@ The server preserves native login directories, system proxies, and CA certificat
 - New resumable Codex tasks with `context_mode: "native"` use Codex App Server and attempt to place the thread into a desktop sidebar group; grouping failures do not affect task execution, and existing `exec` sessions continue using `exec`. Pass `initiator_model` when the initiating model is known. Native context may load extra tools and hooks; the default `clean` mode stays on `exec`.
 - Writable cards and the user interaction composer hold sends for 5 seconds so you can undo or click **Send now**. When a public Codex App Server turn shows mid-turn steering, submissions apply to the active turn under its current permissions and may increase reasoning usage; unconfirmed deliveries never auto-retry—verify native history first.
 - In Codex Desktop versions supporting global entrypoints, look for Collaboration Replay under sidebar apps. It shares the same read-only logic as Antigravity App replay: when both servers share the same state directory, conversations directory, and history scope, public collaborations from either direction are visible. Refresh manually, or open older records by full task ID. The native Codex sidebar group shows only qualifying Codex threads.
-- Inline cards and replay pages typeset LaTeX locally once a turn completes; reopen historical answers after upgrading to view rendered formulas without re-running tasks. Code blocks and unparseable math stay literal.
+- Cards format Markdown and complete equations as text arrives. Reopen earlier answers to see the formatting. Click a file reference to view or copy its location. Editor launch is off by default. Code and unparsed math retain their original text.
 - The top-right palette in cards and replay lets you change themes or enable **Expand prompts by default**. Regular prompts start collapsed; private turn bodies and details stay hidden. Preferences persist when the host allows `localStorage`.
 - Click **Resume** when a card displays an idle pause state. After restarting the MCP server, reattach with `show_collaboration` using the existing `task_id`—no need to restart the task.
 - Before asking the recipient to reply from an inline card, expand **Next-turn permissions** to check whether per-turn overrides have expired. Closing a card does not cancel a queued message, whereas restarting MCP drops undelivered queues. Unsent silent card notices can still be withdrawn before the next public turn.

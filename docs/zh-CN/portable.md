@@ -10,11 +10,14 @@
 
 ```sh
 node scripts/client-config.mjs codex
+node scripts/client-config.mjs dsh
 node scripts/client-config.mjs claude
 node scripts/client-config.mjs antigravity
 ```
 
-只合并输出中的 `ai-collab` 条目，保留其他服务。兼容 stdio 的其他客户端可直接用 Node 启动包内的 `dist/server.js`，以单个参数传递完整路径。插件宿主需要支持 `mcp.json` 中的 `${PLUGIN_ROOT}`。桌面客户端找不到接收方命令时，在该条目的环境中按需指定 `AI_COLLAB_CODEX_BIN`、`AI_COLLAB_CLAUDE_BIN` 或 `AI_COLLAB_AGY_BIN` 的绝对路径。
+DSH 用户将输出中的 `servers.ai-collab` 合并到 `mcp-manager.config.servers`。作为接收方时，DSH 使用 `deepseek-official/deepseek-flash`，只支持只读续聊。请保留 `dist/dsh-readonly.yml`，在 DSH 的 Models 页面保存凭据或在 MCP 服务环境设置 `DEEPSEEK_API_KEY`。
+
+只合并输出中的 `ai-collab` 条目，保留其他服务。兼容 stdio 的其他客户端可直接用 Node 启动包内的 `dist/server.js`，以单个参数传递完整路径。插件宿主需要支持 `mcp.json` 中的 `${PLUGIN_ROOT}`。桌面客户端找不到接收方命令时，在该条目的环境中按需指定 `AI_COLLAB_CODEX_BIN`、`AI_COLLAB_CLAUDE_BIN`、`AI_COLLAB_AGY_BIN` 或 `AI_COLLAB_DSH_BIN` 的绝对路径。
 
 Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` 或 `mcp_config.json`，两者指向同一服务。已手动配置服务的用户不必重复注册。支持 `global` 的 Antigravity App 可从左栏 **Plugins → 协作回看** 手动查看公开记录，CLI 不显示页面。
 
@@ -34,7 +37,7 @@ Antigravity 插件加载器根据 Agent Plugins 兼容模式选择 `mcp.json` �
 - 新建可续聊的 Codex 任务使用 `context_mode:"native"` 时，App Server 会尝试将新线程放入桌面侧栏的「协作」分组。分组失败不影响问答，原有 `exec` 会话仍沿用原路径。可用 `initiator_model` 标明已知的发起模型。原生模式可能加载额外工具与规则，默认的 `clean` 仍使用 `exec`。
 - 可输入卡片和本人消息编辑器发送前可在 5 秒内撤销或立即发送。公开 Codex App Server 轮次显示「本轮插话」时，提交会沿用当前轮次和权限，可能增加推理用量。投递未确认时请查原生记录，不自动重试。
 - 在支持全局入口的 Codex 桌面端，可在侧栏应用中查找「协作回看」。它与 Antigravity App 的回看共用同一套读取规则。状态目录、可读副本目录和历史空间一致时，两个方向的公开协作都可查看。列表手动刷新，旧记录可输入完整任务 ID 打开。原生「协作」线程分组只显示符合条件的 Codex 线程。
-- 卡片和回看页在回答完成后本地排版 LaTeX。升级后重开页面即可查看旧回答中的公式，无需重发。代码片段和无法解析的公式保留原文。
+- 卡片在收到回答片段时就地排版 Markdown 和完整公式。卡片和回看页中的文件引用可展开查看和复制位置，默认不启动编辑器。升级后重开页面即可查看旧回答中的公式，无需重发。代码片段和无法解析的公式保留原文。
 - 在聊天卡片和协作回看中，右上角调色盘可切换配色或开启「默认展开提问」。普通提问初始折叠，私聊正文和详情保持隐藏。允许本地存储时会记住选择。
 - 卡片显示「已暂停同步」时点「恢复」。重启服务后，用已有任务 ID 调用 `show_collaboration` 重新挂载，无需重新发起任务。
 - 在内嵌卡片里请接收方作答前，可展开「下轮权限」查看临时限制到期后的工具范围。关闭卡片不会撤回排队消息，重启 MCP 会丢失尚未投递的队列。卡片已保存的静默补充在下轮公开请求发出前仍能撤回。

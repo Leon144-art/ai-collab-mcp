@@ -8,6 +8,24 @@ Platform and model names in examples illustrate parameter syntax only. Source pa
 
 Jump to tool: [get_collaboration_guidance](#get_collaboration_guidance-on-demand) · [start_task](#start_task) · [get_task](#get_task) · [continue_task](#continue_task) · [control_session](#control_session-on-demand-native-operations) · [cancel_task](#cancel_task)
 
+## DeepSeek Harness
+
+To start collaborations from DSH, run `node scripts/client-config.mjs dsh` after building. Merge the [`servers.ai-collab` entry](../examples/dsh-mcp.json) into `mcp-manager.config.servers`, keep existing servers and reload the client. Clients that use the same server and history scope share collaboration records.
+
+To receive tasks, use a DSH version with `headless --patch --json` and keep `dsh-readonly.yml` next to the built worker. Set `AI_COLLAB_DSH_BIN` to the absolute path of `dsh` if needed. Save credentials for `deepseek-official` in DSH Models or set `DEEPSEEK_API_KEY` in the MCP server environment. The bridge passes this key only to DSH by default. Its temporary profile enables the built-in credentials plugin, which prefers saved credentials. The global headless profile stays unchanged.
+
+The user must enable the policy and set `"dsh": {"deepseek-official/deepseek-flash": true}` under `models`. Use `provider: "dsh"` with `model: "deepseek-official/deepseek-flash"`. The underlying version of this alias may change.
+
+DSH supports only clean, read-only, resumable sessions. Read access may extend beyond the working directory. Web tools, shell, workspace writes, effort overrides and native viewing are unavailable. The viewer shows tool status and the final answer. Usage covers only the last reported step.
+
+## Attach an Existing Session
+
+On macOS, pass `resume_session_id` to `start_task` for an idle Codex or Antigravity session (UUID) or a DSH session (`session-UUID`). Verify the working directory and make sure no other client is writing to that session. Use clean, read-only, resumable mode and a first prompt of up to 600 characters. Omit `context` and `session_name` and avoid `view: "native"`.
+
+Review the destination, sender model if supplied, tools and first message in the local dialog. DSH applies the selected model and read-only settings. Replies and tool records appear only after the CLI confirms the requested ID. If the attempt ends without confirmation, check whether the native session received the message before retrying `start_task` with fresh approval. If you use `request_id`, generate a new one.
+
+After attachment, pass the latest `task_id` to `continue_task`. Prior native history can influence the answer. The bridge records new turns from attachment onward. Desktop synchronization depends on the client.
+
 ## Model Allowlist
 
 The external policy file defaults to `~/.config/ai-collab-mcp/model-policy.json`. The server reads this file read-only; on first install, create it manually based on [examples/model-policy.json](../examples/model-policy.json). The server never creates, repairs, or enables it automatically. The top-level switch starts off:
@@ -17,6 +35,7 @@ The external policy file defaults to `~/.config/ai-collab-mcp/model-policy.json`
   "version": 1,
   "enabled": false,
   "models": {
+    "dsh": {"deepseek-official/deepseek-flash": false},
     "codex": {"gpt-6.1-sol": true, "gpt-6.2-sol": true},
     "claude": {"claude-opus-5-5": true, "claude-sonnet-5-5": true}
   }
@@ -60,7 +79,7 @@ Explicitly requesting a denied capability throws an error. Default and inherited
 
 ## Connecting Clients
 
-After building, run `node scripts/client-config.mjs codex`, `node scripts/client-config.mjs claude`, or `node scripts/client-config.mjs antigravity` from the install directory. The script fills in your current Node path and `dist/server.js` path and prints only the snippet. Merge the `ai-collab` entry into your client config while keeping other servers. For manual setup, see [examples/codex.toml](../examples/codex.toml), [examples/claude-mcp.json](../examples/claude-mcp.json), or [examples/antigravity-mcp.json](../examples/antigravity-mcp.json). Add the CLI path env vars listed at the end if your host cannot find a CLI on `PATH`.
+After building, run `node scripts/client-config.mjs codex`, `node scripts/client-config.mjs claude`, `node scripts/client-config.mjs antigravity`, or `node scripts/client-config.mjs dsh` from the install directory. The script fills in your current Node path and `dist/server.js` path and prints only the snippet. Merge the `ai-collab` entry into your client config while keeping other servers. For manual setup, see [examples/codex.toml](../examples/codex.toml), [examples/claude-mcp.json](../examples/claude-mcp.json), or [examples/antigravity-mcp.json](../examples/antigravity-mcp.json). Add the CLI path env vars listed at the end if your host cannot find a CLI on `PATH`.
 
 For a temporary Claude Code session:
 
@@ -120,7 +139,7 @@ Narrow queries with `topic`: `targets`, `observations` (requires both participan
 
 ### start_task
 
-Starts a turn and returns `task_id` immediately by default.
+Starts a turn and returns `task_id` immediately by default. See [Attach an existing session](#attach-an-existing-session) for `resume_session_id` on macOS and [DeepSeek Harness](#deepseek-harness) for DSH limits.
 
 ```json
 {
@@ -131,7 +150,7 @@ Starts a turn and returns `task_id` immediately by default.
 }
 ```
 
-Required fields: `provider`, `model`, `cwd` (existing absolute directory), `prompt`. Defaults: `access: "read-only"`, `context_mode: "clean"`, `session_policy: "resumable"`, `timeout_seconds: 600`. Every turn is explicit.
+Required fields: `provider`, `model`, `cwd` (existing absolute directory), `prompt`. Defaults: `access: "read-only"`, `context_mode: "clean"`, `session_policy: "resumable"`, `timeout_seconds: 600` (range 5–3600 seconds). Every turn is explicit.
 
 To prevent duplicate first turns across reconnects, pass a client-generated UUIDv4 as `request_id` (becomes lowercase `task_id`). Already-used IDs in the same state directory are rejected even if the prompt changed; after disconnecting, query `get_task` with that ID. Omitting `request_id` generates a fresh random ID.
 
@@ -206,7 +225,7 @@ Once you have a `task_id`, fetch the answer with a single call:
 
 Passing `task_id` alone waits until the task stops using local directory watching plus a 1-second health fallback (skipping unchanged JSON reads and making zero extra model calls). Set `include_result: false` for status only, or `wait_seconds: 0` / `wait_until_done: false` for an immediate read. Explicit body, range, section, index, or detail queries also return immediately unless waiting is requested. Omitting `task_id` returns the 20 most recent tasks.
 
-Disconnecting stops only the wait—not the background worker; use `cancel_task` to stop work, or reconnect and call `get_task` again with the same `task_id`. Because stdio MCP uses a pending tool response without unsolicited model wakeups, configure client tool timeouts above max task runtime (up to 3600 s; e.g. `tool_timeout_sec = 3660` in Codex). Query `get_collaboration_guidance({"topic":"delivery"})` for delivery settings.
+Disconnecting stops only the wait—not the background worker; use `cancel_task` to stop work, or reconnect and call `get_task` again with the same `task_id`. Because stdio MCP uses a pending tool response without unsolicited model wakeups, configure client tool timeouts above max task runtime (up to 3600 s; e.g. `tool_timeout_sec = 3660` in the Codex `[mcp_servers.ai-collab]` section). Query `get_collaboration_guidance({"topic":"delivery"})` for delivery settings.
 
 Running tasks return status only. Stopped replies up to 8,000 characters (`AI_COLLAB_INLINE_RESULT_CHARS`) return verbatim; larger replies return `output_total_chars`, a locally extracted Markdown `result_index` (ignoring fenced-code headings, splitting huge sections into Unicode-safe slices, zero model calls), and retrieval hints while keeping the full body stored locally.
 
@@ -287,12 +306,15 @@ CLIs spawn per turn and exit when finished; native session history is managed se
 
 `single-use` disables native CLI session persistence while keeping local bridge records; unsupported CLIs fail explicitly without falling back to `resumable`. Start a fresh session with `start_task` for independent second opinions or unrelated tasks. `history_mode` in detailed `get_task` distinguishes `new`, `resumed`, `resume_unconfirmed`, and `session_mismatch` (which stops execution to prevent cross-branch corruption).
 
+Check `can_continue` and `cannot_continue_reason` in `get_task` with `details: true`. A timeout or a cache miss alone does not expire the native session.
+
 ### Usage Semantics
 
 Native CLIs include system prompts and tool context, so even short prompts can show high input tokens. Compare cache hits, reported tokens, and actual billing separately. `usage_reports` keeps only CLI-reported fields with `source`, `scope`, `input_basis`, and `interim`/`final` status (preserving reported `0`, omitting unreported fields, never claiming zero usage from missing data).
 
 | Source | `scope` | `input_basis` | Notes |
 | --- | --- | --- | --- |
+| DSH `dsh.step_end.usage` | `last_reported_step` | `unknown` | The last step is an interim report. Cache accounting is unspecified. |
 | Codex App Server `thread/tokenUsage/updated` | `session` | `includes_cache` | Native session `total`; in-turn steering may add inference requests |
 | Codex `turn.completed.usage` | `session` | `includes_cache` | Native session cumulative snapshot—do not sum across rounds |
 | Claude `result.usage` | `turn_main_loop` | `excludes_cache` | Current turn main loop; cache reads/writes listed separately |
@@ -302,6 +324,8 @@ Native CLIs include system prompts and tool context, so even short prompts can s
 Never sum reports with different scopes/sources or treat CLI USD estimates as subscription billing. `timing` reports `worker_start_delay_ms`, `execution_ms`, and `first_event_ms` (usually session metadata, not first token; `null` if unknown). Resuming a session does not guarantee prompt cache hits.
 
 ## Context and Permissions
+
+[DSH](#deepseek-harness) accepts only clean, read-only, resumable tasks without extra tools. The tables below compare the other three recipients.
 
 Parent chat history is never forwarded automatically. Platform capabilities live in [src/platforms.ts](../src/platforms.ts), separate from optional local `guidance/<platform>.md` observations (cached lazily once per platform in the MCP process; restart MCP after edits; inaccessible to workers). Recipients receive only short execution rules, permission summary, and explicit `prompt`/`context`.
 
@@ -371,11 +395,21 @@ The transcript scrolls within a fixed 320 px pane, loading the latest turn plus 
 
 Each turn offers on-demand inspection of **Request details** (including bridge framing), **Tools**, **File activity**, **Usage**, and **Runtime** (following the same capture/redaction rules as the web viewer; 0 tools means no tool events were received, not proof no tools ran; private turn details stay blocked).
 
-Live text previews stream as plain text where supported (`agent_response.text_delta` on Antigravity; `item/agentMessage/delta` on Codex App Server; up to 8,192 UTF-16 code units coalesced ~every 500 ms; `codex exec` shows only the final reply).
+The card formats Markdown as fragments arrive (`agent_response.text_delta` on Antigravity; `item/agentMessage/delta` on Codex App Server; up to 8,192 UTF-16 code units coalesced ~every 500 ms; `codex exec` shows only the final reply).
 
-Once a turn finishes, answers render as Markdown (headings, lists, task lists, tables, blockquotes, code blocks, footnotes; expanding long replies re-renders accumulated text cleanly; code blocks have no syntax highlighting; progress/errors stay plain text) with local **LaTeX math typesetting** via bundled Temml (`$…$`, `\(…\)`, `$$…$$`, `\[…\]`, common math environments, and `math` fences—scaling at 1.21× body font size using local Latin Modern Math + bundled character subset; code stays literal and unparseable math stays raw).
+Cards and replay support Markdown (headings, lists, task lists, tables, blockquotes, code blocks, footnotes; expanding long replies re-renders accumulated text cleanly; code blocks have no syntax highlighting; progress/errors stay plain text) with local **LaTeX math typesetting** via bundled Temml (`$…$`, `\(…\)`, `$$…$$`, `\[…\]`, common math environments, and `math` fences—scaling at 1.21× body font size using local Latin Modern Math + bundled character subset; code stays literal and unparseable math stays raw).
 
-Clickable `http`/`https` links use `ui/open-link` only when the host supports it **and** the full reply is loaded; partial pages and unsupported hosts show non-clickable links. Local/relative paths never navigate, images render as alt-text placeholders without network fetches, and footnotes scroll strictly within the card pane.
+Clickable `http`/`https` links use `ui/open-link` only when the host supports it **and** the full reply is loaded; partial pages and unsupported hosts show non-clickable links. Images stay as placeholders without network requests. Footnotes scroll within the card.
+
+#### File References
+
+Inline cards, replay and the local web viewer show compact locations such as `Icon.cpp:324`. Click to inspect or copy the path and starting line and column. If clipboard access is unavailable, select the text manually. Markdown links can use `file:///`, absolute or project-relative paths, and VS Code or Cursor file URIs. Positions include `#L10-L15`, `#L10C3` and `:10:3`. Code examples stay literal. Formatting references requires no filesystem access.
+
+**Optional VS Code navigation.** On a trusted local MCP server, set `AI_COLLAB_VSCODE_ROOT` to the absolute project directory and ensure `code` is on the server's `PATH`. Reload the server and reopen the card. Unset the variable and reload to disable the tool. The standalone viewer always offers only the location.
+
+In a client that supports sidebar replay, click a file in a completed public answer and choose **在 VS Code 中打开**. The server checks the card binding and the citation in that turn. The working directory must be inside the allowed root. The file must exist and resolve inside the working directory. A range opens at the first line. Private turns are excluded.
+
+Enabling the tool authorizes clients connected to that server to request file opens. Card keys and app-only visibility cannot authenticate a person. Keep this disabled on shared or untrusted clients.
 
 #### Pause and Resume
 
@@ -405,7 +439,7 @@ Cards run with standard continuation permissions (`source: "card"`) and never gr
 
 New tasks use explicit `view` first, then recipient setting, global `default`, or background (`false`). Continuations inherit the prior turn's mode when `view` is omitted.
 
-Configure user defaults in `~/.config/ai-collab-mcp/view-defaults.json`. Keys under `providers` match the **recipient platform** (`codex`, `claude`, `antigravity`). For example, to default tasks sent from Antigravity to Codex to inline cards while keeping others in the background:
+Configure user defaults in `~/.config/ai-collab-mcp/view-defaults.json`. Keys under `providers` match the **recipient platform** (`codex`, `claude`, `antigravity`, `dsh`). For example, to default tasks sent from Antigravity to Codex to inline cards while keeping others in the background:
 
 ```json
 {
@@ -517,6 +551,9 @@ Under lock, `.state/.closed-v1` indexes finished task IDs and timestamps (auto-r
 | `AI_COLLAB_CODEX_BIN` | `codex` | Path to Codex CLI |
 | `AI_COLLAB_CLAUDE_BIN` | `claude` | Path to Claude Code CLI |
 | `AI_COLLAB_AGY_BIN` | `agy` | Path to Antigravity CLI |
+| `AI_COLLAB_DSH_BIN` | `dsh` | Path to DeepSeek Harness CLI |
+| `AI_COLLAB_DSH_ENV_PASS` | Empty | Extra comma-separated env var names forwarded to DSH |
+| `AI_COLLAB_VSCODE_ROOT` | Unset | [Allowed project directory for file navigation](#file-references) |
 | `AI_COLLAB_CODEX_ENV_PASS` | Empty | Extra comma-separated env var names forwarded to Codex |
 | `AI_COLLAB_CLAUDE_ENV_PASS` | Empty | Extra comma-separated env var names forwarded to Claude |
 | `AI_COLLAB_AGY_ENV_PASS` | Empty | Extra comma-separated env var names forwarded to Antigravity |

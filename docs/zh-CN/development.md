@@ -53,6 +53,8 @@
 
 ### 侧栏回看与公式排版
 
+- **流式排版**　`inline.html` 复用已有预览更新，`markdown-core.mjs` 解析当前已加载正文。进度和错误保留纯文本。验证跨片段语法、重复快照、外链仅在全文加载后激活，以及卡片和回看页的体积。
+- **文件引用**　`file-reference.ts` 解析路径和行列，`file-link.mjs` 负责查看和复制。`open-reference.ts` 只在显式开启本机定位并收到打开请求时加载。用模拟编辑器验证卡片绑定、路径范围和私聊隔离。见[文件引用](reference.md#文件引用)。
 - **入口发现**　`inline-server.ts` 在客户端初始化后选择工具元数据。Codex 的本地 App Server 在实测中以 `codex-mcp-client` 连接，未声明 UI 扩展。按该名称返回 [OpenAI 全局入口](https://developers.openai.com/plugins/build/extensions#sidebar-apps)所需的 `openai/ui.entrypoints`。CLI 可能使用同一个名称，是否显示入口由宿主决定。[Antigravity](antigravity-replay.md) 保留原有的双能力检查。客户端名称和能力都不能验证用户身份。
 - **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。回看只接受读取操作，不接收输入授权、订阅或实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
 - **读取成本**　发现入口不读取历史。打开页面或刷新目录时，只读可读副本索引末尾最多 32 KiB，最多核对 20 个首轮任务。只有选择会话才定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每次最多读取 8192 个 UTF-16 码元。空闲时无轮询、文件监听或额外端口。
@@ -153,7 +155,7 @@ Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist
 
 ### 运行包与真实测试
 
-- `npm run portable -- ../ai-collab-runtime` 从源码独立构建到新目录，不复用旧 `dist/`。仅加入指定脚本、模板、插件描述、运行说明和带第三方声明的编译产物。禁止复制本机配置、观察笔记、状态和测试数据。`portable` 测试使用临时用户目录验证三种配置生成结果、停用和迁移后的历史续接。真实宿主加载、登录和计费另验。
+- `npm run portable -- ../ai-collab-runtime` 从源码独立构建到新目录，不复用旧 `dist/`。仅加入指定脚本、模板、插件描述、运行说明和带第三方声明的编译产物。禁止复制本机配置、观察笔记、状态和测试数据。`portable` 测试使用临时用户目录验证四种客户端配置生成结果、停用和迁移后的历史续接。真实宿主加载、登录和计费另验。
 
 - `scripts/build.mjs` 将服务、worker、记录导出、查看页和原生驱动分别打包，排版资源按需加载。保留 `dist/THIRD_PARTY_NOTICES.txt` 及随包法律注释。只在验证完成且需要精简时执行 `npm run compact`。它会移走依赖，检查通过后删除 `node_modules/` 和 `.test-dist/`，失败则恢复依赖。日常运行保留 `dist/`、`guidance/` 和项目的 ESM 配置。
 - 自动回归用临时策略、模拟 CLI 和隔离目录。执行 `npm run smoke` 会消耗真实额度，默认每个指定平台发起一轮并续接一轮。先确认用户授权、平台、完整型号、许可与会话能力。按平台用 `AI_COLLAB_SMOKE_<大写平台ID>_MODEL` 指定模型。单次模式只发一轮并核验续接受阻，须先确认平台支持。
