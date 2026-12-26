@@ -59,4 +59,6 @@
 
 ## 许可证
 
-本项目采用 [Apache License 2.0](LICENSE)。运行包所含第三方组件的许可见 `dist/THIRD_PARTY_NOTICES.txt`。
+Copyright 2026 Luxuan Sun
+
+本项目采用 [Apache License 2.0](LICENSE)，版权声明见 [NOTICE](NOTICE)。运行包所含第三方组件的许可见 `dist/THIRD_PARTY_NOTICES.txt`。

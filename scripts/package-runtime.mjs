@@ -3,13 +3,13 @@ import { join } from 'node:path';
 
 // Never collect an existing dist, user observations, state, or local config.
 export async function packageRuntime(root, staging, output) {
-  const { name, version, license, engines, scripts } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-  const manifest = { name, version, license, private: true, type: 'module', engines,
+  const { name, version, author, license, engines, scripts } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  const manifest = { name, version, author, license, private: true, type: 'module', engines,
     scripts: { start: scripts.start, interact: scripts.interact, records: scripts.records, history: scripts.history } };
   // An existing path (including a symlink) is never an upgrade destination.
   await mkdir(output, { mode: 0o700 });
   for (const dir of ['examples', 'scripts']) await mkdir(join(output, dir));
-  for (const file of ['LICENSE', 'plugin.json', 'mcp.json', 'scripts/client-config.mjs', 'scripts/export-records.mjs', 'scripts/history.mjs',
+  for (const file of ['LICENSE', 'NOTICE', 'plugin.json', 'mcp.json', 'scripts/client-config.mjs', 'scripts/export-records.mjs', 'scripts/history.mjs',
       'examples/codex.toml', 'examples/claude-mcp.json', 'examples/antigravity-mcp.json', 'examples/model-policy.json']) {
     await copyFile(join(root,file),join(output,file));
   }
