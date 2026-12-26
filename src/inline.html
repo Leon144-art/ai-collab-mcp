@@ -307,7 +307,7 @@ addEventListener('message',e=>{
     if(error)q.reject(Error(error.message));else q.resolve(result);
   }
 });
-const initialized=request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'1.0.0'},appCapabilities:{}});
+const initialized=request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'__PROJECT_VERSION__'},appCapabilities:{}});
 /* mount */
 /* send-grace */
 /* inline-format */

@@ -1,6 +1,9 @@
 import type { Settings, Task } from '../types.js';
 import type { ControlDriver, ControlUpdate } from '../session-controls.js';
 import { invocation } from './index.js';
+import { projectVersion } from '../version.js';
+
+export const codexInit = { clientInfo: { name: 'ai-collab', title: 'AI Collab', version: projectVersion }, capabilities: {} };
 
 const message = (value: unknown) => JSON.stringify(value) + '\n';
 export function codexConfig(task: Task) {
@@ -26,7 +29,7 @@ export function createDriver(task: Task, settings: Settings): ControlDriver {
     ? { event: { compaction: { trigger: 'manual' } }, finish: true } : { event: {} };
   const driver: ControlDriver = {
     invocation: { command: settings.codexBin, args: ['--no-daemon', '--ask-for-approval', 'never', '--sandbox', task.access, 'app-server', '--stdio'], env: environment,
-      input: message({ id: 1, method: 'initialize', params: { clientInfo: { name: 'ai-collab', title: 'AI Collab', version: '0.1.0' }, capabilities: {} } }) },
+      input: message({ id: 1, method: 'initialize', params: codexInit }) },
     keepInputOpen: true,
     handle(line): ControlUpdate {
       let data;

@@ -2,8 +2,8 @@ import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // Never collect an existing dist, user observations, state, or local config.
-export async function packageRuntime(root, staging, output) {
-  const { name, version, author, license, engines, scripts } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+export async function packageRuntime(root, staging, output, pkg) {
+  const { name, version, author, license, engines, scripts } = pkg;
   const manifest = { name, version, author, license, private: true, type: 'module', engines,
     scripts: { start: scripts.start, interact: scripts.interact, records: scripts.records, history: scripts.history } };
   // An existing path (including a symlink) is never an upgrade destination.
