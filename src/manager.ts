@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { assertTurn, messageRoute, modelReport, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
-import { active, inlineIdleMs, type Settings, type Task, type TaskView } from './types.js';
+import { active, canPrompt, inlineIdleMs, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
 import { ModelConfiguration } from './model-config.js';
 import { effortPattern } from './effort.js';
@@ -116,6 +116,7 @@ export function summary(original: Task, parent?: Task) {
     // A gap is only a hint. The host owns visibility and a user can refresh any card.
     ...(task.inlineView && parent?.finishedAt && Date.parse(task.createdAt) - Date.parse(parent.finishedAt) >= inlineIdleMs
       ? { inlineMayBePaused: true } : {}),
+    ...(task.agyAcp ? { transport: 'acp' } : {}),
     ...(task.appServer ? { transport: 'app-server', sidebar: task.sidebar,
       ...(task.interjections?.length ? { interjections: task.interjections.length } : {}) } : {}),
     ...(task.sessionName ? { session_name: task.sessionName } : {}),
@@ -215,7 +216,7 @@ export class Manager {
         await this.store.write(parent, 'links');
       }
       log = await open(join(this.store.path(task.id), 'worker.log'), 'a', 0o600);
-      const review = this.approvals && task.approvalMode === 'review' && !task.operation;
+      const review = this.approvals && canPrompt(task.approvalMode, task.provider) && !task.operation;
       const pipe = review && this.approvals?.enabled && !task.privateTurn;
       const child = spawn(process.execPath, [fileURLToPath(new URL('./worker.js', import.meta.url)), task.id], {
         detached: true,
@@ -309,10 +310,12 @@ export class Manager {
         access: data.access, contextMode: data.context_mode, capabilities: data.capabilities,
       });
       taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer,
-        data.provider === 'claude' || data.provider === 'codex' ? policy.approval_defaults?.[data.provider] : undefined);
+        data.provider !== 'dsh' && !attach && mode !== 'native' ? policy.approval_defaults?.[data.provider] : undefined);
     });
     const permissions = taskCapabilities;
     if (!permissions) throw new Error('Model permissions were not resolved.');
+    if (permissions.agyAcp && (attach || mode === 'native')) throw Error('agy ACP requires a new session without the native terminal view.');
+    if (from && permissions.approvalMode === 'auto') throw Error('Request automatic approval through start_task.');
     if (data.read_paths) permissions.readPaths = await readTargets(data.read_paths);
     const identity = { provider: data.provider, model: modelParameters.model ?? data.model, contextMode: data.context_mode, cwd };
     const extra = !from && !attach && expansion(identity, permissions);
@@ -349,13 +352,13 @@ export class Manager {
         }
         excludedSessionId = current.sessionId ?? current.resumeSessionId;
         await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
-          access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities,
+          access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities, approvalMode: permissions.approvalMode,
         });
       }
       const tasks = await this.capacity(data.request_id);
       if (attach || extra) {
         await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
-          access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities,
+          access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities, approvalMode: permissions.approvalMode,
         });
         if (attach && await this.store.managesSession(data.provider, attach)) {
           throw new Error('Session already managed. Use continue_task on its latest task.');
@@ -565,6 +568,7 @@ export class Manager {
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
       const limits = limitsFor(policy, parent.provider, parent.model);
       const taskCapabilities = launchPermissions(parent.provider, data, parent, limits, parent.appServer);
+      if (parent.agyAcp && view === 'native') throw Error('Native terminal view is unavailable for ACP sessions.');
       if (requested?.readPaths) taskCapabilities.readPaths = requested.readPaths;
       if (requested && JSON.stringify(requested) !== JSON.stringify(taskCapabilities))
         throw Error('Permission scope changed. Submit again.');

@@ -10,6 +10,7 @@ import { Manager, conversationId, startSchema, continueSchema, controlSchema, ty
 import { settingsFromEnv } from './settings.js';
 import { PlanningGuidance } from './guidance.js';
 import { providerIds } from './platforms.js';
+import { canPrompt } from './types.js';
 import { taskResponse } from './responses.js';
 import { registerInline } from './inline-server.js';
 import { showTask } from './view-client.js';
@@ -55,7 +56,7 @@ async function startedResponse(report: ReturnType<typeof summary> | ApprovalTick
   signal.throwIfAborted();
   if (report.status === 'awaiting_approval') return report;
   // Return the ID before a native prompt can block an unmounted live card.
-  const review = manager.approvals?.enabled && 'approval_mode' in report && report.approval_mode === 'review';
+  const review = manager.approvals?.enabled && 'approval_mode' in report && canPrompt(report.approval_mode, report.provider);
   const waiting = !review && (!!seconds || untilDone);
   const inline = report.view === 'inline' ? {
     view: 'inline', view_hint: !report.parent_id ? 'Call show_collaboration once with task_id.'

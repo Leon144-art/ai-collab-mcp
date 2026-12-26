@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { diagnostic } from './diagnostics.js';
 import { ui } from './locale.js';
+import type { PermissionWarning } from './permissions.js';
 import type { Task } from './types.js';
 
 type Target = { id: string; root: string; anchor: string };
 type Outcome = { status: 'cancelled' | 'failed'; task_id: string; error: string };
-type Details = { text: string; recipient?: string; cwd?: string; paths?: Task['readPaths'] };
+type Details = { text: string; warning?: PermissionWarning; recipient?: string; cwd?: string; paths?: Task['readPaths'] };
 type Request = Target & {
   details: Details; expires: number; tokens: Map<string,string>;
   finish: (ok: boolean) => Promise<void>;

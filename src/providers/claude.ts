@@ -1,5 +1,5 @@
+import { canPrompt, type Access, type Task, type ToolUpdate, type UsageReport } from '../types.js';
 import { count, object, string, usage, type Adapter } from './protocol.js';
-import type { Access, Task, ToolUpdate, UsageReport } from '../types.js';
 
 export function claudeTaskTools(task: Pick<Task, 'access' | 'capabilities'>) {
   const tools = ['Read', 'Glob', 'Grep'];
@@ -22,9 +22,9 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   // Nested print-mode Claude is intentional here; the MCP child marker blocks recursive delegation.
   delete env.CLAUDECODE;
   const tools = claudeTaskTools(task);
-  const review = task.approvalMode === 'review' && !task.operation;
+  const review = canPrompt(task.approvalMode) && !task.operation;
   const args = ['--print', '--verbose', '--output-format', 'stream-json', '--restricted',
-    '--permission-mode', review ? 'default' : task.access === 'read-only' ? 'dontAsk' : 'acceptEdits',
+    '--permission-mode', review ? (task.approvalMode === 'auto' ? 'auto' : 'default') : task.access === 'read-only' ? 'dontAsk' : 'acceptEdits',
     '--tools', tools.join(','), '--permission-prompts', review ? 'host' : 'none', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
     '--disable-slash-commands'];
   if (review) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');

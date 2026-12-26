@@ -6,6 +6,7 @@ if (args[0] === '--help') {
   process.stderr.write('  --effort  Reasoning effort (low|medium|high|new-level)\n');
   process.exit(0);
 }
+if (args[0] === 'acp') { await import('./fake-acp.mjs'); process.exit(0); }
 if (args.includes('app-server')) { await import('./fake-app-server.mjs'); process.exit(0); }
 if (args[0] === 'models') {
   process.stdout.write('fixture-model\tFixture Model\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)\ngemini-4-neon-high\tGemini Neon (High)\n');

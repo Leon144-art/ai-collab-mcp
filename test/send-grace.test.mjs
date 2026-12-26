@@ -263,3 +263,34 @@ test('permission dialog accepts one trusted action, escapes paths and keeps the 
   assert.equal(dialog.open,false);
   assert.ok(!dialog.textContent.includes('/example'));
 });
+
+test('permission dialog combines high-impact changes and resets for ordinary reads',()=>{
+  const page=editor('inline');
+  const dialog=page.el('#approval'),deny=page.el('#deny'),allow=page.el('#allow');
+  let opens=0,focused=false;
+  dialog.showModal=()=>{opens++;dialog.open=true};
+  dialog.close=()=>{dialog.open=false};
+  deny.focus=()=>{focused=true};
+  const show = "showApproval({token:'decision',expires:Date.now()+90000,recipient:'codex',cwd:'/workspace',"+
+    "warning:{title:'Enable Auto?',items:[{icon:'files',name:'Files',detail:'<em>write</em>'},"+
+    "{icon:'globe',name:'Network',detail:'send data'}],note:'Scope risk'}},task.id)";
+  page.run(show);
+  page.run(show);
+  assert.equal(opens,1);
+  assert.ok(focused);
+  assert.equal(dialog.querySelectorAll('.risks li').length,2);
+  assert.equal(dialog.querySelector('em'),null);
+  assert.ok(!dialog.outerHTML.includes('decision'));
+  void allow.onclick(trusted);
+  void allow.onclick(trusted);
+  assert.equal(page.sent.length,1);
+  assert.equal(page.sent[0].params.arguments.action,'allow');
+  page.run("showApproval();showApproval({token:'next',text:'Read file',expires:Date.now()+90000},task.id)");
+  assert.equal(opens,2);
+  assert.equal(dialog.classList.contains('warn'),false);
+  assert.equal(dialog.querySelector('svg'),null);
+  assert.equal(dialog.querySelector('.risks'),null);
+  assert.ok(!dialog.textContent.includes('Scope risk'));
+  dialog.oncancel({...trusted,preventDefault(){}});
+  assert.equal(page.sent[1].params.arguments.action,'deny');
+});

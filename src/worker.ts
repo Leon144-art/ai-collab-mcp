@@ -4,7 +4,7 @@ import { access, appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { settingsFromEnv } from './settings.js';
 import { Store } from './store.js';
-import { active, type Status } from './types.js';
+import { active, canPrompt, type Status } from './types.js';
 import { invocation, parseEvent } from './providers/index.js';
 import { ModelPolicy } from './model-policy.js';
 import { sessionControlDriver } from './session-controls.js';
@@ -99,7 +99,9 @@ async function run(taskId: string) {
       const app = !control && task.appServer && task.provider === 'codex'
         ? await import('./providers/codex-app.js') : undefined;
       const driver = control ?? app?.createAppDriver(task, base, settings.stateDir)
-        ?? (task.provider === 'claude' && task.approvalMode === 'review'
+        ?? (task.agyAcp && task.provider === 'antigravity'
+          ? await (await import('./providers/agy-acp.js')).createAcpDriver(task, base, settings.stateDir) : undefined)
+        ?? (task.provider === 'claude' && canPrompt(task.approvalMode)
           ? (await import('./providers/claude-review.js')).createReviewDriver(task, base) : undefined);
       const cli = driver?.invocation ?? base;
       const live = app && !task.privateTurn ? await import('./steer.js') : undefined;

@@ -8,10 +8,10 @@ import { hasBaselineShell } from './task-capabilities.js';
 const operations = ['workspace_write', 'shell', 'web_tools', 'native_context'] as const;
 type Limits = Partial<Record<typeof operations[number], boolean>>;
 type ByProvider<T> = Partial<Record<Provider, T>>;
-type Execution = Pick<Task, 'access' | 'contextMode' | 'capabilities'>;
+type Execution = Pick<Task, 'access' | 'contextMode' | 'capabilities' | 'approvalMode'>;
 
 interface Policy {
-  approval_defaults?: Partial<Record<'claude'|'codex', 'review'|'deny'>>;
+  approval_defaults?: Partial<Record<'claude'|'codex'|'antigravity', 'review'|'deny'>>;
   limits?: { global?: Limits; providers?: ByProvider<Limits>; models?: ByProvider<Record<string, Limits>> };
   version: 1;
   enabled: boolean;
@@ -65,7 +65,7 @@ function parse(value: unknown): Policy {
       || Object.entries(models).some(([id, enabled]) => !modelId(id) || typeof enabled !== 'boolean')) throw new Error('Invalid policy');
   }
   if (value.approval_defaults !== undefined && (!object(value.approval_defaults)
-    || Object.entries(value.approval_defaults).some(([p, m]) => !['claude','codex'].includes(p) || (m !== 'review' && m !== 'deny'))))
+    || Object.entries(value.approval_defaults).some(([p, m]) => !['claude','codex','antigravity'].includes(p) || (m !== 'review' && m !== 'deny'))))
     throw Error('Invalid approval defaults');
   if (value.limits !== undefined) validateLimits(value.limits);
   return value as unknown as Policy;
@@ -109,7 +109,8 @@ export class ModelPolicy {
     const denied = limits.workspace_write === false && task.access === 'workspace-write' ? 'workspace_write'
       : limits.native_context === false && task.contextMode === 'native' ? 'native_context'
       : limits.shell === false && (hasBaselineShell(provider) || task.capabilities?.includes('shell')) ? 'shell'
-      : limits.web_tools === false && task.capabilities?.some(c => c === 'web_search' || c === 'web_fetch') ? 'web_tools' : null;
+      : limits.web_tools === false && ((provider === 'codex' && task.approvalMode === 'auto') ||
+          task.capabilities?.some(c => c === 'web_search' || c === 'web_fetch')) ? 'web_tools' : null;
     if (denied) throw new Error(`Permission denied by user policy: ${provider}/${model} cannot use ${denied}.`);
   }
 

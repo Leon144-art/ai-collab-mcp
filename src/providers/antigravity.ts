@@ -95,7 +95,7 @@ export function readGuidance(task: Task) {
     : ' Shell is off. Use known file paths. If a path is missing, ask for the exact path instead of guessing variants.');
 }
 
-export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
+export function agySettings(task: Task, capabilities: { capabilities: readonly string[] }) {
   const hasShell = capabilities.capabilities.includes('shell');
   const hasWebFetch = capabilities.capabilities.includes('web_fetch');
   if (hasShell && hasWebFetch) {
@@ -125,6 +125,12 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
     },
   };
 
+  return nativeSettings;
+}
+
+export const invoke: Adapter['invoke'] = (task, command, input, env, capabilities) => {
+  if (task.agyAcp) return { command, args: ['acp'], input, env };
+  const nativeSettings = agySettings(task, capabilities);
   const args = ['--no-server'];
   if (task.nativeView) {
     nativeSettings.agentViewOnStart = false;
@@ -135,7 +141,7 @@ export const invoke: Adapter['invoke'] = (task, command, input, env, capabilitie
   } else {
     args.push('--input-format', 'stream-json', '--output-format', 'stream-json', '--disable-slash-commands');
   }
-  if (hasShell) args.push('--sandbox');
+  if (capabilities.capabilities.includes('shell')) args.push('--sandbox');
   if (task.model) args.push('--model', task.model);
   if (task.effort) args.push('--effort', task.effort);
   if (task.resumeSessionId) args.push('--conversation', task.resumeSessionId);
