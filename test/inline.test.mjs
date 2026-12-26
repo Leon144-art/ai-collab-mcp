@@ -228,11 +228,16 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
     const sent = [];
     const listeners = [];
     const timers = new Map();
+    let observing = false;
     let timerId = 0;
     const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
     const context = {
       document, parent,
       addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      ResizeObserver: class {
+        observe() { observing = true; }
+        disconnect() { observing = false; }
+      },
       setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
       clearTimeout(id) { timers.delete(id); },
       performance: { now: () => 0 },
@@ -242,7 +247,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
     runInNewContext(document.querySelector('script').textContent, context);
     const deliver = (data, source = parent) => { for (const fn of listeners) fn({ source, data }); };
     const flush = () => new Promise(r => setImmediate(r));
-    return { document, sent, timers, deliver, flush };
+    return { document, sent, timers, deliver, flush, observing: () => observing };
   };
 
   // Ping with colliding ID, numeric 0, string ID, and unknown method must not clobber ui/initialize.
@@ -317,8 +322,12 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   inflight.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: { key, task: taskId } } } });
   const syncCall = inflight.sent.find(m => m.method === 'tools/call' && m.params?.name === 'inline_event');
   assert.ok(syncCall);
+  assert.equal(inflight.observing(), true);
+  assert.equal(inflight.timers.size, 1);
   const countBeforeTeardown = inflight.sent.length;
   inflight.deliver({ jsonrpc: '2.0', id: 'td-2', method: 'ui/resource-teardown', params: {} });
+  assert.equal(inflight.observing(), false);
+  assert.equal(inflight.timers.size, 0);
   assert.deepEqual(inflight.sent[countBeforeTeardown], { jsonrpc: '2.0', id: 'td-2', result: {} });
   inflight.deliver({
     jsonrpc: '2.0', id: syncCall.id,
@@ -386,6 +395,9 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
 
+  let loads = 0;
+  const load = host.context.loadRenderer;
+  host.context.loadRenderer = () => { loads++; return load(); };
   // Streaming stays plain text; progress and error never parse as Markdown.
   const row = host.context.put({ ...baseTurn, status: 'running', text: '', total: 0, progress: '**working**' });
   assert.equal(row.mode, 'plain');
@@ -395,6 +407,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(row.mode, 'plain');
   assert.equal(row.body.querySelector('h1'), null);
 
+  assert.equal(loads, 0);
   // Terminal turn renders safe Markdown, CJK emphasis, tables, code blocks, footnotes and verbatim formulas.
   const mdSample = [
     '# 评审结论',
@@ -460,6 +473,7 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.match(host.document.getElementById('note').textContent, /未能打开链接/);
 
   // Host without openLinks degrades external links to non-button spans.
+  assert.equal(loads, 1);
   const noLinkHost = boot({});
   await noLinkHost.flush();
   const r2 = noLinkHost.context.put({ ...baseTurn, id: 't2', status: 'completed', text: '[文档](https://example.com/docs)', total: 31 });

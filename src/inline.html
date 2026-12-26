@@ -200,7 +200,12 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 <script>
 'use strict';
 /* inline-format */
-/* inline-markdown */
+// Keep the renderer in the document, but initialize it only on the first finished answer.
+let renderAnswer;
+function loadRenderer(){
+  /* inline-markdown */
+  return inlineMarkdown.renderInlineMarkdown;
+}
 const $=s=>document.querySelector(s), stream=$('#stream'), state=$('#state'), note=$('#note');
 const form=$('form'), input=$('textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
 const turns=$('#turns'), earlier=$('#earlier'), later=$('#later'), jump=$('#jump');
@@ -262,11 +267,12 @@ function participants(model) {
     select.querySelector('[value=b]').textContent=receiverName;
   }
 }
-let n=0, card, current, syncing=false, sending=false, urgent=false, closed=false, idleAt=0, timer;
+let n=0, card, current, syncing=false, sending=false, urgent=false, closed=false, idleAt=0, timer, resize;
 const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params},'*');
 const replyRpc=(id,body)=>parent.postMessage({jsonrpc:'2.0',id,...body},'*');
 const hasTextCap=cap=>!!(cap&&typeof cap==='object'&&cap.text);
 function request(method,params) {
+  if(closed)return Promise.reject(Error('卡片已关闭'));
   return new Promise((resolve,reject)=>{
     const id=++n;
     const timeout=setTimeout(()=>{rpc.delete(id);reject(Error('连接超时，请刷新核对状态。'))},25000);
@@ -323,7 +329,8 @@ function setMarkdown(row,raw,arriving,complete){
   const allowLinks=!!complete&&!!caps.openLinks;
   if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks)return;
   try{
-    inlineMarkdown.renderInlineMarkdown(row.body,raw,{
+    renderAnswer??=loadRenderer();
+    renderAnswer(row.body,raw,{
       canOpenLink:()=>allowLinks,
       openLink:openExternalLink,
       jumpToNote:jumpInsideStream,
@@ -866,16 +873,28 @@ function applyHostContext(ctx) {
     if(value&&value.length<=256&&!/[\r\n;{}]/.test(value))document.documentElement.style.setProperty('--font-sans',value);
   }
 }
+function teardown(){
+  closed=true;
+  clearTimeout(timer);
+  stopMotion();
+  resize?.disconnect();
+  for(const pending of rpc.values()){
+    clearTimeout(pending.timeout);
+    pending.reject(Error('卡片已关闭'));
+  }
+  rpc.clear();
+}
 addEventListener('message',e=>{
   if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
   const {id,result,error,method,params}=e.data;
   if(typeof method==='string'){
     if(typeof id==='string'||typeof id==='number'){
       if(method==='ping')replyRpc(id,{result:{}});
-      else if(method==='ui/resource-teardown'){closed=true;clearTimeout(timer);timer=undefined;replyRpc(id,{result:{}})}
+      else if(method==='ui/resource-teardown'){teardown();replyRpc(id,{result:{}})}
       else replyRpc(id,{error:{code:-32601,message:'Method not found'}});
       return;
     }
+    if(closed)return;
     if(method==='ui/notifications/host-context-changed')applyHostContext(params);
     else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
     else if(method==='ui/notifications/tool-cancelled'&&!card){
@@ -902,7 +921,14 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
   for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,row.raw,false,row.raw.length>=row.total);
   notify('ui/notifications/initialized');
   let previous=0;
-  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
-}).catch(e=>{state.textContent='连接失败';note.textContent=e.message});
+  if(typeof ResizeObserver==='function'){
+    resize=new ResizeObserver(()=>{
+      if(closed)return;
+      const height=Math.ceil(document.body.getBoundingClientRect().height);
+      if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}
+    });
+    resize.observe(document.body);
+  }
+}).catch(e=>{if(!closed){state.textContent='连接失败';note.textContent=e.message}});
 </script>
 </html>
