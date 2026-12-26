@@ -1,3 +1,4 @@
+import { projectManifest } from './version.mjs';
 import { automaticCard, compactCard, localize } from './ui-templates.mjs';
 import { build } from 'esbuild';
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -9,6 +10,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const portable = process.argv[2] === '--portable';
 if (portable && (!process.argv[3] || process.argv.length !== 4)) throw new Error('Usage: npm run portable -- <new-folder>');
 const output = portable ? resolve(process.argv[3]) : join(root, 'dist');
+const manifest = await projectManifest(root);
 const staging = await mkdtemp(join(dirname(output), '.bundle-'));
 const previous = `${staging}.previous`;
 const builtins = new Set(builtinModules.flatMap(name => [name, `node:${name}`]));
@@ -21,7 +23,7 @@ try {
     entryPoints: ['src/server.ts', 'src/worker.ts', 'src/records.ts', 'src/history.ts', 'src/viewer.ts', 'src/interact.ts', ...nativeDrivers],
     outdir: staging,
     bundle: true,
-    define: { __PORTABLE__: JSON.stringify(portable) },
+    define: { __PORTABLE__: JSON.stringify(portable), __PROJECT_VERSION__: JSON.stringify(manifest.version) },
     // Keep shared manager/validation code in one local chunk. Entry points,
     // including the opt-in operator, stay independently loadable.
     splitting: true,
@@ -106,7 +108,7 @@ try {
   notices.push(await readFile(join(root, 'src/fonts/NOTICE.txt'), 'utf8'));
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   const safeInlineScript = text => text.replace(/<\/(script)/gi, '<\\/$1');
-  const card = await readFile(join(root, 'src/inline.html'), 'utf8');
+  const card = (await readFile(join(root, 'src/inline.html'), 'utf8')).replace('__PROJECT_VERSION__', manifest.version);
   const grace = safeInlineScript(await readFile(join(root, 'src/send-grace.js'), 'utf8'));
   const injectGrace = html => {
     if (!html.includes('/* send-grace */')) throw new Error('Missing send confirmation placeholder.');
@@ -152,7 +154,7 @@ try {
   // Publish only after all entry points and notices have been generated successfully.
   if (portable) {
     const { packageRuntime } = await import('./package-runtime.mjs');
-    await packageRuntime(root, staging, output);
+    await packageRuntime(root, staging, output, manifest);
   } else {
     try { await rename(output, previous); oldOutput = true; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }

@@ -42,6 +42,7 @@
 | 卡片、回看和网页的公式 | `markdown-core.mjs`、`temml.mjs`、`inline-markdown.mjs`、`view-markdown.mjs`、根目录 `scripts/build.mjs` | `inline`、`agy-replay`、`viewer` |
 | 工具轨迹、页面和排版 | `harness.ts`、`viewer.html`、`view-appearance.ts`、`view-*.mjs`、`view-style.css` | `viewer`、`bundle` |
 | 原生界面 | `native-view.ts`、`providers/*-native.ts`，终端使用 `native-terminal.ts` | `native-view`、`antigravity` |
+| [升版准则](#升版准则)、清单同步与握手 | `scripts/version.mjs`、`scripts/build.mjs`、`version.ts`、`inline.html` | `version`、`locale`、`portable` |
 | 构建、依赖与运行包 | `scripts/build.mjs`、`scripts/package-runtime.mjs`、`scripts/client-config.mjs`、`scripts/compact.mjs` | `portable`、`bundle`、无依赖检查 |
 
 提问和材料合计超过 8192 个 UTF-16 码元时只写一次。详细模式下，工具输入输出达到 512 码元后各自最多追加一次，每轮独立文件上限 2 MiB。修订值、超限或追加失败的内容随状态内联保存。先写数据再原子替换索引，未引用的尾部不参与回放。旧格式和小任务无需迁移。备份、恢复与导出以任务目录为单位。
@@ -114,6 +115,23 @@ git fetch origin && git rev-list --left-right --count main...origin/main
 - **使用入口与参数**　[README](../../README.zh-CN.md) 保留选择入口和最短用法，参数与边界写入[工具参考](reference.md)。独立运行包以 [portable.md](portable.md) 为首页，检查其中的操作能否脱离源码仓库完成。
 - **文档层级**　发起客户端列配置入口，接收平台并列说明各自的认证方式和限制。对话工具逐项设同级标题，页面内部工具单列。新增平台时检查各能力表，包括不支持的项目。核对两版目录、示例、菜单名称与跳转链接。
 - **阶段与验证**　阶段结论改变时同步[交互计划](interactive-collaboration-plan.md)的当前状态。区分模拟测试、原生客户端实测和待验证项，保留历史实验的条件和结论。
+
+### 升版准则
+
+合并前检查自上次发布以来的整批改动，按影响最大的一项决定升版幅度。Beta 阶段使用 `0.x.y`。只有需要提前试用某个候选版本时，才加 `0.3.0-beta.1` 这样的预发布后缀。日常提交、合并或本机更新都不自动触发升版。
+
+| 变更范围 | Beta 阶段 | 从 1.0 开始 |
+| --- | --- | --- |
+| 纯文档、测试或不改变行为的内部重构 | 通常不升版 | 通常不升版 |
+| 兼容的修复、性能优化或小幅界面调整 | 升修订号，例如 `0.2.1` | 升修订号 |
+| 新增接收平台、兼容的新功能或重要交互变化 | 升次版本号，例如 `0.3.0` | 升次版本号 |
+| 现有接入方式无法继续兼容 | 升次版本号并写迁移说明 | 升主版本号并写迁移说明 |
+
+重点核对工具输入与返回值、默认权限、用户配置、旧记录读取和会话续接。出现不兼容变更时，在两份更新日志中写明受影响的用户、原有行为、迁移步骤与回退限制。上述接口稳定且项目准备好承诺向后兼容时，再升到 `1.0.0`。
+
+1. **确定版本。** 获准升版后，只手动修改 [package.json](../../package.json) 的 `version`。运行 `npm run version:sync` 同步 `plugin.json` 和 `package-lock.json` 里的两处项目版本，再核对差异。同步命令不会升级依赖或改动 Git 历史。
+2. **核验版本。** `npm run version:check` 只读检查。普通构建和独立运行包构建也会在打包前检查版本是否一致。MCP 服务、Codex 会话和压缩握手、卡片与回看的应用信息、独立运行包清单共用项目版本。界面资源编号、协议日期、权限配置格式和第三方 CLI 版本独立维护。修改版本机制时，运行 `version` 测试并按影响范围核对构建产物或握手信息。
+3. **记录发布状态。** 发布前将改动留在「尚未发布」，注明目标版本，不填发布日期。获准发布后，将两种语言的条目移到带日期的版本小节，保留空的「尚未发布」入口。`vX.Y.Z` 标签与 GitHub Release 对应同一个已验证提交。升版授权不包含打标签、推送、发布或替换日常运行包。
 
 ### 合并与收尾
 

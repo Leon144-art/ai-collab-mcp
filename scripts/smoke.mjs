@@ -1,3 +1,4 @@
+import manifest from '../package.json' with { type: 'json' };
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { mkdtemp } from 'node:fs/promises';
@@ -13,7 +14,7 @@ if (!providers.length) {
   process.exit(1);
 }
 const root = await mkdtemp(join(tmpdir(), 'ai-collab-smoke-'));
-const client = new Client({ name: 'ai-collab-smoke', version: '0.1.0' });
+const client = new Client({ name: 'ai-collab-smoke', version: manifest.version });
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [fileURLToPath(new URL('../dist/server.js', import.meta.url))],

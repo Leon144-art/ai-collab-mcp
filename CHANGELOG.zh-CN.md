@@ -4,7 +4,9 @@
 
 ## 尚未发布
 
-以下为 Beta 阶段尚未发布的改动。正式版本和发布日期以 GitHub Releases 为准。
+**目标版本 0.2.0 · Beta**
+
+本版尚未发布。插件、MCP 服务、实时卡片与协作回看、Codex 接入和独立运行包统一使用 `package.json` 中的项目版本。详见[升版准则](docs/zh-CN/development.md#升版准则)。
 
 ### 协作与会话
 

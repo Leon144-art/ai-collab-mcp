@@ -10,6 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { parse } from 'smol-toml';
 import { resolveLocale } from '../.test-dist/locale.js';
+import manifest from '../package.json' with { type: 'json' };
 import { localize } from '../scripts/ui-templates.mjs';
 
 test('manual selection wins over client, system and unsupported tags', () => {
@@ -64,6 +65,7 @@ async function connect(t, env, meta) {
     return send(message);
   };
   await client.connect(transport);
+  assert.equal(client.getServerVersion().version, manifest.version);
   const { tools } = await client.listTools();
   const tool = name => tools.find(item => item.name === name);
   const page = async name => (await client.readResource({ uri: tool(name)._meta.ui.resourceUri })).contents[0].text;
@@ -115,6 +117,7 @@ test('auto cards and history use the existing handshake before binding data, wit
       });
       const deliver = data => receive({ source: parent, data: { jsonrpc: '2.0', ...data } });
       assert.equal(sent[0].method, 'ui/initialize');
+      assert.equal(sent[0].params.appInfo.version, manifest.version);
       const binding = { method: 'ui/notifications/tool-result', params: { _meta: { card: { key: 'fixture', task: 'turn' } } } };
       const early = host === 'en-US';
       if (early) deliver(binding);

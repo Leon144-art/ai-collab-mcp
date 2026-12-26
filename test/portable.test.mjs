@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { parse } from 'smol-toml';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import source from '../package.json' with { type: 'json' };
 import { fixturePolicy } from './fixtures/model-policy.mjs';
 
 test('portable runtime installs cleanly, changes clients and directories without losing history, and disables in place', {timeout:20000}, async t => {
@@ -27,6 +28,8 @@ test('portable runtime installs cleanly, changes clients and directories without
   assert.equal(nativeAgy.command, standard.command);
   assert.deepEqual(nativeAgy.args, standard.args);
   assert.equal(nativeAgy.timeoutSeconds, 3660);
+  assert.equal(manifest.version,source.version);
+  assert.equal(JSON.parse(await readFile(join(first,'plugin.json'),'utf8')).version,source.version);
   assert.equal(manifest.dependencies,undefined);
   assert.equal(manifest.license,'Apache-2.0');
   assert.equal(manifest.author,'Luxuan Sun');
@@ -59,6 +62,7 @@ test('portable runtime installs cleanly, changes clients and directories without
     const client=new Client({name:'clean-stdio',version:'1'});
     try {
       await client.connect(new StdioClientTransport({command,args,cwd:home,env,stderr:'pipe'}));
+      assert.equal(client.getServerVersion().version,source.version);
       assert.equal((await client.listTools()).tools.length,9);
       const call=async (name,args,denied=false)=>{
         const res=await client.callTool({name,arguments:args});

@@ -21,6 +21,7 @@ Applies to maintenance tasks in this repository. During live collaborations, sha
 
 ## Proactive Delivery Planning
 
+- Before merging, apply the [versioning rules](docs/development.md#versioning) to the whole batch. During beta, fixes normally bump the patch and features or breaking changes bump the minor. Flag migration needs. After an authorized bump, sync from `package.json` with `npm run version:sync`, run `npm run version:check` and update both unreleased changelogs. Tagging and publication require separate authorization.
 - Plan commits around independently verifiable, revertible units before coding. For multi-part changes, briefly note groupings, order, and verification per group; handle single small changes directly and adjust boundaries when requirements expand.
 - Check diffs and tests at each deliverable milestone. When local commit authorization is granted, inspect staged changes by group and commit without waiting for reminders. Without authorization, leave edits unstaged and propose commit groupings and titles upon delivery. Never treat a plan as execution permission.
 - Evaluate merge timing once a feature is independently verifiable. Merge standalone feature branches with `git merge --no-ff` by default to preserve branch history; choose appropriate strategies for other cases without fixing branch names or counts. Never squash or rewrite history without explicit authorization.

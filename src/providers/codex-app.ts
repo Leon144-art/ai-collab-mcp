@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ControlDriver, ControlUpdate } from '../session-controls.js';
 import type { Invocation, Task } from '../types.js';
 import { toolCall } from './codex.js';
-import { codexConfig } from './session-codex.js';
+import { codexConfig, codexInit } from './session-codex.js';
 import { rpc, sidebar } from './codex-sidebar.js';
 import { reviewer, type Confirm } from './review.js';
 import { ui } from '../locale.js';
@@ -19,7 +19,7 @@ const toolTypes: Record<string, string> = {
 export function createAppDriver(task: Task, cli: Invocation, stateDir: string, ask?: Confirm): ControlDriver {
   const review = task.approvalMode === 'review' ? reviewer(task, ask) : undefined;
   const approvalPolicy = review ? 'on-request' : 'never';
-  const init = rpc('init', 'initialize', { clientInfo: { name: 'ai-collab', title: 'AI Collab', version: '0.1.0' }, capabilities: {} });
+  const init = rpc('init', 'initialize', codexInit);
   let threadId: string | undefined;
   let turnId: string | undefined;
   let setup: ReturnType<typeof sidebar> | undefined;

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { projectVersion } from './version.js';
 import { initializeLocale, ui, withLocale } from './locale.js';
 import type { ApprovalTicket } from './card-approvals.js';
 import { diagnostic } from './diagnostics.js';
@@ -18,7 +19,7 @@ import { describeTaskCapability, taskCapabilityIds } from './task-capabilities.j
 
 const manager = new Manager(settingsFromEnv());
 const planningGuidance = new PlanningGuidance(undefined, manager.modelConfiguration);
-const server = new McpServer({ name: 'ai-collab', version: '0.1.0' }, {
+const server = new McpServer({ name: 'ai-collab', version: projectVersion }, {
   instructions: 'Use native CLI collaboration only when authorized. Each follow-up is explicit. No automatic retries or config changes. '
     + 'Reuse the user’s clear recipient and model choice in this chat. Ask if unclear. Never infer it from defaults, examples, permission lists or other chats. '
     + 'Only the user may edit the external model policy. Never create, edit or redirect it or switch models to bypass a refusal. '

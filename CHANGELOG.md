@@ -4,7 +4,9 @@
 
 ## Unreleased
 
-These changes are in development for the beta. Formal version numbers and release dates are tracked in GitHub Releases.
+**Target version 0.2.0 · Beta**
+
+This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle now report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
 ### Collaboration & Sessions
 
