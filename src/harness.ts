@@ -28,6 +28,19 @@ function display(value: unknown, max: number): { text?: string; truncated: boole
   return { text, truncated };
 }
 
+// Preserve a short reason even when the original error moves into tools.bin.
+// Only match structured tool errors, never classify arbitrary file contents.
+export function toolIssue(text?: string): ToolRecord['issue'] {
+  if (!text?.startsWith('{') || !text.includes('TOOL_ERROR')) return;
+  try {
+    const { type, message } = JSON.parse(text);
+    if (type !== 'TOOL_ERROR' || typeof message !== 'string') return;
+    if (/^file does not exist\b/i.test(message)) return 'missing';
+    if (/^path is a directory\b/i.test(message)) return 'directory';
+    if (/^(?:permission check failed|permission denied)\b/i.test(message)) return 'denied';
+  } catch { /* Keep the original status for truncated output. */ }
+}
+
 export class Harness {
   private readonly calls = new Map<string, ToolRecord>();
   private remaining = 256 * 1024;
@@ -63,6 +76,7 @@ export class Harness {
         if (text !== undefined) {
           this.remaining = Math.max(0, budget - text.length);
           entry[field] = text;
+          if (field === 'output' && text.length >= 512 && entry.status === 'failed') entry.issue = toolIssue(text);
         }
       }
     }

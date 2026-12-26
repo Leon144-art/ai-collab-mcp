@@ -9,6 +9,7 @@ These changes are in development for the beta. Formal version numbers and releas
 ### Collaboration & Sessions
 
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests. Claude Code and Codex App Server support selected live prompts.
+- Show missing paths, directory reads and permission denials separately in tool details. Pass approved paths to Antigravity and ask for a precise filename when shell discovery is unavailable.
 - Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.
 - [Attach an existing Codex, Antigravity or DSH session](docs/reference.md#attach-an-existing-session) after confirmation. The first reply stays private until the CLI confirms the session ID. An unconfirmed attempt can be retried after it stops.
 - Support initiating collaborations, resuming sessions, and retrieving answers through native **Codex**, **Claude Code**, and **Antigravity (`agy`)** CLIs. Long replies return a section index first for selective retrieval.

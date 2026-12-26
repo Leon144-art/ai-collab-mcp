@@ -11,7 +11,7 @@ export const permissionFields = {
   shell_network_domains: z.array(z.string().trim().min(1).max(253)).max(64).optional(),
   permission_scope: z.enum(['turn','session']).optional().describe('Access, tools and approval mode. Default session. Expansion requires user approval.'),
   read_paths: z.array(z.string().min(1).max(1024)).min(1).max(8).optional()
-    .describe('agy only. Existing absolute files or recursive directories for this turn only.'),
+    .describe('agy only. Existing absolute files or recursive directories for this turn. With shell off, supply verified file paths for the recipient.'),
   approval_mode: z.enum(['review','deny']).optional()
     .describe('Native prompts only. review for Claude or Codex App Server scoped reads. Default deny.'),
 };

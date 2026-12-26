@@ -145,6 +145,7 @@ export interface ToolUpdate {
 }
 
 export interface ToolRecord extends ToolUpdate {
+  issue?: 'missing' | 'directory' | 'denied';
   id: string;
   name: string;
   input?: string;

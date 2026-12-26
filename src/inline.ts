@@ -9,7 +9,7 @@ import type { InlineEvent } from './inline-server.js';
 import { modelReport, publicTurn, sourceLabel, sourceOf } from './routing.js';
 import { actionTitle } from './inline-format.js';
 import { restoreTools } from './task-details.js';
-import { inspectTurn, traceSummary } from './view-data.js';
+import { failureLabel, inspectTurn, traceSummary } from './view-data.js';
 import { TaskChanges } from './task-wait.js';
 import { active, type Task } from './types.js';
 import { hasBaselineShell } from './task-capabilities.js';
@@ -174,14 +174,17 @@ export class InlineCards {
       return inspectTurn(t, part);
     }
     const tools = t.trace?.tools ?? [];
-    if (part === 'tools') return { tools: tools.map(({ name, status, atMs, finishedMs, truncated, input }) =>
-      ({ name, status, atMs, finishedMs, truncated, title: input && input.length < 512 ? actionTitle(name,input) : undefined })) };
+    if (part === 'tools') return { tools: tools.map(event => {
+      const { name, status, atMs, finishedMs, truncated, input } = event;
+      return { name, status, atMs, finishedMs, truncated, reason: failureLabel(event),
+        title: input && input.length < 512 ? actionTitle(name,input) : undefined };
+    }) };
     const tool = index === undefined ? undefined : tools[index];
     if (part !== 'tool' || !tool || !t.trace) throw new Error(ui('工具记录不存在。', 'Tool record unavailable.'));
     // Restore only the selected event, never transfer the whole payload log.
     t.trace.tools = [tool];
     await restoreTools(store.path(id), t);
-    return { input: tool.input, output: tool.output, truncated: tool.truncated };
+    return { input: tool.input, output: tool.output, truncated: tool.truncated, reason: failureLabel(tool) };
   }
 
   async handle(e: InlineEvent, signal: AbortSignal) {

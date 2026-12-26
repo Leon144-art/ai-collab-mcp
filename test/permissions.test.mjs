@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { failureLabel } from '../.test-dist/view-data.js';
+import { Harness } from '../.test-dist/harness.js';
 import { Manager } from '../.test-dist/manager.js';
 import { InlineCards } from '../.test-dist/inline.js';
 import { readTargets, verifyTargets } from '../.test-dist/local-dialog.js';
@@ -219,4 +221,27 @@ test('cancelled permission requests do not reserve the target or trigger model w
   await assert.rejects(m.continue({task_id:first.task_id,prompt:'edit',access:'workspace-write'},undefined,abort.signal),{name:'AbortError'});
   assert.equal((await m.store.read(first.task_id)).continuedBy,undefined);
   assert.equal((await m.get()).tasks.length,1);
+});
+
+test('agy path guidance and structured errors distinguish guessing from denial without changing access', async t=>{
+  const {args,root,path,m}=await setup(t);
+  const base={...args,captureDetails:true,access:'read-only',capabilities:[],contextMode:'clean'};
+  const task={...base,readPaths:[{path:root,directory:true},{path,directory:false}]};
+  const cli=invocation(task,m.settings);
+  assert.ok(cli.envelope.injection.includes(path));
+  assert.match(cli.envelope.injection,/instead of guessing/);
+  assert.ok(!invocation(base,m.settings).envelope.injection.includes(path));
+  assert.ok(!invocation({...task,capabilities:['shell']},m.settings).envelope.injection.includes('Shell is off'));
+  assert.ok(JSON.parse(cli.args.at(-1)).permissions.deny.includes('command(*)'));
+  const h=new Harness(task,cli);
+  const error=message=>JSON.stringify({type:'TOOL_ERROR',message});
+  for(const [message,reason] of [['file does not exist','路径不存在'],['path is a directory, expected file','目标是目录'],
+    ['permission check failed for unsandboxed '+'x'.repeat(520),'权限被拒'],['other',undefined]]){
+    h.record([{id:message.slice(0,10),name:'view_file',status:'failed',output:error(message)}],5);
+    const saved=task.trace.tools.at(-1);
+    if(saved.output.length>=512)delete saved.output; // offloaded into tools.bin
+    assert.equal(failureLabel(saved),reason);
+  }
+  assert.equal(failureLabel({status:'completed',output:error('file does not exist')}),undefined);
+  assert.equal(failureLabel({status:'failed',output:'file does not exist'}),undefined);
 });

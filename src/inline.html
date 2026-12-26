@@ -636,7 +636,7 @@ function paint(panel,part,data,row){
     if(tr.omitted)hint(ui(`另有 ${tr.omitted} 条工具事件已省略`,`Tool events omitted · ${tr.omitted}`));
     data.tools.forEach((tool,index)=>{
       const ms=tool.finishedMs>tool.atMs?' · '+(tool.finishedMs-tool.atMs)+' ms':'';
-      const status=(tool.status==='running'?ui('执行中','Running'):labels[tool.status]||tool.status)+ms;
+      const status=(tool.status==='running'?ui('执行中','Running'):tool.reason||labels[tool.status]||tool.status)+ms;
       const prior=existing[index];
       if(prior){
         const state=prior.querySelector('small');
@@ -662,6 +662,7 @@ function paint(panel,part,data,row){
         try{
           const item=await eventCall('tool',{task:row.id,index});
           if(rev!==revision||!d.isConnected)return;
+          if(item.reason&&!tool.reason)summary.querySelector('small').textContent=item.reason+ms;
           title.textContent=presentation.actionTitle(tool.name,item.input);
           showTool(body,tool,item,title.textContent);
           if(d.open){appear(body);revealSection(d)}
