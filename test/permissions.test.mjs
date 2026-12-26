@@ -1,9 +1,8 @@
 import './fixtures/chinese-ui.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { failureLabel } from '../.test-dist/view-data.js';
 import { Harness } from '../.test-dist/harness.js';
 import { Manager } from '../.test-dist/manager.js';
@@ -13,23 +12,19 @@ import { launchPermissions, expansion, permissionSchema, permissionMessage } fro
 import { invocation } from '../.test-dist/providers/index.js';
 import { createReviewDriver } from '../.test-dist/providers/claude-review.js';
 import { createAppDriver } from '../.test-dist/providers/codex-app.js';
-import { fixturePolicy } from './fixtures/model-policy.mjs';
+import { permissionSandbox } from './fixtures/permission-sandbox.mjs';
 
 async function setup(t) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'approval fixture ')));
-  const path = await fixturePolicy(root);
-  const agent = resolve('test/fixtures/fake-provider.mjs');
-  const m = new Manager({ stateDir: join(root,'state'), conversationsDir: join(root,'history'), modelPolicyPath:path,
-    antigravityBin: agent, claudeBin:agent, codexBin:agent, maxConcurrent: 2 });
+  const {root,path,args,settings,cleanup}=await permissionSandbox();
+  const m = new Manager(settings);
   m.approvePermissions = async () => assert.fail('unexpected expansion');
   const finish = async id => m.get(id,undefined,undefined,0,true,undefined,undefined,{untilDone:true});
   t.after(async () => {
     for (const entry of (await m.get()).tasks) if (['starting','running'].includes(entry.status)) {
       await m.cancel(entry.task_id); await finish(entry.task_id);
     }
-    await rm(root,{recursive:true,force:true});
+    await cleanup();
   });
-  const args = {provider:'antigravity',model:'fixture-model',prompt:'ECHO_ARGS_FIXTURE',cwd:root,inherit_model_config:false};
   return {m,root,path,finish,args};
 }
 function settings(task) {
@@ -65,7 +60,7 @@ test('agy grants only specified targets after local confirmation and forgets the
   assert.equal(asks,2);
 });
 
-test('live card can request a turn but cannot approve it, retry a failed delivery, or attach options to steer',async t=>{
+test('system mode allows a card to request a turn but not approve it, retry a failed delivery, or attach options to steer',async t=>{
   const {m,root,path,finish,args}=await setup(t);
   const first=await finish((await m.start({...args, prompt:'INCOMPLETE_TURN_FIXTURE'})).task_id);
   assert.equal(first.status,'failed');
