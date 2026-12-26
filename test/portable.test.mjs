@@ -34,11 +34,13 @@ test('portable runtime installs cleanly, changes clients and directories without
     assert.deepEqual(await readFile(join(first,file)),await readFile(resolve(file)));
   }
   const copyright = 'Copyright 2026 ' + manifest.author;
-  for (const file of ['NOTICE','README.md']) {
+  for (const file of ['NOTICE','README.md','README.zh-CN.md']) {
     assert.ok((await readFile(join(first,file),'utf8')).includes(copyright));
   }
   assert.ok((await readFile(join(first,'dist/THIRD_PARTY_NOTICES.txt'),'utf8')).includes('@modelcontextprotocol/sdk'));
-  assert.deepEqual((await readdir(first)).sort(),['LICENSE','NOTICE','README.md','dist','examples','mcp.json','mcp_config.json','package.json','plugin.json','scripts']);
+  assert.ok((await readFile(join(first,'README.md'),'utf8')).includes('[简体中文](README.zh-CN.md)'));
+  assert.ok((await readFile(join(first,'README.zh-CN.md'),'utf8')).includes('[English](README.md)'));
+  assert.deepEqual((await readdir(first)).sort(),['LICENSE','NOTICE','README.md','README.zh-CN.md','dist','examples','mcp.json','mcp_config.json','package.json','plugin.json','scripts']);
   const config = (base,host) => {
     const source=run(home,join(base,'scripts/client-config.mjs'),host);
     const service=host==='codex'?parse(source).mcp_servers['ai-collab']:JSON.parse(source).mcpServers['ai-collab'];

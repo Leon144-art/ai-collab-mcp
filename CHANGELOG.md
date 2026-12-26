@@ -36,6 +36,7 @@ These changes are in development for the beta. Formal version numbers and releas
 - Separate per-turn `web` overrides from persistent session `capabilities` defaults; continuations restore session settings under the active user policy.
 - Filter subprocess environment variables per recipient platform and redact common credentials from diagnostics. Personal collaboration observations stay local only.
 - Add standalone portable runtime bundles, local conversation archiving/deletion, and isolated history scopes per project or client.
+- The portable bundle includes both `README.md` and `README.zh-CN.md`. The language links work offline.
 
 ### Upgrade Notes
 

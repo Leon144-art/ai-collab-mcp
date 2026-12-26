@@ -13,7 +13,14 @@ export async function packageRuntime(root, staging, output) {
       'examples/codex.toml', 'examples/claude-mcp.json', 'examples/antigravity-mcp.json', 'examples/model-policy.json']) {
     await copyFile(join(root,file),join(output,file));
   }
-  await copyFile(join(root,'docs/portable.md'),join(output,'README.md'));
+  // Both guides live at the bundle root, so the repository switchers need new targets.
+  for (const [source, file, from, to] of [
+    ['portable.md', 'README.md', 'zh-CN/portable.md', 'README.zh-CN.md'],
+    ['zh-CN/portable.md', 'README.zh-CN.md', '../portable.md', 'README.md'],
+  ]) {
+    const guide = await readFile(join(root, 'docs', source), 'utf8');
+    await writeFile(join(output, file), guide.replace('](' + from + ')', '](' + to + ')'));
+  }
   await writeFile(join(output,'package.json'), JSON.stringify(manifest, null, 2) + '\n');
   // The runnable entry appears only when the package is complete.
   await rename(staging,join(output,'dist'));
