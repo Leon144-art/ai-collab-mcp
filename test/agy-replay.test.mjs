@@ -153,14 +153,17 @@ test('replay scans only recent candidates, respects scope and isolates private c
 test('standalone iframe renders the selected record, ignores card notifications and stays idle', async t => {
   const { client, dir, call } = await connect(t, globalUI);
   const root = randomUUID();
-  await record(dir, root, { sessionName: '<b>标题</b>', interjections: [{ source: 'card', prompt: '补充要求' }] });
+  await record(dir, root, { sessionName: '<b>标题</b>', result: '**完成**，频率 $f_{N/4}$ 与 `$x$`', interjections: [{ source: 'card', prompt: '补充要求' }] });
   await mkdir(join(dir, 'conversations'));
   await writeFile(join(dir, 'conversations', 'README.md'), link(root));
   const uri = (await client.listTools()).tools.find(tool => tool.name === 'replay_collaboration')._meta.ui.resourceUri;
   const resource = (await client.readResource({ uri })).contents[0];
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
-  assert.ok(Buffer.byteLength(resource.text) < 10 * 1024 * 1024);
+  assert.ok(Buffer.byteLength(resource.text) < 512 * 1024);
   const { document, Event } = parseHTML(resource.text);
+  // linkedom does not expose compatMode. Only simulate standards mode for HTML5 documents.
+  assert.equal(document.doctype?.name, 'html');
+  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat' });
   const sent = [], timers = new Map();
   let receive, timer = 0;
   const parent = { postMessage(message) { sent.push(JSON.parse(JSON.stringify(message))); } };
@@ -193,6 +196,8 @@ test('standalone iframe renders the selected record, ignores card notifications 
   await answer('open');
   assert.equal(button.getAttribute('aria-current'), 'true');
   assert.equal(document.querySelector('#turns .body strong').textContent, '完成');
+  assert.ok(document.querySelector('#turns .body math msub'));
+  assert.equal(document.querySelector('#turns .body code').textContent, '$x$');
   assert.match(document.querySelector('#turns').textContent, /卡片插话.*补充要求/);
   assert.equal(document.querySelector('#editor').inert, true);
   document.dispatchEvent(new Event('visibilitychange'));

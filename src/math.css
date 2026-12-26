@@ -1,0 +1,13 @@
+@import "temml/dist/Temml-Local.css";
+
+/* Use the complete local font when available. The embedded subset includes
+   the MATH table so fractions and extensible operators keep their metrics. */
+@font-face{
+  font-family:"Collab Math";
+  src:url("./fonts/collab-math.woff2") format("woff2");
+  font-display:swap;
+}
+.formatted math{
+  font-family:"Latin Modern Math","Collab Math","Cambria Math","STIXTwoMath-Regular","NotoSansMath-Regular",math;
+  font-size:1.21em;
+}

@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
+/* inline-tex-style */
 :root{
   color-scheme:var(--scheme,light dark);
   font:13px/1.55 var(--font-sans,-apple-system),BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;
@@ -102,9 +103,9 @@ summary:after,.choice:after{content:"";display:block;width:5px;height:5px;border
 details[open]>summary:after{transform:translateY(1px) rotate(225deg)}details[open]>summary span{display:none}
 details p,.body{white-space:pre-wrap;margin:0}
 details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
-.body{font-size:14px;line-height:1.78;letter-spacing:.005em;margin-top:6px;user-select:text}
+.body{font-size:var(--font-text-md-size,14px);line-height:1.78;letter-spacing:.005em;margin-top:6px;user-select:text}
 .body.formatted{white-space:normal;min-width:0;line-height:1.7;overflow-wrap:anywhere}
-.body.formatted :is(p,blockquote,ul,ol,.table-wrap,.md-code,pre.equation){margin:7px 0}
+.body.formatted :is(p,blockquote,ul,ol,.table-wrap,.md-code,.equation){margin:7px 0}
 .body.formatted>:first-child,.body.formatted li>:first-child,.body.formatted blockquote>:first-child{margin-top:0}
 .body.formatted>:last-child,.body.formatted li>:last-child,.body.formatted blockquote>:last-child{margin-bottom:0}
 .body.formatted :is(h1,h2,h3,h4,h5,h6){color:var(--ink);font-weight:620;line-height:1.45;margin:11px 0 5px;letter-spacing:-.01em;font-size:14px}
@@ -118,10 +119,13 @@ details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
 .body.formatted hr{height:1px;border:0;background:var(--hair);margin:10px 0}
 .body.formatted blockquote{margin-inline:0;padding:1px 0 1px 10px;border-left:2px solid color-mix(in srgb,var(--accent) 42%,var(--hair));color:var(--muted)}
 .body.formatted code{font:12.5px/1.5 var(--mono);background:color-mix(in srgb,var(--ink) 7%,var(--paper));padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
-.body.formatted .md-code,.body.formatted pre.equation{border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--ink) 5.5%,var(--paper))}
+.body.formatted :is(.equation,.inline-math){max-width:100%;overflow-x:auto;scrollbar-width:thin;overflow-wrap:normal}
+.body.formatted .equation{display:block;padding:.4em 0}
+.body.formatted .inline-math{display:inline-block;vertical-align:middle;padding:.08em .06em}
+.body.formatted .md-code{border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--ink) 5.5%,var(--paper))}
 .body.formatted .md-lang{font:11px/1.4 var(--mono);color:var(--muted);padding:4px 10px 0}
-.body.formatted .md-code pre,.body.formatted pre.equation{margin:0;padding:8px 10px;font:12.5px/1.55 var(--mono);white-space:pre;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
-.body.formatted .md-code code,.body.formatted pre.equation code{background:none;padding:0;border-radius:0;font:inherit;overflow-wrap:normal}
+.body.formatted .md-code pre{margin:0;padding:8px 10px;font:12.5px/1.55 var(--mono);white-space:pre;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
+.body.formatted .md-code code{background:none;padding:0;border-radius:0;font:inherit;overflow-wrap:normal}
 .body.formatted .table-wrap{width:100%;max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
 .body.formatted table{width:max-content;min-width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.5;text-align:left;overflow-wrap:normal;font-variant-numeric:tabular-nums}
 .body.formatted th,.body.formatted td{padding:5px 8px;border-bottom:1px solid var(--hair);vertical-align:top;max-width:240px;overflow-wrap:break-word}
@@ -234,6 +238,10 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 /* inline-format */
 // Keep the renderer in the document, but initialize it only on the first finished answer.
 let renderAnswer;
+function loadTex(){
+  /* inline-tex */
+  return inlineTex.renderTex;
+}
 function loadRenderer(){
   /* inline-markdown */
   return inlineMarkdown.renderInlineMarkdown;
@@ -391,6 +399,7 @@ function setMarkdown(row,raw,arriving,complete){
   try{
     renderAnswer??=loadRenderer();
     renderAnswer(row.body,raw,{
+      loadTex,
       canOpenLink:()=>allowLinks,
       openLink:openExternalLink,
       jumpToNote:jumpInsideStream,
@@ -1024,6 +1033,9 @@ function applyHostContext(ctx) {
     }
   }
   if(recolor)updateClientColors();
+  const size=vars?.['--font-text-md-size'];
+  if(typeof size==='string'&&/^\d{1,2}(?:\.\d+)?px$/.test(size)&&parseFloat(size)>0
+      &&size!==style.getPropertyValue('--font-text-md-size'))style.setProperty('--font-text-md-size',size);
   for(const key of ['--font-sans','--font-mono']){
     const value=typeof vars?.[key]==='string'?vars[key].trim():'';
     if(!value||value===style.getPropertyValue(key)||value.length>256||/[\\()\r\n;{}]/.test(value)||/^(inherit|initial|unset|revert(-layer)?)$/i.test(value))continue;

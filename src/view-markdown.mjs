@@ -5,9 +5,9 @@ function formula(math, copyButton) {
   const content = element('span', 'tex', math.raw);
   box.append(content);
   if (math.display) box.append(copyButton('公式源代码', () => math.tex));
-  void import('temml').then(({ default: tex }) => {
+  void import('./temml.mjs').then(({ renderTex }) => {
     const fragment = element('span');
-    tex.render(math.tex, fragment, { displayMode: math.display, trust: false, throwOnError: true, maxSize: [24, 480], maxExpand: 1000 });
+    renderTex(math, fragment);
     content.replaceChildren(...fragment.childNodes);
     content.title = math.tex;
   }).catch(() => {

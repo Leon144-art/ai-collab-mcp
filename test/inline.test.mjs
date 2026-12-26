@@ -301,6 +301,12 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   const tones = host.document.getElementById('tones');
   const clientTone = tones.querySelector('[value=host]');
   const metadata = variables => host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { styles: { variables } } });
+  metadata({ '--font-text-md-size': '15.5px' });
+  assert.equal(rootStyle.getPropertyValue('--font-text-md-size'), '15.5px');
+  for (const value of ['0px', '13px;opacity:0', 'var(--unknown)', null]) {
+    metadata({ '--font-text-md-size': value });
+    assert.equal(rootStyle.getPropertyValue('--font-text-md-size'), '15.5px');
+  }
   const count = host.sent.length;
   assert.equal(root.dataset.tone, 'auto');
   assert.equal(clientTone.disabled, true);
@@ -450,10 +456,19 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(html.match(/<\/script>/g)?.length, 1);
   assert.ok(!html.includes('/view-markdown.js'));
   assert.ok(!html.includes('Temml-Local'));
+  assert.ok(html.includes('Latin Modern Math'));
+  assert.ok(html.includes('Collab Math'));
+  const font = await readFile(resolve('src/fonts/collab-math.woff2'), 'base64');
+  assert.ok(html.includes('data:font/woff2;base64,' + font));
+  assert.ok((await readFile(resolve('dist/view-style.css'), 'utf8')).includes(font));
+  assert.match(await readFile(resolve('dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /Collab Math[\s\S]+GUST Font License/);
   assert.ok(Buffer.byteLength(html, 'utf8') < 512 * 1024);
 
   const boot = (hostCapabilities = { openLinks: {} }, localStorage) => {
     const { document } = parseHTML(html);
+    // LinkeDOM has no compatMode. Match a browser loading our standards-mode document.
+    assert.equal(document.doctype?.name, 'html');
+    Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat' });
     for (const select of document.querySelectorAll('select')) {
       let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
       Object.defineProperties(select, {
@@ -532,7 +547,50 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(row.body.querySelector('h1'), null);
 
   assert.equal(loads, 0);
-  // Terminal turn renders safe Markdown, CJK emphasis, tables, code blocks, footnotes and verbatim formulas.
+  // Loading Markdown, streaming, code examples and currency do not initialize Temml.
+  const formulas = boot({});
+  await formulas.flush();
+  let texLoads = 0, renders = 0;
+  const loadTex = formulas.context.loadTex;
+  formulas.context.loadTex = () => {
+    texLoads++;
+    const render = loadTex();
+    return (...args) => { renders++; render(...args); };
+  };
+  const show = (id, text, status = 'completed', total = text.length) =>
+    formulas.context.put({ ...baseTurn, id, status, text, total });
+  const literal = show('example', '价格 $5 和 $10。示例 `$a_b$`\n\n```text\n$$a_b$$\n```');
+  assert.ok(literal.body.textContent.includes('价格 $5 和 $10。'));
+  assert.equal(literal.body.querySelector('code')?.textContent, '$a_b$');
+  assert.equal(literal.body.querySelector('pre code')?.textContent, '$$a_b$$');
+  assert.equal(literal.body.querySelector('math'), null);
+  const first = '在 $f_{N/4}$ 处，\\(t=0\\)。\n\n$$\\frac{1}{';
+  const rest = '4}$$\n\n\\[t=10\\,\\mu\\mathrm{s}\\]';
+  show('formula', first, 'running');
+  assert.equal(texLoads, 0);
+  const sentBeforeMath = formulas.sent.length;
+  const mathRow = show('formula', first, 'completed', first.length + rest.length);
+  assert.equal(texLoads, 1);
+  assert.equal(renders, 2);
+  const firstSubscript = mathRow.body.querySelector('.inline-math math msub');
+  assert.ok(firstSubscript);
+  assert.equal(mathRow.body.querySelectorAll('.inline-math math').length, 2);
+  formulas.context.moreText(mathRow, { ...baseTurn, id: 'formula', status: 'completed',
+    text: rest, offset: first.length, total: first.length + rest.length });
+  assert.equal(mathRow.body.querySelector('.inline-math math msub'), firstSubscript);
+  assert.equal(mathRow.body.querySelectorAll('.equation math[display=block]').length, 2);
+  assert.ok(mathRow.body.querySelector('.equation mfrac'));
+  show('formula', first + rest);
+  assert.equal(texLoads, 1);
+  assert.equal(renders, 4);
+  assert.ok(show('numeric', '$1/4$').body.querySelector('math'));
+  const invalid = '$\\invalidcommand{x}$';
+  const invalidRow = show('invalid', invalid + ' $\\href{https://example.com}{link}$ $\\includegraphics{https://example.com}$');
+  assert.equal(invalidRow.body.querySelector('.inline-math code')?.textContent, invalid);
+  assert.equal(invalidRow.body.querySelector('a,img,[href],[src]'), null);
+  assert.equal(formulas.sent.length, sentBeforeMath);
+
+  // Terminal turns render Markdown, CJK emphasis, tables, code blocks, footnotes and MathML.
   const mdSample = [
     '# 评审结论',
     '',
@@ -564,8 +622,8 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(row.body.querySelector('th:last-child')?.style.textAlign, 'right');
   assert.equal(row.body.querySelector('.md-lang')?.textContent, 'js');
   assert.equal(row.body.querySelector('.md-code code')?.textContent, 'const x = 1;');
-  assert.equal(row.body.querySelector('.inline-math')?.textContent, '\\(x_i = a_b + c_d\\)');
-  assert.equal(row.body.querySelector('pre.equation code')?.textContent, '$$a_1 + b_2 = c_3$$');
+  assert.ok(row.body.querySelector('.inline-math math msub'));
+  assert.ok(row.body.querySelector('.equation math msub'));
   assert.equal(row.body.querySelectorAll('.task .check').length, 2);
   assert.equal(row.body.querySelectorAll('.task .check.done').length, 1);
   assert.equal(row.body.querySelector('ol.notes li')?.textContent.includes('脚注说明'), true);

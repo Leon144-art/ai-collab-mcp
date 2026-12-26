@@ -25,7 +25,8 @@ function mathAt(text, start, end) {
   const [open, close, display, keep] = pair;
   const left = start + open.length;
   for (let i = left; i < end && i - left < 32768; i++) {
-    if (open === '$' && text[i] === '\n') return;
+    // A price before a code example must not pair with a dollar inside it.
+    if (open === '$' && (text[i] === '\n' || text[i] === '`')) return;
     if (text.startsWith(close, i)) {
       if (i === left || i + close.length > end) return;
       if (open === '$' && (/\s/.test(text[i - 1]) || /[\d$]/.test(text[i + 1] || ''))) return;
