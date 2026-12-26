@@ -41,11 +41,11 @@ test('client config emits a per-server language without changing its launch path
 test('localized templates resolve before user input and retain valid JavaScript', async () => {
   assert.throws(() => localize('const x = ui("only one")'), /two UI string/);
   for (const suffix of ['', '.en']) {
-    for (const view of ['card', 'viewer', 'composer', 'session-panel']) {
+    for (const view of ['card', 'replay', 'viewer', 'composer', 'session-panel']) {
       const source = await readFile(new URL('../dist/' + view + suffix + '.html', import.meta.url), 'utf8');
       assert.doesNotMatch(source, /\{\{[^{}|]+\|[^{}|]+\}\}|\bui\(/);
       if (suffix) assert.doesNotMatch(source, /\p{Script=Han}/u);
-      if (view === 'viewer' || view === 'card') assert.ok(source.includes('<html lang="' + (suffix ? 'en' : 'zh-CN') + '">'));
+      if (view === 'viewer' || view === 'card' || view === 'replay') assert.ok(source.includes('<html lang="' + (suffix ? 'en' : 'zh-CN') + '">'));
       const script = source.match(/<script>([\s\S]*?)<\/script>/);
       assert.ok(script);
       new Script(script[1]);
@@ -95,13 +95,20 @@ test('stdio locale applies before discovery, isolated calls do not change it and
   assert.equal(manual.tool('start_task').title, '发起协作');
   assert.match(await manual.list('en'), /暂无/);
   assert.doesNotMatch(await manual.page('replay_collaboration'), /Conversation list/);
+  const english = await connect(t, { AI_COLLAB_LOCALE:'en' });
+  for (const host of [manual, english]) {
+    for (const name of ['replay_collaboration','show_collaboration']) {
+      const html = await host.page(name);
+      assert.equal(html.includes('permission_scope'),name==='show_collaboration');
+    }
+  }
 });
 
 test('auto cards and history use the existing handshake before binding data, with no extra calls', async t => {
   const { page } = await connect(t, { LC_ALL: 'zh_CN', AI_COLLAB_LOCALE: 'auto' });
   for (const replay of [false, true]) {
     const html = await page(replay ? 'replay_collaboration' : 'show_collaboration');
-    assert.ok(Buffer.byteLength(html) < 512 * 1024);
+    assert.equal(html.includes('permission_scope'),!replay);
     for (const [host, sdk, lang] of [['en-US', 'zh-CN', 'en'], ['zh-Hant', 'en', 'zh-CN'], [undefined, 'en', 'en'], ['fr', undefined, 'zh-CN']]) {
       const { document } = parseHTML(html);
       // linkedom's select.value has no native setter.

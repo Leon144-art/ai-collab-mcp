@@ -144,6 +144,7 @@ article button,footer button{color:var(--accent);padding-top:5px}
 summary:hover,label:hover,article button:hover{color:var(--accent)}
 #editor{border-radius:0 0 15px 15px;margin:23px calc(-1 * var(--pad)) -26px;padding:17px var(--pad) 24px;background:color-mix(in srgb,var(--accent) 4.5%,var(--paper));border-top:1px solid var(--hair)}
 #editor:has(#route[hidden] ~ form[hidden]):has(#receipt:empty):has(#note:empty):has(#withdraw[hidden]){display:none}
+/* live-permissions */
 #permissions{margin-top:8px;overflow-wrap:anywhere}
 #permissions summary{width:fit-content;max-width:100%}
 #permissions.changed summary{color:var(--ink);font-weight:550}
@@ -155,6 +156,7 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices .policy-note{line-height:1.5;flex-basis:100%;color:var(--muted)}
 #choices input{accent-color:var(--ink);margin:0}
 #choices textarea{font:inherit;flex-basis:100%;border-bottom:1px solid var(--hair);height:3.6em;resize:vertical}
+/* end-permissions */
 #route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
@@ -1051,6 +1053,7 @@ async function sync(){
 }
 const choices=$('#choices');
 let permissionChange;
+/* live-permissions */
 const policyNames={deny:ui('拒绝待审批操作','Deny pending requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 function permissionEditor(p,names){
   if(!p.available||p.provider==='dsh')return;
@@ -1170,6 +1173,7 @@ function showPermissions(t) {
   if(p.provider==='antigravity')lines.push(ui('平台原生搜索独立于网页读取开关。','Web fetch settings do not affect native search.'));
   description.textContent=lines.join('\n');
 }
+/* end-permissions */
 function updateRoute() {
   const live=['starting','running'].includes(current?.status);
   const a=to.value!=='b', b=to.value!=='a';

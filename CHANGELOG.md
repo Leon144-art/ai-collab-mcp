@@ -12,6 +12,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests.
 - Reload the rebuilt MCP and open a fresh live card to choose native approvals. New Antigravity tasks can use isolated ACP sessions for live review. Existing headless sessions stay on their original connection. Native Auto is opt-in for Antigravity ACP without Shell, Claude Code and writable Codex App Server sessions. Codex manual prompts remain limited to reads. DSH stays read-only. No settings migration is required.
+- Read-only history skips the permission editor.
 - Review high-impact permission changes in one dialog, including the recipient, duration and applicable file, command and network risks. The card shows native Codex auto-review events when available.
 - Show missing paths, directory reads and permission denials separately in tool details. Pass approved paths to Antigravity and ask for a precise filename when shell discovery is unavailable.
 - Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.

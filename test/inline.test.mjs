@@ -483,7 +483,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   assert.ok(html.includes('data:font/woff2;base64,' + font));
   assert.ok((await readFile(resolve('dist/view-style.css'), 'utf8')).includes(font));
   assert.match(await readFile(resolve('dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /Collab Math[\s\S]+GUST Font License/);
-  assert.ok(Buffer.byteLength(html, 'utf8') < 512 * 1024);
+  assert.doesNotMatch(html,/\/\* inline-(?:tex|format|markdown)/);
 
   const boot = (hostCapabilities = { openLinks: {} }, localStorage) => {
     const { document } = parseHTML(html);

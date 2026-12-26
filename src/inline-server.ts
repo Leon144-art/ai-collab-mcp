@@ -97,7 +97,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     if (!codex && !agyGlobal) return;
     if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
-    const resourceUri = 'ui://ai-collab/replay-v5' + suffix + '.html';
+    const resourceUri = 'ui://ai-collab/replay-v6' + suffix + '.html';
     const title = ui('协作回看', 'Collaboration history');
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
