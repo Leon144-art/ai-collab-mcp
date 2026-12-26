@@ -265,7 +265,7 @@ async function finish(manager, task) {
   throw new Error('Antigravity fixture did not terminate');
 }
 
-test('antigravity end-to-end lifecycle: start, resume, usage, discovery, errors, cancel, and policy enforcement', async () => {
+test('antigravity headless end-to-end lifecycle: start, resume, usage, discovery, errors, cancel, and policy enforcement', async () => {
   const policyPath = await fixturePolicy(root);
   const stateDir = join(root, 'state');
   const config = new ModelConfiguration(
@@ -294,9 +294,8 @@ test('antigravity end-to-end lifecycle: start, resume, usage, discovery, errors,
   await assert.rejects(manager.start({ provider: 'antigravity', cwd: root, prompt: 'both', model: 'fixture-model', capabilities: ['shell', 'web_fetch'] }), /cannot combine/);
 
   // Normal start + resume
-  const first = await finish(manager, await manager.start({
-    provider: 'antigravity', cwd: root, prompt: 'hello agy', model: 'fixture-model', inherit_model_config: false,
-  }));
+  const headless = { provider:'antigravity', cwd:root, model:'fixture-model', inherit_model_config:false, approval_mode:'deny' };
+  const first = await finish(manager, await manager.start({ ...headless, prompt:'hello agy' }));
   assert.equal(first.status, 'completed');
   assert.equal(first.result, 'fixture:hello agy');
   assert.equal(first.history_mode, 'new');
@@ -316,12 +315,12 @@ test('antigravity end-to-end lifecycle: start, resume, usage, discovery, errors,
   assert.equal(second.usage_reports[0].input_tokens, 240);
 
   // Error result, incomplete turn, and session mismatch fail cleanly
-  const errTask = await finish(manager, await manager.start({ provider: 'antigravity', cwd: root, prompt: 'ERROR_RESULT_FIXTURE', model: 'fixture-model', inherit_model_config: false }));
+  const errTask = await finish(manager, await manager.start({ ...headless, prompt:'ERROR_RESULT_FIXTURE' }));
   assert.equal(errTask.status, 'failed');
   assert.match(errTask.error, /Synthetic agy error/);
   assert.equal(errTask.can_continue, false);
 
-  const incomplete = await finish(manager, await manager.start({ provider: 'antigravity', cwd: root, prompt: 'INCOMPLETE_TURN_FIXTURE', model: 'fixture-model', inherit_model_config: false }));
+  const incomplete = await finish(manager, await manager.start({ ...headless, prompt:'INCOMPLETE_TURN_FIXTURE' }));
   assert.equal(incomplete.status, 'failed');
   assert.match(incomplete.error, /without confirming turn completion/);
 
@@ -330,7 +329,7 @@ test('antigravity end-to-end lifecycle: start, resume, usage, discovery, errors,
   assert.match(mismatch.error, /different session ID/);
 
   // Cancellation preserves interim step usage and session ID
-  const hanging = await manager.start({ provider: 'antigravity', cwd: root, prompt: 'PARTIAL_USAGE_HANG_FIXTURE HANG_FIXTURE', model: 'fixture-model', inherit_model_config: false });
+  const hanging = await manager.start({ ...headless, prompt:'PARTIAL_USAGE_HANG_FIXTURE HANG_FIXTURE' });
   for (let i = 0; i < 30 && !(await manager.get(hanging.task_id)).usage_reports; i++) await delay(100);
   await manager.cancel(hanging.task_id);
   const cancelled = await finish(manager, hanging);

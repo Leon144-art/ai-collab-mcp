@@ -9,6 +9,7 @@
 ## P5 之后的接入与验收
 
 - **聊天卡片**　[内嵌卡片](reference.md#内嵌协作卡片)支持多轮同步、历史分页、Markdown、按需详情和暂停后恢复。可选跟随客户端配色和默认展开普通提问。消息发送前有 5 秒撤销窗口。可输入的实时卡片会提示回答方和同步时机，也可一键[停止当前公开轮次](reference.md#卡片插话与撤销)。
+- **实时审批**　支持的通道在新会话中默认使用[手动审查](reference.md#原生审批方式)，已有会话保留原通道和审批模式。验收时同时覆盖等待审批和无需确认即可完成的轮次。
 - **原生会话**　[Codex App Server](reference.md#codex-原生协作) 支持新建可续聊的原生线程，尝试设置标题和侧栏分组。支持[生成中插话](reference.md#卡片插话与撤销)的公开轮次按线程和轮次投递。其他路径仍按各自能力处理，不能由一款客户端的实测推断其他平台也支持。
 - **独立回看**　[侧栏协作回看](reference.md#侧栏协作回看)在 Codex 和 Antigravity 共用只读历史与公式排版。不同客户端各自声明入口，页面不自动跟踪生成进度。
 
@@ -67,7 +68,7 @@
 | [Codex App Server](https://learn.chatgpt.com/docs/app-server) 0.172.0 | 控制进程用 `threadId + expectedTurnId` 调用 `turn/steer`，收到同一 `turnId`，消息的 `clientUserMessageId` 在 `userMessage.clientId` 回显。错误轮次、错会话和已结束轮次均拒绝 | 可试点同轮引导。两条输入、一个完成事件、**两次本地推理请求**。消息回执仅表明受理，不能为每条插话单独认领整轮回答 |
 | 同版 Codex，审批与外部会话 | 等待命令授权时引导被接收，审批未自动通过，`turn/interrupt` 后终态为 `interrupted`。同一临时主目录的第二个进程无法引导原轮次，恢复时提示 `already has an active writer`。原进程退出后可恢复原 ID | 审批和插话各有自己的状态。只凭会话 ID 无法接管其他进程。独立进程恢复历史不证明可以控制桌面客户端 |
 | [Claude Code](https://code.claude.com/docs/en/cli-reference) 2.1.332，双向 `stream-json` | 保持 stdin 打开，阻塞首个模拟响应并写入第二条消息。开启 `--replay-user-messages` 后依次看到第一条回显和结果、第二条回显和结果，同一会话两次请求 | 本样本支持顺序处理。未证明能修改正在生成的答案或在审批中插话。现有适配器未保持输入流 |
-| [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/) 1.6.3 | `agy acp` 握手返回协议 1，声明 list、load、resume、fork、close。无凭据的临时环境中 list 和 new 都返回 `-32000 Authentication required`。官方文档描述同轮引导与取消 | 同轮引导、审批与真实续接待授权实测。现用 `agy --no-server` 的流式输入按行开启新轮，不能套用 ACP 结论 |
+| [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/) 1.6.3 | 协议 1 声明支持 `list`、`load`、`resume`、`fork` 和 `close`。实时卡片实测中，一次外部文件读取因未获批准而超时，另一次获准的样例读取返回了预期内容。 | 同轮引导和原生续接需分别验证。后台通道 `agy --no-server` 的流式输入按行开启新轮。 |
 | [本地查看页](../../src/viewer.ts) | 立即返回时有链接，已连接的页面可在等待调用结束前看到新问题，终态再显示答案。断开重连会回放已选会话，同一服务下的订阅者共用这些内容。向事件地址 POST 返回 404 | 首次查看需及时拿到链接。当前无写通道，也没有逐个订阅者的私聊隔离。没有视图时原有六个工具仍可运行 |
 | [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) 与同版 Codex App Server | 项目六个工具均未声明 UI。临时 MCP 工具的 `resourceUri` 可发现，启动和完成事件均带 UI 地址，能读取资源。直接调用只读模拟工具收到回执，未新增推理请求 | 协议可以传输界面资源。实际 Desktop 挂载时机、用户输入来源与侧栏控制均未验证，不能据此启用可信写操作 |
 

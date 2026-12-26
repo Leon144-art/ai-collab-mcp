@@ -146,6 +146,7 @@ test('CLI restores web defaults after an override and respects lasting restricti
   try {
     for(const provider of ['antigravity','claude','codex']){
       const start={provider,prompt,cwd:root,model:'fixture-model',inherit_model_config:false};
+      if(provider==='antigravity')start.approval_mode='deny'; // Inspect the headless --settings argument.
       const on=await finish(await m.start(start));
       const off=await finish(await m.continue({task_id:on.id,prompt,web:false}));
       const restored=await finish(await m.continue({task_id:off.id,prompt}));

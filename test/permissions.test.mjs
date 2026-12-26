@@ -35,7 +35,7 @@ function settings(task) {
 
 test('agy grants only specified targets after local confirmation and forgets them on continuation',async t=>{
   const {m,root,path,finish,args} = await setup(t);
-  const request = {...args, read_paths:[path,root]};
+  const request = {...args, approval_mode:'deny', read_paths:[path,root]};
   await assert.rejects(m.start({...request,approved:true}),/approved/);
   await assert.rejects(m.start({...args,approval_mode:'review'},'native'),/terminal|native/i);
   await assert.rejects(m.start({...request,provider:'claude'}),/requires Antigravity/);
@@ -62,7 +62,7 @@ test('agy grants only specified targets after local confirmation and forgets the
 
 test('system mode allows a card to request a turn but not approve it, retry a failed delivery, or attach options to steer',async t=>{
   const {m,root,path,finish,args}=await setup(t);
-  const first=await finish((await m.start({...args, prompt:'INCOMPLETE_TURN_FIXTURE'})).task_id);
+  const first=await finish((await m.start({...args, approval_mode:'deny', prompt:'INCOMPLETE_TURN_FIXTURE'})).task_id);
   assert.equal(first.status,'failed');
   const cards=new InlineCards(m);
   await cards.attach('k',first.task_id,true);
@@ -92,7 +92,7 @@ test('system mode allows a card to request a turn but not approve it, retry a fa
 
 test('external ceiling wins before and after approval, with no automatic retry',async t=>{
   const {m,args,finish,path}=await setup(t);
-  const first=await finish((await m.start(args)).task_id);
+  const first=await finish((await m.start({...args,approval_mode:'deny'})).task_id);
   const cfg=JSON.parse(await readFile(path,'utf8'));
   let asks=0;
   m.approvePermissions=async ()=>{
@@ -193,25 +193,51 @@ test('Codex routes scoped current-turn reads only, aborts stale prompts and refu
   assert.equal(asks,1);
 });
 
-test('optional approval defaults affect supported new sessions only, with a safe explicit override',async t=>{
+test('live review defaults respect the transport, per-provider policy and explicit request in order',async t=>{
   const {m,args,path}=await setup(t);
   const cfg=JSON.parse(await readFile(path,'utf8'));
   const save=approval_defaults=>writeFile(path,JSON.stringify({...cfg,approval_defaults}));
-  await save({claude:'review',codex:'review'});
   // Capture just the launch parameters. No CLI or operating-system dialog.
   m.launch=async task=>task;
   assert.equal((await m.start({...args,provider:'claude'})).approval_mode,'review');
   assert.equal((await m.start({...args,provider:'claude',approval_mode:'deny'})).approval_mode,undefined);
   assert.equal((await m.start({...args,provider:'codex'})).approval_mode,undefined);
-  assert.equal((await m.start(args)).approval_mode,undefined);
+  assert.equal((await m.start(args)).approval_mode,'review');
+  await save({claude:'deny'});
+  assert.equal((await m.start(args)).transport,'acp');
+  await save({claude:'deny',antigravity:'deny',codex:'review'});
+  assert.equal((await m.start({...args,provider:'claude'})).approval_mode,undefined);
+  assert.equal((await m.start({...args,provider:'codex'})).approval_mode,undefined);
+  assert.equal((await m.start(args)).transport,undefined);
+  assert.equal((await m.start({...args,approval_mode:'review'})).transport,'acp');
   await save({claude:'auto'});
   await assert.rejects(m.start(args),/invalid/);
+});
+
+test('temporary denial keeps ACP available for review and saved sessions keep their own mode',()=>{
+  const launch=(provider,options,parent,mode)=>launchPermissions(provider,options,parent,undefined,true,mode);
+  for(const provider of ['antigravity','claude','codex']){
+    const baseline=launch(provider,{});
+    assert.equal(baseline.approvalMode,'review');
+    assert.equal(baseline.access,'read-only');
+    const first=launch(provider,{approval_mode:'deny',permission_scope:'turn'});
+    assert.equal(first.approvalMode,undefined);
+    if(provider==='antigravity')assert.equal(first.agyAcp,true);
+    assert.deepEqual(launch(provider,{},first,'deny'),baseline);
+    const denied=launch(provider,{approval_mode:'deny'});
+    assert.deepEqual(launch(provider,{},denied,'review'),denied);
+    const temporary=launch(provider,{approval_mode:'review',permission_scope:'turn'},undefined,'deny');
+    const resumed=launch(provider,{},temporary);
+    assert.equal(resumed.approvalMode,undefined);
+    if(provider==='antigravity')assert.equal(resumed.agyAcp,true);
+  }
+  assert.equal(launchPermissions('dsh',{}).approvalMode,undefined);
 });
 
 test('cancelled permission requests do not reserve the target or trigger model work',async t=>{
   const {m,args,finish}=await setup(t);
   const abort = new AbortController();
-  const first = await finish((await m.start(args)).task_id);
+  const first = await finish((await m.start({...args,approval_mode:'deny'})).task_id);
   m.approvePermissions = async () => abort.abort();
   await assert.rejects(m.continue({task_id:first.task_id,prompt:'edit',access:'workspace-write'},undefined,abort.signal),{name:'AbortError'});
   assert.equal((await m.store.read(first.task_id)).continuedBy,undefined);
@@ -257,7 +283,9 @@ test('native approval modes respect transport, scope and explicit auto consent',
   assert.deepEqual(expansion(identity,auto,agy),['auto_review']);
   assert.deepEqual(launch({},auto),agy);
   assert.equal(launch({approval_mode:'deny'},agy).agyAcp,true);
-  assert.throws(()=>launch({approval_mode:'review'},launch({})),/headless/);
+  const legacy=launch({approval_mode:'deny'});
+  assert.deepEqual(launch({},legacy),legacy);
+  assert.throws(()=>launch({approval_mode:'review'},legacy),/headless/);
   for(const [provider,app] of [['codex',false],['dsh',false],['dsh',true]])
     assert.throws(()=>launchPermissions(provider,{approval_mode:'auto'},undefined,undefined,app),/unavailable/);
   const claude=launchPermissions('claude',{approval_mode:'auto'});

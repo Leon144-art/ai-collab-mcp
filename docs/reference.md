@@ -412,7 +412,7 @@ Set `require_verified_read_boundary: true` to reject launches without a verified
 
 `native` retains native platform context (on Codex, configs, MCP, and hooks may run outside the built-in sandbox—keep `clean` for reliable write containment). Neither mode guarantees reading only files inside `cwd`; isolate materials in a dedicated directory for blind independent reviews.
 
-The table shows the default `deny` mode. See [native approval modes](#native-approval-modes) for live review.
+The table shows workspace access with `approval_mode: "deny"`. Supported new sessions default to [manual review](#native-approval-modes).
 
 | `access` | Codex | Claude Code | Antigravity | DeepSeek Harness |
 | --- | --- | --- | --- | --- |
@@ -452,7 +452,11 @@ On a live card, choose the recipient as the responder and expand **Next turn per
 - Card approval relies on a trusted Codex or Antigravity Desktop host keeping app-only calls and `_meta` separate from the model. Each card gets a one-use token for that request. The first decision invalidates every copy. This does not authenticate a person against a malicious host. Read-only cards and history have no approval controls. Other hosts deny requests requiring confirmation by default. To use the macOS system dialog instead, explicitly set `AI_COLLAB_APPROVAL=system` in the MCP server environment and reload it. There is no automatic fallback.
 #### Native approval modes
 
-The live card shows the modes available for this connection. The initiator can also request `approval_mode`. The default `deny` rejects unresolved native prompts. Already permitted tools still run. In `review`, the card receives supported permission requests. A hard denial from the CLI stays denied. Enabling `auto` requires confirmation. The provider may grant additional reads, run enabled tools and use additional quota. The card only receives supported requests the provider still forwards.
+**New sessions default to `review`** when the recipient supports live decisions and a review channel is available. The live card shows the available modes. Already authorized operations can run directly. Only supported requests that the CLI forwards reach you. Hard denials still apply.
+
+- `review` sends eligible requests to you. In a trusted client, use `view: "inline"` and keep the interactive card visible. A read-only view cannot approve requests.
+- `deny` rejects requests that still need approval. This is the fallback for connections without live review or hosts without a compatible approval channel.
+- `auto` requires an explicit request and confirmation. The native reviewer may approve additional reads, run enabled tools and use additional quota. Only supported requests it escalates reach the card.
 
 A single confirmation covers the requested changes. For workspace writes, Auto or expanded command access, the dialog identifies the recipient, working directory, duration and relevant risks. A later prompt for a specific tool call is a separate decision. Ordinary path requests keep their short form.
 
@@ -464,7 +468,9 @@ A single confirmation covers the requested changes. For workspace writes, Auto o
 | Codex [App Server](https://learn.chatgpt.com/docs/app-server#approvals) | `deny`, `review`, `auto` with workspace writes | Manual review accepts explicit local read paths for this turn only. Auto delegates decisions to the Codex reviewer. |
 | Codex exec and DeepSeek Harness | `deny` | No interactive approvals. DSH retains its read-only profile. |
 
-To make manual review the default for new supported sessions, the owner can set `"approval_defaults": {"antigravity":"review","claude":"review","codex":"review"}` in `model-policy.json` after upgrading all clients sharing that file. Each key is optional. Defaults accept `review` or `deny`. Unsupported explicit modes fail before launch.
+**Selection order.** For a new session, an explicit `approval_mode` wins over the owner's per-provider `approval_defaults`, followed by the project default. The owner can set `"approval_defaults": {"antigravity":"deny"}` at the top level of `model-policy.json` to keep new Antigravity sessions on the headless path. Each of `antigravity`, `claude` and `codex` is optional and accepts only `review` or `deny`. Upgrade all clients sharing the file before adding the field. Unsupported explicit modes fail before launch. The owner’s permission limits always apply.
+
+**Existing sessions.** A continuation inherits the session mode, including `deny` on older records without a mode. Changing defaults does not change existing sessions or their transport. With `permission_scope: "turn"`, the following turn restores the session mode, or the selected default if the override was on the first turn.
 
 #### Codex auto-review
 
@@ -474,7 +480,7 @@ Codex starts in the workspace-write sandbox. The native reviewer may approve ext
 
 #### Antigravity sessions
 
-- For a new task, pass `"approval_mode":"review"` or `"approval_mode":"auto"` and use `"view":"inline"`. The first turn selects ACP. Later turns use the same ACP profile even when changing the mode to `deny`. Existing headless sessions, external attachments and `view:"native"` stay on the original transport. Start a new task for ACP. There is no automatic history import.
+- New Antigravity sessions use ACP by default on supported clients. A session-wide `deny` at launch selects headless mode. A first-turn-only `deny` keeps ACP when the following turn must restore `review`. An ACP conversation keeps its profile when switched to `deny`. Existing headless sessions, attached external sessions and `view: "native"` stay on their original path. Start a new session to use ACP. History is not imported automatically.
 - With `review` and `capabilities:["shell"]`, sandboxed commands can search directories. The bridge blocks command networking and rejects sandbox escapes. [Native Auto](https://antigravity.google/docs/sandbox/) can evaluate commands outside the sandbox, so the bridge rejects Auto with Shell. A macOS test on agy 1.6.3 verified a headless sandbox read and a denied workspace write. ACP separately rejected disabled commands and file writes and allowed an approved external read.
 - Both connections accept `read_paths` for up to eight existing absolute paths per turn. On a card, enter one per line. Check the resolved targets before approving. Directory grants cover descendants, and the model gets the paths without a directory listing. Supply known filenames when Shell is off. These [rules](https://antigravity.google/docs/permissions/) add access and cannot narrow other native reads. Attach external sessions before requesting additional paths.
 - Only ACP creates a native profile under `<state>/.agy-acp/<conversation-id>/`. ACP uses its own settings directory in place of `AGY_CONFIG_DIR`. The worker rewrites the settings before each turn, confirms the original session on resume and checks the model, effort and mode before sending. Credentials are never copied by the bridge. Native history and logs remain separate from the MCP archive and deletion commands. Keep the profile to resume the conversation. Unsupported clients or missing profiles fail without starting a replacement session.

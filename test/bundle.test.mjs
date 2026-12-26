@@ -104,6 +104,8 @@ test('bundled runtime works outside the project without installed dependencies',
       assert.deepEqual(Object.keys(completed).sort(), ['result', 'status', 'task_id']);
       const firstDetails = await call('get_task', { task_id: first.task_id, details: true, include_result: false });
       assert.equal(firstDetails.session_name, undefined);
+      assert.equal(firstDetails.approval_mode, 'review');
+      if (provider === 'antigravity') assert.equal(firstDetails.transport, 'acp');
       assert.equal(firstDetails.view, undefined);
       const readable = await readFile(firstDetails.record_path, 'utf8');
       assert.ok(readable.includes('bundled first'));
@@ -114,6 +116,7 @@ test('bundled runtime works outside the project without installed dependencies',
       assert.equal(second.result, 'fixture:bundled second');
       const secondDetails = await call('get_task', { task_id: next.task_id, details: true, include_result: false });
       assert.equal(secondDetails.session_name, undefined);
+      assert.equal(secondDetails.approval_mode, 'review');
       assert.equal(secondDetails.view, undefined);
       assert.ok(firstDetails.session_id);
       assert.equal(secondDetails.session_id, firstDetails.session_id);
