@@ -1,8 +1,23 @@
 import MarkdownIt from 'markdown-it';
 import cjk from 'markdown-it-cjk-friendly';
 import footnotes from 'markdown-it-footnote';
+import { fileLink, appendFileText } from './file-link.mjs';
 
 const md = MarkdownIt({ html: false, linkify: true, maxNesting: 48 }).use(cjk).use(footnotes);
+// Local destinations become text or a file reference, never a navigable URL.
+const validate = md.validateLink.bind(md);
+md.validateLink = href => validate(href) || /^file:\/\/(?:localhost)?\/(?!\/)/i.test(href);
+
+// A chunk can end inside the long URL of a Markdown file link. The next
+// snapshot reparses the original text, including the destination.
+md.inline.ruler.after('link', 'partial_file', (state, silent) => {
+  if (!state.env.partial || state.src[state.pos] !== '[') return false;
+  const end = state.md.helpers.parseLinkLabel(state, state.pos, true);
+  if (end < 0 || !/^\((?:file:\/\/\/|(?:vscode|cursor):\/\/file\/|\.?\.?\/)[^\s)]*$/i.test(state.src.slice(end+1))) return false;
+  if (!silent) state.push('text', '', 0).content = state.src.slice(state.pos+1, end) + '…';
+  state.pos = state.posMax;
+  return true;
+});
 const environments = /^\\begin\{((?:equation|align|alignat|aligned|alignedat|gather|gathered|multline|displaymath|split|cases|[pbBvV]?matrix|smallmatrix|array)\*?)\}/;
 
 function delimiter(text, start) {
@@ -107,7 +122,14 @@ export function renderMarkdown(body, text, adapters) {
         const closed = stack.pop();
         if (type === 'link_close') {
           const href = links.pop();
-          adapters.onLinkClose?.(closed, href);
+          const file = fileLink(href, adapters.openFile);
+          if (file) {
+            const label = closed.textContent.trim();
+            if (label && !/[\\/]/.test(label) && !file.textContent.startsWith(label)) {
+              file.prepend(label + ' · ');
+            }
+            closed.replaceWith(file);
+          } else adapters.onLinkClose?.(closed, href);
         }
         continue;
       }
@@ -169,6 +191,8 @@ export function renderMarkdown(body, text, adapters) {
             const check = element('span', done ? 'check done' : 'check', done ? '✓' : '');
             check.setAttribute('aria-label', done ? '已完成' : '待完成');
             parent.append(check, content.slice(task[0].length));
+          } else if (type === 'text' && !links.length) {
+            appendFileText(parent, content, adapters.openFile);
           } else {
             parent.append(content);
           }
@@ -176,7 +200,17 @@ export function renderMarkdown(body, text, adapters) {
       }
     }
   };
-  render(md.parse(text, {}));
-  body.replaceChildren(fragment);
+  render(md.parse(text, { partial: adapters.partial }));
+  // Keep unchanged leading blocks and the reader's selection while streaming.
+  // Footnote handlers point to nodes in the current render.
+  if (adapters.reuse && !refs.size && body.firstChild?.isEqualNode) {
+    let old = body.firstChild;
+    while (old && fragment.firstChild && old.isEqualNode(fragment.firstChild)) {
+      old = old.nextSibling;
+      fragment.firstChild.remove();
+    }
+    while (old) { const next = old.nextSibling; old.remove(); old = next; }
+    body.append(fragment);
+  } else body.replaceChildren(fragment);
   body.classList.add('formatted');
 }

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Manager } from './manager.js';
 
-const uri = 'ui://ai-collab/conversation-v8.html';
+const uri = 'ui://ai-collab/conversation-v9.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -80,7 +80,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     const agyGlobal = extensions?.['io.modelcontextprotocol/ui'] && agy && 'entrypoints' in agy &&
       Array.isArray(agy.entrypoints) && agy.entrypoints.includes('global');
     if (!codex && !agyGlobal) return;
-    const resourceUri = 'ui://ai-collab/replay-v2.html';
+    const resourceUri = 'ui://ai-collab/replay-v3.html';
     const title = '协作回看';
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async () => {

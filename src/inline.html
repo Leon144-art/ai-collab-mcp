@@ -236,7 +236,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 'use strict';
 /* send-grace */
 /* inline-format */
-// Keep the renderer in the document, but initialize it only on the first finished answer.
+// Keep the renderer in the document, but initialize it only on the first answer fragment.
 let renderAnswer;
 function loadTex(){
   /* inline-tex */
@@ -393,19 +393,21 @@ function setPlain(row,value,arriving){
   }
   if(arriving)appear(row.body);
 }
-function setMarkdown(row,raw,arriving,complete){
-  const allowLinks=!!complete&&!!caps.openLinks;
-  if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks)return;
+function setMarkdown(row,arriving){
+  const raw=row.raw,complete=row.complete;
+  const allowLinks=complete&&!!caps.openLinks;
+  if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks&&row.renderedComplete===complete)return;
   try{
     renderAnswer??=loadRenderer();
     renderAnswer(row.body,raw,{
-      loadTex,
+      loadTex,partial:!complete,reuse:row.mode==='markdown',
       canOpenLink:()=>allowLinks,
       openLink:openExternalLink,
       jumpToNote:jumpInsideStream,
     });
     row.mode='markdown';
     row.renderedRaw=raw;
+    row.renderedComplete=complete;
     row.linksEnabled=allowLinks;
     if(arriving)appear(row.body);
   }catch{
@@ -419,23 +421,18 @@ function moreText(row,t) {
     if(t.offset!==(row.raw?.length??0))return;
     row.raw=(row.raw||'')+t.text;
     row.total=t.total;
-    if(live)setPlain(row,row.raw,false);
-    else setMarkdown(row,row.raw,false,row.raw.length>=row.total);
   }else{
     const preserved=!live&&row.raw&&row.raw.length>t.text.length&&t.total===row.total&&row.raw.startsWith(t.text);
     if(!preserved){
       row.raw=t.text||'';
       row.total=t.total;
     }
-    if(live){
-      setPlain(row,row.raw||t.error||t.progress||'等待回复…',arriving);
-    }else if(row.raw){
-      setMarkdown(row,row.raw,arriving,row.raw.length>=row.total);
-    }else{
-      setPlain(row,t.error||'',arriving);
-    }
   }
   row.status=t.status;
+  // A preview can be the entire current snapshot and still end inside a URL.
+  row.complete=!live&&row.raw.length>=row.total;
+  if(row.raw)setMarkdown(row,arriving);
+  else setPlain(row,t.error||(live?t.progress||'等待回复…':''),false);
   row.errorEl.textContent=!live&&row.raw&&t.error?t.error:'';
   row.errorEl.hidden=!row.errorEl.textContent;
   row.more.hidden=(row.raw?.length??0)>=(row.total??0);
@@ -1091,7 +1088,7 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
   caps=result.hostCapabilities||{};
   applyHostContext(result.hostContext);
   if(!replay&&!hasTextCap(caps.updateModelContext))to.value='b';
-  for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,row.raw,false,row.raw.length>=row.total);
+  for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,false);
   notify('ui/notifications/initialized');
   if(replay){replay.start();return}
   let previous=0;

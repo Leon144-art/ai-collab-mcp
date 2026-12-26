@@ -447,7 +447,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(inflight.timers.size, 0);
 });
 
-test('inline card renders safe Markdown on terminal turns, preserves pagination and gates links', async () => {
+test('inline card renders safe Markdown while streaming, preserves pagination and gates links', async () => {
   const { runInNewContext } = await import('node:vm');
   const { parseHTML } = await import('linkedom/worker');
   const html = await readFile(resolve('dist/inline.html'), 'utf8');
@@ -537,17 +537,40 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   let loads = 0;
   const load = host.context.loadRenderer;
   host.context.loadRenderer = () => { loads++; return load(); };
-  // Streaming stays plain text; progress and error never parse as Markdown.
+  // Progress and errors stay literal. The first real answer is already formatted.
   const row = host.context.put({ ...baseTurn, status: 'running', text: '', total: 0, progress: '**working**' });
   assert.equal(row.mode, 'plain');
   assert.equal(row.body.classList.contains('formatted'), false);
   assert.equal(row.body.textContent, '**working**');
-  host.context.put({ ...baseTurn, status: 'running', text: '# Heading\n\n**streaming**', total: 24 });
-  assert.equal(row.mode, 'plain');
-  assert.equal(row.body.querySelector('h1'), null);
-
   assert.equal(loads, 0);
-  // Loading Markdown, streaming, code examples and currency do not initialize Temml.
+  const streamText = text => host.context.put({ ...baseTurn, status: 'running', text, total: text.length });
+  const prefix = '# Heading\n\n**streaming** `ok` [documentation](https://example.org)';
+  streamText(prefix);
+  assert.equal(row.mode, 'markdown');
+  const heading = row.body.querySelector('h1');
+  assert.equal(heading.textContent, 'Heading');
+  assert.equal(row.body.querySelector('strong').textContent, 'streaming');
+  assert.equal(row.body.querySelector('code').textContent, 'ok');
+  assert.equal(row.body.querySelector('button.md-link'), null);
+  assert.ok(row.body.querySelector('span.md-link.disabled'));
+  const partial = prefix + '\n\n[Icon.cpp](file:///tmp/School%20Works/src/Icon';
+  streamText(partial);
+  assert.equal(row.body.querySelector('h1'), heading);
+  assert.ok(!row.body.textContent.includes('file:///'));
+  const linked = partial + '.cpp#L324)';
+  streamText(linked);
+  const ref = row.body.querySelector('button.file-ref');
+  assert.equal(ref.textContent, 'Icon.cpp:324');
+  assert.equal(ref.title, '/tmp/School Works/src/Icon.cpp:324');
+  streamText(linked);
+  assert.equal(row.body.querySelector('button.file-ref'), ref);
+  const beforeClick = host.sent.length;
+  ref.onclick({ isTrusted: false });
+  assert.equal(host.sent.length, beforeClick);
+  host.context.put({ ...baseTurn, status:'completed', text:linked, total:linked.length });
+  assert.ok(row.body.querySelector('button.md-link'));
+  assert.equal(loads, 1);
+  // Code examples and currency do not initialize Temml. Complete inline math does.
   const formulas = boot({});
   await formulas.flush();
   let texLoads = 0, renders = 0;
@@ -566,14 +589,18 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(literal.body.querySelector('math'), null);
   const first = '在 $f_{N/4}$ 处，\\(t=0\\)。\n\n$$\\frac{1}{';
   const rest = '4}$$\n\n\\[t=10\\,\\mu\\mathrm{s}\\]';
-  show('formula', first, 'running');
   assert.equal(texLoads, 0);
+  const liveMath = show('formula', first, 'running').body.querySelector('math msub');
+  assert.ok(liveMath);
+  assert.equal(texLoads, 1);
+  assert.equal(renders, 2);
   const sentBeforeMath = formulas.sent.length;
   const mathRow = show('formula', first, 'completed', first.length + rest.length);
   assert.equal(texLoads, 1);
   assert.equal(renders, 2);
   const firstSubscript = mathRow.body.querySelector('.inline-math math msub');
   assert.ok(firstSubscript);
+  assert.equal(liveMath, firstSubscript);
   assert.equal(mathRow.body.querySelectorAll('.inline-math math').length, 2);
   formulas.context.moreText(mathRow, { ...baseTurn, id: 'formula', status: 'completed',
     text: rest, offset: first.length, total: first.length + rest.length });
@@ -632,8 +659,9 @@ test('inline card renders safe Markdown on terminal turns, preserves pagination 
   assert.equal(row.body.querySelector('img'), null);
   assert.equal(row.body.querySelector('a'), null);
   assert.ok(row.body.textContent.includes('图片 · 图'));
-  const pathRef = row.body.querySelector('.path .path-ref');
-  assert.equal(pathRef?.textContent, ' · src/inline.html#L754-L768');
+  const pathRef = row.body.querySelector('button.file-ref');
+  assert.equal(pathRef?.textContent, '消息监听器 · inline.html:754–768');
+  assert.equal(pathRef?.title, 'src/inline.html:754');
 
   // Identical sync must not rebuild DOM nodes.
   const h1Ref = row.body.querySelector('h1');
