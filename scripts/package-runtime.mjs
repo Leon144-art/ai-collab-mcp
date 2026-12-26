@@ -10,7 +10,7 @@ export async function packageRuntime(root, staging, output) {
   await mkdir(output, { mode: 0o700 });
   for (const dir of ['examples', 'scripts']) await mkdir(join(output, dir));
   for (const file of ['LICENSE', 'NOTICE', 'plugin.json', 'mcp.json', 'mcp_config.json', 'scripts/client-config.mjs', 'scripts/export-records.mjs', 'scripts/history.mjs',
-      'examples/codex.toml', 'examples/claude-mcp.json', 'examples/antigravity-mcp.json', 'examples/model-policy.json']) {
+      'examples/codex.toml', 'examples/claude-mcp.json', 'examples/antigravity-mcp.json', 'examples/dsh-mcp.json', 'examples/model-policy.json']) {
     await copyFile(join(root,file),join(output,file));
   }
   await copyFile(join(root,'docs/portable.md'),join(output,'README.md'));

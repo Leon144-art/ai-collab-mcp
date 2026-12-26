@@ -11,7 +11,7 @@ import { fixturePolicy } from './fixtures/model-policy.mjs';
 
 test('login, proxy and certificates stay available without unrelated host credentials', async () => {
   const host = {
-    PATH: '/tools', HOME: '/test', HTTPS_PROXY: 'https://proxy.example', no_proxy: 'localhost',
+    DEEPSEEK_API_KEY: 'dsh-fixture', PATH: '/tools', HOME: '/test', HTTPS_PROXY: 'https://proxy.example', no_proxy: 'localhost',
     SSL_CERT_FILE: 'roots.pem', NODE_EXTRA_CA_CERTS: 'company.pem',
     CODEX_HOME: 'codex-dir', OPENAI_API_KEY: 'codex-key', CLAUDE_CONFIG_DIR: 'claude-dir',
     CLAUDE_CODE_OAUTH_TOKEN: 'oauth', ANTHROPIC_AUTH_TOKEN: 'gateway', AGY_CONFIG_DIR: 'agy-dir',
@@ -22,6 +22,7 @@ test('login, proxy and certificates stay available without unrelated host creden
   };
   const common = ['PATH','HOME','HTTPS_PROXY','no_proxy','SSL_CERT_FILE','NODE_EXTRA_CA_CERTS'];
   for (const [provider, specific] of Object.entries({
+    dsh: ['DEEPSEEK_API_KEY'],
     codex: ['CODEX_HOME','OPENAI_API_KEY'],
     claude: ['CLAUDE_CONFIG_DIR','CLAUDE_CODE_OAUTH_TOKEN','ANTHROPIC_AUTH_TOKEN'],
     antigravity: ['AGY_CONFIG_DIR','GOOGLE_APPLICATION_CREDENTIALS','GEMINI_API_KEY','CUSTOM_LOGIN'],
@@ -31,7 +32,7 @@ test('login, proxy and certificates stay available without unrelated host creden
     assert.deepEqual({...worker}, provider === 'antigravity' ? {...expected,AI_COLLAB_AGY_ENV_PASS:host.AI_COLLAB_AGY_ENV_PASS} : expected);
     const cli = cliEnvironment(provider, worker);
     assert.deepEqual({...cli}, {...expected,AI_COLLAB_CHILD:'1'});
-    if (provider !== 'codex') {
+    if (provider !== 'codex' && provider !== 'dsh') {
       const probe = new CliEfforts(host, async (_, env) => {
         assert.deepEqual(env, cli);
         return '--effort (quick|deep)';

@@ -1,3 +1,4 @@
+import { approveAttach } from './attach.js';
 import { diagnostic } from './diagnostics.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -28,6 +29,7 @@ const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 // Validate on the server without repeating the full UUID regex in every tool declaration.
 export const conversationId = z.string().pipe(z.uuid()).optional().describe('Expected root task ID.');
 export const startSchema = z.object({
+  resume_session_id: z.union([z.uuid(), z.string().regex(/^session-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)]).pipe(z.string().toLowerCase()).optional().describe('Only for an idle, explicitly selected external Codex or Antigravity UUID, or DSH session-UUID. Local Mac confirmation required. Use continue_task for existing MCP tasks.'),
   request_id: z.string().pipe(z.uuidv4().toLowerCase()).optional().describe('UUIDv4 for deduplication. Becomes task_id.'),
   provider: z.enum(providerIds).describe('Recipient CLI.'),
   initiator_model: z.string().trim().min(1).max(128).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u).optional()
@@ -92,6 +94,7 @@ function viewOptions(provider: Provider, view?: TaskView, parent?: Task) {
 export function continuationBlock(task: Task): string | null {
   if (task.sessionPolicy === 'single-use') return 'single_use_session';
   if (active(task.status)) return 'task_still_running';
+  if (task.round === 1 && task.resumeSessionId && !task.sessionId && !task.continuationError) return 'resume_unconfirmed';
   if (task.continuationError) return task.continuationError;
   if (task.resumeSessionId && task.sessionId && task.sessionId !== task.resumeSessionId) return 'session_mismatch';
   if (task.continuedBy) return 'newer_turn_exists';
@@ -241,8 +244,10 @@ export class Manager {
     } finally { await log?.close(); }
   }
 
-  async start(input: unknown, view?: TaskView) {
-    return this.startNew(input, view);
+  protected approveAttach = approveAttach;
+
+  async start(input: unknown, view?: TaskView, signal?: AbortSignal) {
+    return this.startNew(input, view, undefined, signal);
   }
 
   // Only the authenticated operator may create a user-authored, independent
@@ -263,9 +268,18 @@ export class Manager {
     }, true, target);
   }
 
-  private async startNew(input: unknown, view?: TaskView, from?: TurnTarget) {
+  private async startNew(input: unknown, view?: TaskView, from?: TurnTarget, signal?: AbortSignal) {
     this.checkChild();
     const data = startSchema.parse(input);
+    if (data.provider === 'dsh' && (data.access !== 'read-only' || data.context_mode !== 'clean' || data.web)) throw new Error('DSH only supports clean read-only without web overrides');
+    const attach = data.resume_session_id;
+    if (attach && (from || !['codex', 'antigravity', 'dsh'].includes(data.provider) ||
+        (data.provider === 'dsh') !== attach.startsWith('session-') ||
+        data.context_mode !== 'clean' || data.access !== 'read-only' || data.session_policy !== 'resumable' ||
+        data.context !== undefined || data.session_name || data.prompt.length > 600 ||
+        /[\p{Bidi_Control}\u0000]/u.test(data.prompt))) {
+      throw new Error('Attach requires a matching Codex, Antigravity or DSH identifier, clean, read-only, resumable and a short plain prompt without context or title.');
+    }
     const mode = view ?? (await viewDefaults(this.settings.viewDefaultsPath))[data.provider];
     const display = viewOptions(data.provider, mode);
     assertReadBoundary(data.provider, data.require_verified_read_boundary);
@@ -286,6 +300,12 @@ export class Manager {
     });
     const permissions = taskCapabilities;
     if (!permissions) throw new Error('Model permissions were not resolved.');
+    if (attach) {
+      if (mode === 'native' || /[\p{Cc}\p{Bidi_Control}]/u.test(cwd + modelParameters.model))
+        throw new Error('Invalid attachment display or target.');
+      signal?.throwIfAborted();
+      await this.approveAttach({ id: attach, provider: data.provider, model: data.model, cwd, prompt: data.prompt }, signal);
+    }
     return this.store.locked(async () => {
       let excludedSessionId: string | undefined;
       if (from) {
@@ -306,11 +326,21 @@ export class Manager {
         });
       }
       const tasks = await this.capacity(data.request_id);
+      if (attach) {
+        await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
+          access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities,
+        });
+        // inventory skips finished turns. Check all known roots under the shared admission lock.
+        const existing = (await this.store.recover()).find(t => t.provider === data.provider &&
+          [t.sessionId, t.resumeSessionId].some(id => id?.toLowerCase() === attach));
+        if (existing) throw new Error('Session already managed. Use continue_task on its latest task.');
+      }
+      signal?.throwIfAborted();
       // Concurrent writers must never share a directory or an ancestor directory.
       this.checkWriter(tasks, cwd, data.access);
       const id = data.request_id ?? randomUUID();
       return summary(await this.launch({
-        id, rootId: id, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
+        id, rootId: id, resumeSessionId: attach, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
         access: data.access, contextMode: data.context_mode, model: data.model,
         ...modelParameters,
         ...permissions,

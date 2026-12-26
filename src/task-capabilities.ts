@@ -45,6 +45,7 @@ export function turnPermissions(provider: Provider, input: {
 }
 
 export function validateTaskCapabilities(provider: Provider, capabilities: readonly TaskCapability[] = [], domains: readonly string[] = [], web?: boolean) {
+  if (provider === "dsh" && web) throw new Error("DSH does not support web tools.");
   if (web === false && domains.length) throw new Error('web:false conflicts with shell_network_domains.');
   const supported = platformDescription(provider).optional_task_capabilities;
   for (const capability of capabilities) {
@@ -71,6 +72,7 @@ const webNote = 'On by default for new tasks. Native availability and service ac
 const claudeWeb = { verification: 'native_tool_exposure_tested_service_not_called', note: webNote };
 const codexVerification = 'cli_format_checked_native_tool_run_not_tested';
 const capabilityInfo: Record<Provider, Partial<Record<TaskCapability, Record<string, unknown>>>> = {
+  dsh: {},
   codex: {
     web_search: { tool: 'live web_search', verification: codexVerification, note: webNote },
     shell: { baseline: 'already_present_in_native_exec', enforcement: 'native_sandbox', verification: codexVerification,

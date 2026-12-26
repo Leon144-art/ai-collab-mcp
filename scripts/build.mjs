@@ -129,6 +129,7 @@ try {
   }
   // Keep one copy of the card renderer and Markdown engine in the runtime.
   await writeFile(join(staging, 'replay-parts.json'), JSON.stringify({ navigation, client: safeInlineScript(replayClient) }));
+  await copyFile(join(root, 'src/providers/dsh-readonly.yml'), join(staging, 'dsh-readonly.yml'));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
   await writeFile(join(staging, 'composer.html'), injectGrace(await readFile(join(root, 'src/composer.html'), 'utf8')));
   await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));

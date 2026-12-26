@@ -44,7 +44,7 @@ test('capabilities distinguish instructions, configured tool boundaries and unim
     assert.equal(description.prompt_file_requests, 'instruction_only');
     assert.equal(description.per_file_allowlist.verification, 'not_integrated');
     assert.ok(description.last_checked.version);
-    const command = invocation({ provider, cwd: root, prompt: 'check dispatch', access: 'read-only', contextMode: 'clean' }, { codexBin: 'codex', claudeBin: 'claude', antigravityBin: 'agy' });
+    const command = invocation({ provider, cwd: root, model: provider === 'dsh' ? 'deepseek-official/deepseek-flash' : undefined, prompt: 'check dispatch', access: 'read-only', contextMode: 'clean' }, { dshBin: 'dsh', codexBin: 'codex', claudeBin: 'claude', antigravityBin: 'agy' });
     assert.ok(command.command);
     assert.doesNotThrow(() => parseEvent(provider, '{}'));
   }

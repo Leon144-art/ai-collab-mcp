@@ -2,6 +2,9 @@
   "version": 1,
   "enabled": false,
   "models": {
+    "dsh": {
+      "deepseek-official/deepseek-flash": false
+    },
     "codex": {
       "gpt-6.1-sol": true,
       "gpt-6.2-sol": true

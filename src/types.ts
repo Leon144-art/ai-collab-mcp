@@ -86,7 +86,7 @@ export interface UsageReport {
   source: string;
   scope: 'session' | 'turn_main_loop' | 'last_reported_step';
   report_status: 'interim' | 'final';
-  input_basis: 'includes_cache' | 'excludes_cache';
+  input_basis: 'includes_cache' | 'excludes_cache' | 'unknown';
   model?: string;
   input_tokens?: number;
   output_tokens?: number;

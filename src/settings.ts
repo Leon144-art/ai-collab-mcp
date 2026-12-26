@@ -9,7 +9,7 @@ import { defaultModelPolicyPath } from './model-policy.js';
 declare const __PORTABLE__: boolean;
 const portable = typeof __PORTABLE__ !== 'undefined' && __PORTABLE__;
 
-const cliNames = { codex: 'codex', claude: 'claude', antigravity: 'agy' } satisfies Record<Provider, string>;
+const cliNames = { dsh: 'dsh', codex: 'codex', claude: 'claude', antigravity: 'agy' } satisfies Record<Provider, string>;
 type Binaries = Record<`${Provider}Bin`, string>;
 const variable = (provider: Provider) => 'AI_COLLAB_' + cliNames[provider].toUpperCase() + '_BIN';
 

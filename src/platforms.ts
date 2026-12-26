@@ -68,6 +68,14 @@ const platforms = {
     optional_task_capabilities: ['web_fetch', 'shell'],
     execution_hint: '默认以 --no-server 与 stream-json 运行。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
   },
+  dsh: {
+    adapter:'DeepSeek Harness headless JSON',
+    last_checked:{version:'0.3.0-rc.5',date:'2026-12-26',os:'darwin'},
+    sessions:{resumable:'tested',single_use:'not_integrated',control_operations:[]},
+    file_read_boundary:{enforcement:'none',verification:'not_integrated',scope:'not_limited_to_cwd',note:'Native read-only preset does not isolate file reads.'},
+    per_file_allowlist:{enforcement:'none',verification:'not_integrated'},prompt_file_requests:'instruction_only',
+    optional_task_capabilities:[],execution_hint:'DSH headless read-only, approval never. Native profile and file reads apply. No verified file allowlist.',
+  },
 } satisfies Record<string, PlatformDescription>;
 
 export type Provider = keyof typeof platforms;

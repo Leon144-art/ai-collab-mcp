@@ -170,7 +170,7 @@ const el = selector => document.querySelector(selector);
 const sessions = el('#sessions'), main = el('main'), jump = el('#jump'), statusLine = el('#state');
 const threads = new Map(), turns = new Map();
 const stopped = {failed:'任务失败',cancelled:'已取消',timed_out:'已超时'};
-const names = {claude:'Claude',codex:'Codex',antigravity:'Antigravity'};
+const names = {dsh:'DeepSeek Harness',claude:'Claude',codex:'Codex',antigravity:'Antigravity'};
 const present = value => value != null && value !== '';
 const display = value => typeof value === 'object' ? JSON.stringify(value,null,2) : String(value);
 const duration = ms => !Number.isFinite(ms) ? '' : ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' 秒';

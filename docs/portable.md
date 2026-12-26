@@ -8,6 +8,7 @@
 
 ```sh
 node scripts/client-config.mjs codex
+node scripts/client-config.mjs dsh
 node scripts/client-config.mjs claude
 node scripts/client-config.mjs antigravity
 ```

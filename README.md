@@ -1,6 +1,6 @@
 # AI Collab MCP
 
-通过本地 MCP 服务委派一次任务、取得第二意见或续接原生 CLI 会话。当前支持 Codex、Claude Code 和 Antigravity（`agy`）。可从任意兼容的 MCP 客户端发起，平台与分工由用户选择。
+通过本地 MCP 服务委派一次任务、取得第二意见或续接原生 CLI 会话。当前支持 Codex、Claude Code、Antigravity（`agy`）和 [DeepSeek Harness（`dsh`）](docs/reference.md#deepseek-harness)。可从任意兼容的 MCP 客户端发起，平台与分工由用户选择。
 
 当前为 Beta 阶段。查看[更新记录](CHANGELOG.md)或[升级注意事项](CHANGELOG.md#升级注意事项)。
 
