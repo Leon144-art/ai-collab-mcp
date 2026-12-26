@@ -17,6 +17,7 @@ These changes are in development for the beta. Formal version numbers and releas
 
 ### Interjections & Undo
 
+- [Live cards](docs/reference.md#show_collaboration) now allow interjections by default on eligible turns. Pass `allow_input: false` to keep a card read-only. Sidebar history remains read-only.
 - Add a 5-second undo window before sending in [writable cards](docs/reference.md#card-interjections-and-undo) and the [user interaction entry](docs/reference.md#user-interaction-entry), with **Send now** to skip waiting and `Esc` to cancel while preserving the draft.
 - Support live mid-turn corrections on active public Codex App Server turns. In-turn interjections share the current turn's answer and may increase reasoning usage; unconfirmed deliveries never auto-retry or silently convert into a next turn.
 - Add next-turn permission previews, queued message withdrawal, and withdrawal of unsent silent card notices. Runtime details distinguish requested model, invoked model, and CLI-reported model.

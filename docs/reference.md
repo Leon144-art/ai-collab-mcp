@@ -385,7 +385,11 @@ The Codex and Claude Code paths are verified against official protocols and mock
 
 ### show_collaboration
 
-Attach an inline card to an existing `task_id` in a client with MCP Apps support. Set `allow_input: true` only when the user wants to interject. Supply `initiator_model` if known. Attaching a card does not start a model.
+Attach a live card to an existing `task_id` in a client with MCP Apps support. Supply `initiator_model` if known. Attaching a card does not start a model.
+
+`allow_input` defaults to `true`. Input is available on the latest public turn of a resumable session while it starts or runs, or after it succeeds with a session ID. A single-use session has no input box. Set `allow_input: false` to make just this card read-only. To change modes, attach a new card to the same task. Existing cards keep their setting. Sidebar history always stays read-only.
+
+The card previews next-turn permissions on initial load, turn changes and full refreshes. Streaming updates, history pages and read-only cards skip this check. Sending still requires authorization. See [Card Interjections and Undo](#card-interjections-and-undo) for steering and queued messages.
 
 ```json
 {"task_id":"<task-id>"}

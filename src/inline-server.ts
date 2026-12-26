@@ -37,9 +37,9 @@ export function registerInline(server: McpServer, manager: Manager) {
     return { contents: [{ uri, mimeType, text, _meta: resourceMeta }] };
   });
   const show = server.registerTool('show_collaboration', {
-    description: 'Attach the latest turn of an existing conversation. Reuse visible syncing cards. Reattach once if paused or out of view. Enable input only for requested user interjections.',
+    description: 'Attach the latest turn of an existing conversation. Reuse visible syncing cards. Reattach once if paused or out of view. Interjections are enabled by default. Set allow_input to false for a read-only card.',
     inputSchema: z.strictObject({
-      task_id: uuid, allow_input: z.boolean().optional(),
+      task_id: uuid, allow_input: z.boolean().default(true),
       initiator_model: z.string().trim().min(1).max(128).regex(/^[^\p{Cc}\p{Cf}]+$/u).optional()
         .describe('Current initiating model display name when known. Omit if unknown. Never use a client name.'),
     }),
@@ -49,7 +49,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     try {
       manager.checkChild();
       const key = randomUUID();
-      const task = await (await cards()).attach(key, input.task_id, input.allow_input === true);
+      const task = await (await cards()).attach(key, input.task_id, input.allow_input);
       return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: {
         key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel, editor: editorRoot ? 'vscode' : undefined,
       } } };
