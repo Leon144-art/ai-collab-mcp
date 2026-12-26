@@ -8,7 +8,7 @@ These changes are in development for the beta. Formal version numbers and releas
 
 ### Collaboration & Sessions
 
-- Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Increases require macOS confirmation. Antigravity supports per-turn file and directory requests.
+- Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Increases require macOS confirmation. Antigravity supports per-turn file and directory requests. Claude Code and Codex App Server support selected live prompts.
 - Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.
 - On macOS, [attach an existing Codex, Antigravity or DSH session](docs/reference.md#attach-an-existing-session) after local confirmation. The first reply stays private until the CLI confirms the session ID. An unconfirmed attempt can be retried after it stops.
 - Support initiating collaborations, resuming sessions, and retrieving answers through native **Codex**, **Claude Code**, and **Antigravity (`agy`)** CLIs. Long replies return a section index first for selective retrieval.

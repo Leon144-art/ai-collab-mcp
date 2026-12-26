@@ -31,6 +31,7 @@ export interface PlatformDescription {
 const platforms = {
   codex: {
     adapter: 'official Codex CLI',
+    approvals: { live: 'app_server_read_paths' },
     live_session: { transport: 'app-server', new_sessions: 'native + resumable', sidebar: '协作', live_input: 'turn/steer' },
     last_checked: { version: '0.172.0', date: '2026-11-29', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
@@ -47,6 +48,7 @@ const platforms = {
   },
   claude: {
     adapter: 'official Claude Code CLI',
+    approvals: { live: 'tool_prompts' },
     last_checked: { version: '2.1.332', date: '2026-11-29', os: 'darwin' },
     sessions: { resumable: 'tested', single_use: 'tested', control_operations: ['compact'] },
     file_read_boundary: {

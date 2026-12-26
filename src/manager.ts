@@ -302,7 +302,8 @@ export class Manager {
       const policy = await this.modelPolicy.assertAllowed(data.provider, model, {
         access: data.access, contextMode: data.context_mode, capabilities: data.capabilities,
       });
-      taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer);
+      taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer,
+        data.provider === 'claude' || data.provider === 'codex' ? policy.approval_defaults?.[data.provider] : undefined);
     });
     const permissions = taskCapabilities;
     if (!permissions) throw new Error('Model permissions were not resolved.');

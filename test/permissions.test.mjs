@@ -7,7 +7,10 @@ import { join, resolve } from 'node:path';
 import { Manager } from '../.test-dist/manager.js';
 import { InlineCards } from '../.test-dist/inline.js';
 import { readTargets, verifyTargets } from '../.test-dist/local-dialog.js';
-import { permissionSchema } from '../.test-dist/permissions.js';
+import { launchPermissions, expansion, permissionSchema, permissionMessage } from '../.test-dist/permissions.js';
+import { invocation } from '../.test-dist/providers/index.js';
+import { createReviewDriver } from '../.test-dist/providers/claude-review.js';
+import { createAppDriver } from '../.test-dist/providers/codex-app.js';
 import { fixturePolicy } from './fixtures/model-policy.mjs';
 
 async function setup(t) {
@@ -117,6 +120,95 @@ test('read path grants are literal, bounded and rechecked before spawn',async t=
   await rm(safe);await symlink(path,safe);
   await assert.rejects(verifyTargets(verified),/changed/);
   assert.equal(permissionSchema.safeParse({approved:true}).success,false);
+});
+
+test('session grants survive temporary restrictions, explicit widening prompts once, policy defaults are transport scoped',()=>{
+  const launch=(options,parent,provider='claude')=>launchPermissions(provider,options,parent,undefined,false,'review');
+  const identity={provider:'claude',contextMode:'clean'};
+  const start=launch({capabilities:['shell'],shell_network_domains:['example.com'],access:'workspace-write'});
+  assert.deepEqual(expansion(identity,start),['workspace-write','shell','shell → example.com']);
+  assert.equal(start.approvalMode,'review');
+  const off=launch({access:'read-only',permission_scope:'turn',capabilities:[],approval_mode:'deny'},start);
+  assert.equal(expansion(identity,off,start),undefined);
+  const next=launch({},off);
+  assert.deepEqual(next,start);
+  assert.equal(expansion(identity,next,off),undefined);
+  assert.equal(launch({},undefined,'codex').approvalMode,undefined);
+  assert.throws(()=>launch({approval_mode:'review'},undefined,'codex'),/unavailable/);
+  const changed=launch({web:true},start);
+  assert.deepEqual(expansion(identity,changed,start),['web_search','web_fetch']);
+  assert.deepEqual(launch({},changed),start);
+  const description=permissionMessage(['web_search','shell','native_context'], changed);
+  assert.match(description,/本轮 · web_search/);
+  assert.match(description,/会话 · shell/);
+  assert.match(permissionMessage(['native_context','workspace-write'],changed,'turn'),/会话 · 原生上下文.*\n本轮 · 允许工作区写入/);
+});
+
+test('Claude stdio approval keeps restrictions and grants only this tool input, no session rules',async()=>{
+  const task={provider:'claude',cwd:'/tmp',approvalMode:'review',access:'workspace-write',contextMode:'clean',prompt:'example'};
+  const cli=invocation(task,{claudeBin:'claude'});
+  for(const arg of ['--safe-mode','--restricted','--permission-prompt-tool','stdio'])assert.ok(cli.args.includes(arg));
+  let ask=0;
+  const driver=createReviewDriver(task,cli,async()=>++ask===1);
+  const send=obj=>driver.handle(JSON.stringify(obj));
+  assert.equal(JSON.parse(driver.invocation.input).message.content,cli.input);
+  send({type:'system',subtype:'init',session_id:'local'});
+  const input={file_path:'/tmp/test.txt',content:'local'};
+  const request={type:'control_request',request_id:'id',request:{subtype:'can_use_tool',tool_name:'Write',input,permission_suggestions:[{type:'setMode'}]}};
+  const response=async event=>JSON.parse(event.send??await event.prepare()).response.response;
+  assert.deepEqual(await response(send(request)),{behavior:'allow',updatedInput:input});
+  assert.equal((await response(send({...request,request_id:'new'}))).behavior,'deny');
+  request.request.tool_name='Bash';
+  assert.equal((await response(send(request))).behavior,'deny');
+  assert.equal(ask,2);
+  assert.equal(send({type:'result',result:'ok'}).finish,true);
+});
+
+test('Codex routes scoped current-turn reads only, aborts stale prompts and refuses wider requests',async t=>{
+  const {root,path}=await setup(t);
+  const task={provider:'codex',appServer:true,approvalMode:'review',access:'read-only',contextMode:'native',
+    sessionPolicy:'resumable',cwd:root,model:'fixture-model',resumeSessionId:'thread',prompt:'example'};
+  const cli=invocation(task,{codexBin:'codex'});
+  assert.ok(cli.args.includes('on-request'));
+  let asks=0;
+  const driver=createAppDriver(task,cli,root,async()=>{asks++;return true});
+  const send=obj=>driver.handle(JSON.stringify(obj));
+  const open=JSON.parse(send({id:'init',result:{}}).send.trim().split('\n')[1]).params;
+  assert.equal(open.approvalPolicy,'on-request');
+  assert.equal(open.approvalsReviewer,'user');
+  assert.equal(open.config['features.request_permissions_tool'],true);
+  send({id:'open',result:{thread:{id:'thread'},model:task.model,sandbox:{type:'readOnly'},approvalPolicy:'on-request',approvalsReviewer:'user'}});
+  assert.ok(send({id:'start',result:{turn:{id:'turn'}}}).ready);
+  const request={id:10,method:'item/permissions/requestApproval',params:{threadId:'thread',turnId:'turn',itemId:'item',cwd:root,environmentId:'local'}};
+  const read={fileSystem:{entries:[{access:'read',path:{type:'path',path}}]}};
+  const handle=permissions=>send({...request,params:{...request.params,permissions}});
+  const ok=await handle({network:null,fileSystem:{read:[path],write:null,...read.fileSystem}}).prepare();
+  assert.deepEqual(JSON.parse(ok),{id:10,result:{scope:'turn',permissions:read}});
+  assert.ok(JSON.parse(send({...request,params:{...request.params,turnId:'other'}}).send).error);
+  for(const permissions of [{network:{enabled:true}},{fileSystem:{read:[root],...read.fileSystem}},{fileSystem:{write:[path]}},{fileSystem:{read:['/']}}]){
+    const event=handle(permissions);
+    assert.deepEqual(JSON.parse(event.send??await event.prepare()).result.permissions,{});
+  }
+  assert.equal(JSON.parse(send({...request,method:'item/commandExecution/requestApproval'}).send).result.decision,'decline');
+  const wait=handle(read);
+  driver.close();
+  assert.equal(await wait.prepare(),'');
+  assert.equal(asks,1);
+});
+
+test('optional approval defaults affect supported new sessions only, with a safe explicit override',async t=>{
+  const {m,args,path}=await setup(t);
+  const cfg=JSON.parse(await readFile(path,'utf8'));
+  const save=approval_defaults=>writeFile(path,JSON.stringify({...cfg,approval_defaults}));
+  await save({claude:'review',codex:'review'});
+  // Capture just the launch parameters. No CLI or operating-system dialog.
+  m.launch=async task=>task;
+  assert.equal((await m.start({...args,provider:'claude'})).approval_mode,'review');
+  assert.equal((await m.start({...args,provider:'claude',approval_mode:'deny'})).approval_mode,undefined);
+  assert.equal((await m.start({...args,provider:'codex'})).approval_mode,undefined);
+  assert.equal((await m.start(args)).approval_mode,undefined);
+  await save({claude:'auto'});
+  await assert.rejects(m.start(args),/invalid/);
 });
 
 test('cancelled permission requests do not reserve the target or trigger model work',async t=>{

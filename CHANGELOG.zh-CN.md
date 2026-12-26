@@ -8,7 +8,7 @@
 
 ### 协作与会话
 
-- 实时卡片与发起方 AI 都能申请[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。扩大权限需本人在 macOS 确认。Antigravity 可按文件或目录申请本轮读取。
+- 实时卡片与发起方 AI 都能申请[调整权限与实时审批](docs/zh-CN/reference.md#调整权限与实时审批)。扩大权限需本人在 macOS 确认。Antigravity 可按文件或目录申请本轮读取，Claude Code 和 Codex App Server 支持部分实时审批。
 - 新增 [DeepSeek Harness](docs/zh-CN/reference.md#deepseek-harness) 接入，支持只读任务、续聊和用量显示。
 - macOS 上可以在本机确认后[指定已有会话](docs/zh-CN/reference.md#指定已有会话)，支持 Codex、Antigravity 和 DSH。首次接入需核对原生会话 ID 才显示回复，未确认便结束的任务可重新申请接入。
 - 支持通过 Codex、Claude Code 和 Antigravity（`agy`）发起协作、续聊和获取结果。长回答可先看索引，再按需读取。

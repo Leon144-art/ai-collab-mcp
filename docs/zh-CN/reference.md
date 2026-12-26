@@ -508,11 +508,14 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 在实时卡片里选择由接收方回答，展开「下轮权限」。卡片上的调整默认仅本轮生效，勾选「后续轮次沿用」可保留设置。发起方 AI 也能通过 `start_task` 或 `continue_task` 申请同样的调整。卡片和模型都没有批准入口。侧栏回看、仅同步和同轮插话不会改变权限。
 
-- `access`、`capabilities`、`shell_network_domains` 受 `permission_scope` 控制。工具调用默认沿用到后续轮次（`session`），传 `"turn"` 后下一轮恢复原设置。`web` 和 `read_paths` 始终只管本轮。会话的上下文模式保持不变。
+- `access`、`capabilities`、`shell_network_domains` 和 `approval_mode` 受 `permission_scope` 控制。工具调用默认沿用到后续轮次（`session`），传 `"turn"` 后下一轮恢复原设置。`web` 和 `read_paths` 始终只管本轮。会话的上下文模式保持不变。
 - 新任务以精简上下文、工作区只读和平台默认工具为基础，再应用用户权限上限。使用原生上下文、允许写入、增加工具或命令联网域名、申请额外读取都需要本机 macOS 系统框确认。弹窗显示接收方、工作目录和申请内容。取消、90 秒超时或无法显示弹窗时拒绝，用户策略禁止的操作不能靠弹窗放行。启动失败不会自动重试。
+- `approval_mode` 默认用 `"deny"` 拒绝需要审批的原生请求，CLI 已允许的工具仍能执行。选 `"review"` 后，支持的原生审批请求会交给本人，具体触发时机由 CLI 决定。要让新会话默认启用，可在所有共用配置的客户端更新后，由本人在 `model-policy.json` 顶层增加 `"approval_defaults": {"claude":"review","codex":"review"}`。省略时保留原默认值。未接入的通道显式申请 `review` 会报错。
 - **Antigravity** 保留[后台执行模式](https://antigravity.google/docs/cli/headless/)和原有任务限制。发起或续聊时可传最多 8 个已存在的绝对路径，例如 `"read_paths":["/path/to/feedback.pdf"]`。卡片里每行填一个。确认框列出解析后的真实路径，目录包含所有子目录。仅增加对应的[原生读取规则](https://antigravity.google/docs/permissions/)，保持全局跨目录访问关闭。该设置增加读取范围，不能限制平台原本就能读到的文件。原轮拒绝后无法暂停等待，有可用会话 ID 时可明确再发一轮。接入外部会话后才能申请额外路径。
+- **Claude Code** 通过[标准输入输出](https://code.claude.com/docs/en/cli-reference)逐次处理已启用工具的审批请求，保留 `--restricted`、沙箱和 MCP 限制。原生直接拒绝的操作仍会被拒绝。写入仍需 `workspace-write`，批准仅适用于展示的这次工具调用。
+- **Codex** 仅支持原生可续聊的 [App Server](https://learn.chatgpt.com/docs/app-server#approvals) 会话。选择审批会为该线程启用实验性的 `request_permissions_tool`，审批人设为用户。只接受明确列出的本地读取路径，授权仅限本轮。脱离沙箱执行命令、额外联网、扩大写入范围和整场授权一律拒绝。`codex exec` 与 **DeepSeek Harness** 保持非交互执行。
 
-等待审批时不占任务锁。无需新增轮询、模型调用或常驻服务，只校验明确申请的额外路径，卡片流式更新不重复读取策略。授权到期会限制后续操作，已经读到的内容仍可能留在原生历史中。
+等待审批时不占任务锁。运行中审批计入该轮超时。无需新增轮询、模型调用或常驻服务，只校验明确申请的额外路径，卡片流式更新不重复读取策略。授权到期会限制后续操作，已经读到的内容仍可能留在原生历史中。
 
 ## 会话、历史与用量
 
