@@ -52,7 +52,7 @@
 ### 侧栏回看与公式排版
 
 - **流式排版**　`inline.html` 复用已有预览更新，`markdown-core.mjs` 解析当前已加载正文。进度和错误保留纯文本。验证跨片段语法、重复快照、外链仅在全文加载后激活，以及卡片和回看页的体积。
-- **文件引用**　`file-reference.ts` 解析路径和行列，`file-link.mjs` 负责查看和复制。见[文件引用](reference.md#文件引用)。
+- **文件引用**　`file-reference.ts` 解析路径和行列，`file-link.mjs` 负责查看和复制。`open-reference.ts` 只在显式开启本机定位并收到打开请求时加载。用模拟编辑器验证卡片绑定、路径范围和私聊隔离。见[文件引用](reference.md#文件引用)。
 - **入口发现**　`inline-server.ts` 在客户端初始化后选择工具元数据。Codex 的本地 App Server 在实测中以 `codex-mcp-client` 连接，未声明 UI 扩展。按该名称返回 [OpenAI 全局入口](https://developers.openai.com/plugins/build/extensions#sidebar-apps)所需的 `openai/ui.entrypoints`。CLI 可能使用同一个名称，是否显示入口由宿主决定。[Antigravity](antigravity-replay.md) 保留原有的双能力检查。客户端名称和能力都不能验证用户身份。
 - **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。回看只接受读取操作，不接收输入授权、订阅或实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
 - **读取成本**　发现入口不读取历史。打开页面或刷新目录时，只读可读副本索引末尾最多 32 KiB，最多核对 20 个首轮任务。只有选择会话才定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每次最多读取 8192 个 UTF-16 码元。空闲时无轮询、文件监听或额外端口。

@@ -22,6 +22,7 @@ const sendSchema = z.strictObject({
 export type InlineEvent = z.infer<typeof eventSchema> | z.infer<typeof sendSchema>;
 
 export function registerInline(server: McpServer, manager: Manager) {
+  let editorRoot: string | undefined;
   let inbox: Promise<import('./inline.js').InlineCards> | undefined;
   const cards = () => inbox ??= import('./inline.js').then(({ InlineCards }) => new InlineCards(manager));
   const reply = (value: unknown, isError = false) => ({
@@ -48,7 +49,9 @@ export function registerInline(server: McpServer, manager: Manager) {
       manager.checkChild();
       const key = randomUUID();
       const task = await (await cards()).attach(key, input.task_id, input.allow_input === true);
-      return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: { key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel } } };
+      return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: {
+        key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel, editor: editorRoot ? 'vscode' : undefined,
+      } } };
     } catch (e) { return reply(diagnostic(e), true); }
   });
   const handle = async (input: InlineEvent, extra: { signal: AbortSignal }) => {
@@ -80,6 +83,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     const agyGlobal = extensions?.['io.modelcontextprotocol/ui'] && agy && 'entrypoints' in agy &&
       Array.isArray(agy.entrypoints) && agy.entrypoints.includes('global');
     if (!codex && !agyGlobal) return;
+    editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
     const resourceUri = 'ui://ai-collab/replay-v3.html';
     const title = '协作回看';
     const annotations = { readOnlyHint: true, openWorldHint: false };
@@ -108,6 +112,21 @@ export function registerInline(server: McpServer, manager: Manager) {
       return { content: [{ type: 'text', text: '请在协作回看页面选择公开会话。' }] };
     });
     let reader: Promise<import('./replay.js').Replay> | undefined;
+    // Local opt-in only. App-only visibility and random card keys do not
+    // authenticate a human. Keep this action separate from read-only replay.
+    if (editorRoot) server.registerTool('open_file_reference', {
+      description: 'Open a cited project file in VS Code on a user click.',
+      inputSchema: z.strictObject({ key: uuid, task: uuid, href: z.string().min(1).max(4096), replay: z.boolean() }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }, _meta: appOnly,
+    }, async (input, extra) => {
+      try {
+        manager.checkChild();
+        const binding = input.replay ? await reader : await inbox;
+        if (!binding || !editorRoot) throw Error('Missing card');
+        await binding.openReference(input.key, input.task, input.href, editorRoot, extra.signal);
+        return reply({ opened: true });
+      } catch { return reply('无法在编辑器中打开该位置。', true); }
+    });
     server.registerTool('replay_event', {
       description: 'Internal read-only history navigation. Never call from a model.',
       inputSchema: z.strictObject({
@@ -117,7 +136,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     }, async (input, extra) => {
       try {
         manager.checkChild();
-        reader ??= import('./replay.js').then(({ Replay }) => new Replay(manager));
+        reader ??= import('./replay.js').then(({ Replay }) => new Replay(manager, !!editorRoot));
         const replay = await (await reader).handle(input, extra.signal);
         return { content: [{ type: 'text', text: '已读取协作回看数据。' }], _meta: { replay } };
       } catch (e) { return reply(diagnostic(e), true); }

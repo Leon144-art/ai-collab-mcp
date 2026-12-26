@@ -37,7 +37,11 @@ export class Replay {
   // prevent either interface from using keys minted for the other.
   private readonly cards: InlineCards;
   private readonly listKey = randomUUID();
-  constructor(private readonly manager: Manager) { this.cards = new InlineCards(manager); }
+  constructor(private readonly manager: Manager, private readonly editor = false) { this.cards = new InlineCards(manager); }
+
+  openReference(key: string, id: string, href: string, root: string, signal: AbortSignal) {
+    return this.cards.openReference(key, id, href, root, signal);
+  }
 
   private async list(signal: AbortSignal) {
     const { store } = this.manager;
@@ -74,7 +78,8 @@ export class Replay {
       if (!tail.rootId || !Number.isSafeInteger(tail.round) || tail.round < 1) throw new Error('会话标识不完整。');
       const turn = await this.cards.handle({ action: 'sync', key: binding, task: tail.id }, signal);
       if (!('id' in turn) || turn.next) throw new Error('会话已更新，请重新打开。');
-      return { card: { key: binding, task: tail.id, initiator: tail.initiatorModel }, root: tail.rootId, turn };
+      return { card: { key: binding, task: tail.id, initiator: tail.initiatorModel,
+        editor: this.editor ? 'vscode' : undefined }, root: tail.rootId, turn };
     }
     return this.cards.handle({ action, task, key, index, offset }, signal);
   }

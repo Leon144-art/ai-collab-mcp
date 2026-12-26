@@ -35,6 +35,15 @@ export class InlineCards {
   private readonly cards = new Map<string, Card>();
   constructor(private readonly manager: Manager) {}
 
+  async openReference(key: string, id: string, href: string, root: string, signal: AbortSignal) {
+    const card = this.cards.get(key);
+    if (!card) throw Error('Unknown card');
+    const task = await this.manager.store.read(id, card.root, false);
+    if (task.privateTurn || task.status !== 'completed' || !task.result) throw Error('No public answer');
+    const { openReference } = await import('./open-reference.js');
+    await openReference(root, task.cwd, task.result, href, signal);
+  }
+
   async attach(key: string, id: string, input: boolean | 'replay') {
     const { store } = this.manager;
     const anchor = await store.read(id, undefined, false);

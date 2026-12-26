@@ -396,11 +396,17 @@ function setPlain(row,value,arriving){
 function setMarkdown(row,arriving){
   const raw=row.raw,complete=row.complete;
   const allowLinks=complete&&!!caps.openLinks;
-  if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks&&row.renderedComplete===complete)return;
+  const editorKey=card?.editor==='vscode'&&row.status==='completed'?card.key:null;
+  if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks&&row.renderedComplete===complete&&row.editorKey===editorKey)return;
   try{
     renderAnswer??=loadRenderer();
     renderAnswer(row.body,raw,{
-      loadTex,partial:!complete,reuse:row.mode==='markdown',
+      loadTex,partial:!complete,reuse:row.mode==='markdown'&&row.editorKey===editorKey,
+      openFile:editorKey?async href=>{
+        if(closed||editorKey!==card?.key||rows.get(row.id)!==row)throw Error();
+        const r=await request('tools/call',{name:'open_file_reference',arguments:{key:editorKey,task:row.id,href,replay:!!replay}});
+        if(r.isError)throw Error();
+      }:undefined,
       canOpenLink:()=>allowLinks,
       openLink:openExternalLink,
       jumpToNote:jumpInsideStream,
@@ -409,6 +415,7 @@ function setMarkdown(row,arriving){
     row.renderedRaw=raw;
     row.renderedComplete=complete;
     row.linksEnabled=allowLinks;
+    row.editorKey=editorKey;
     if(arriving)appear(row.body);
   }catch{
     setPlain(row,raw,arriving);
