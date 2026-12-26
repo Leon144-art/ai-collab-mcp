@@ -1,0 +1,51 @@
+<style>
+body{
+  --gap:clamp(16px,2.8vw,36px);
+  display:grid;grid-template-columns:clamp(238px,26vw,340px) minmax(0,1fr);
+  height:100dvh;padding:0;color:var(--ink);background:var(--paper);
+}
+#library{padding:var(--gap) 14px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--hair);background:color-mix(in srgb,var(--ink) 3%,var(--paper))}
+#library h1{font-size:18px;letter-spacing:-.4px;margin:0 8px 3px;font-weight:620}
+#library p{font-size:12px;color:var(--muted);margin:0 8px}
+#lookup{display:flex;gap:9px;margin:20px 8px 0}
+#lookup input{font:inherit;color:inherit;border:1px solid var(--hair);border-radius:8px;min-width:0;flex:1;padding:7px 9px;background:var(--paper)}
+#lookup button,#reload{color:var(--accent);font-size:12px}
+#lookup button:hover,#reload:hover{text-decoration:underline;text-underline-offset:3px}
+#library h2{font-size:12px;color:var(--muted);font-weight:500;margin:24px 8px 8px;display:flex;justify-content:space-between;gap:8px}
+#library #reader-status:not(:empty){margin:4px 8px 12px;overflow-wrap:anywhere}
+#recent{overflow:auto;scrollbar-width:thin;padding:5px;min-height:0}
+#recent button{display:grid;gap:4px;text-align:left;width:100%;padding:11px 10px;border-radius:9px}
+#recent button+button{margin-top:4px}
+#recent b,#recent span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#recent b{font-weight:530}
+#recent span{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#recent button:hover{background:var(--hair)}
+#recent button[aria-current=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+#reader-empty{margin:auto;padding:var(--gap);color:var(--muted);text-align:center}
+body:not([data-reading]) #card,body[data-reading] #reader-empty,#editor{display:none}
+#card{border:0;border-radius:0;display:flex;flex-direction:column;min-height:0;padding:var(--gap);width:min(100%,1000px);justify-self:center}
+#history{min-height:0;flex:1;margin-top:22px}
+#stream{height:100%;margin:0}
+#note:not(:empty){color:var(--muted);overflow-wrap:anywhere;margin-top:12px}
+@media(max-width:690px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  #library{border-right:0;border-bottom:1px solid var(--hair);padding:14px 10px 6px}
+  #lookup{margin-top:12px}
+  #library h2{margin:12px 8px 3px}
+  #recent{display:flex;gap:4px;overflow:auto}
+  #recent button{flex:none;width:min(72vw,236px)}
+  #recent button+button{margin-top:0}
+}
+</style>
+<aside id="library" aria-label="会话目录">
+  <h1>协作回看</h1>
+  <p>只读 · 手动刷新</p>
+  <div id="lookup" role="search">
+    <input type="text" id="lookup-id" placeholder="完整会话或任务 ID" aria-label="完整会话或任务 ID" autocomplete="off" spellcheck="false" maxlength="64">
+    <button id="lookup-open" disabled>打开</button>
+  </div>
+  <h2>最近创建<button id="reload" disabled>刷新列表</button></h2>
+  <p id="reader-status" role="status">正在连接…</p>
+  <nav id="recent" aria-label="最近创建的公开会话"></nav>
+</aside>
+<div id="reader-empty">选择会话或输入完整 ID 查看记录</div>

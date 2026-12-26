@@ -35,16 +35,18 @@ export class InlineCards {
   private readonly cards = new Map<string, Card>();
   constructor(private readonly manager: Manager) {}
 
-  async attach(key: string, id: string, input: boolean) {
+  async attach(key: string, id: string, input: boolean | 'replay') {
     const { store } = this.manager;
-    const t = await store.displayTail(await store.read(id, undefined, false));
+    const anchor = await store.read(id, undefined, false);
+    if (input === 'replay' && anchor.privateTurn) throw new Error('私聊请使用独立交互入口。');
+    const t = await store.displayTail(anchor, input !== 'replay');
     if (t.privateTurn) throw new Error('私聊请使用独立交互入口。');
     if (this.cards.size >= limit) {
       const old = [...this.cards].find(([, c]) => !c.busy && !c.pending && !c.waiting);
       if (!old) throw new Error('打开的卡片过多。');
       this.cards.delete(old[0]);
     }
-    this.cards.set(key, { root: t.rootId, input, version: 0 });
+    this.cards.set(key, { root: t.rootId, input: input === true, version: 0 });
     return t;
   }
 

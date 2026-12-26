@@ -68,4 +68,54 @@ export function registerInline(server: McpServer, manager: Manager) {
     inputSchema: sendSchema, _meta: appOnly,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, handle);
+
+  // Antigravity CLI ignores visibility. Only advertise the standalone view
+  // to a host which negotiated both MCP Apps and the global entrypoint.
+  server.server.oninitialized = () => {
+    const extensions = server.server.getClientCapabilities()?.extensions;
+    const ui = extensions?.['com.google.antigravity/ui'];
+    if (!extensions?.['io.modelcontextprotocol/ui'] || !ui || !('entrypoints' in ui) ||
+        !Array.isArray(ui.entrypoints) || !ui.entrypoints.includes('global')) return;
+    server.server.oninitialized = undefined;
+    const resourceUri = 'ui://ai-collab/replay-v1.html';
+    const title = '协作回看';
+    const annotations = { readOnlyHint: true, openWorldHint: false };
+    server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async () => {
+      manager.checkChild();
+      const [card, parts] = await Promise.all([
+        readFile(new URL('./inline.html', import.meta.url), 'utf8'),
+        readFile(new URL('./replay-parts.json', import.meta.url), 'utf8'),
+      ]);
+      const { navigation, client } = JSON.parse(parts);
+      const text = card.replace('<!-- replay-navigation -->', () => navigation)
+        .replace('/* replay-client */', () => client);
+      return { contents: [{ uri: resourceUri, mimeType, text, _meta: resourceMeta }] };
+    });
+    server.registerTool('replay_collaboration', {
+      title, description: 'Open read-only collaboration history from Plugins.',
+      inputSchema: z.strictObject({}), annotations,
+      _meta: {
+        ui: { resourceUri, visibility: ['app'] },
+        'com.google.antigravity/ui': { entrypoints: [{ type: 'global', title }] },
+      },
+    }, async () => {
+      manager.checkChild();
+      return { content: [{ type: 'text', text: '请在协作回看页面选择公开会话。' }] };
+    });
+    let reader: Promise<import('./replay.js').Replay> | undefined;
+    server.registerTool('replay_event', {
+      description: 'Internal read-only history navigation. Never call from a model.',
+      inputSchema: z.strictObject({
+        action: z.enum(['list', 'open', ...eventSchema.shape.action.exclude(['sync']).options]),
+        task: uuid.optional(), key: uuid.optional(), index: eventSchema.shape.index, offset: eventSchema.shape.offset,
+      }), annotations, _meta: appOnly,
+    }, async (input, extra) => {
+      try {
+        manager.checkChild();
+        reader ??= import('./replay.js').then(({ Replay }) => new Replay(manager));
+        const replay = await (await reader).handle(input, extra.signal);
+        return { content: [{ type: 'text', text: '已读取协作回看数据。' }], _meta: { replay } };
+      } catch (e) { return reply(diagnostic(e), true); }
+    });
+  };
 }

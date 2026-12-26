@@ -29,6 +29,10 @@
 
 ## 一次协作
 
+在 Codex 侧栏保留协作记录时，先确认允许使用原生上下文，再用 `context_mode:"native"` 新建可续聊的 Codex 任务。[App Server](docs/reference.md#codex-原生协作) 会自动归入「协作」分组。运行中可通过有输入权限的卡片插话。默认的 `clean` 和已有会话沿用原路径。
+
+支持独立 MCP Apps 入口的 Antigravity App 可从 [Plugins → 协作回看](docs/antigravity-replay.md) 查看公开记录。
+
 用户已明确本次的平台和模型时直接沿用，缺少选择时先问。只传任务与必要材料，父聊天不会自动转发。默认 `read-only` 限制写入，不能保证接收方只读指定文件。独立评审前先检查[信息边界](docs/collaboration-workflow.md)和[实际权限](docs/reference.md#上下文和权限)。
 
 | 目的 | 工具 | 使用要点 |

@@ -104,6 +104,13 @@ try {
     throw new Error('Failed to inject inline card bundles.');
   }
   await writeFile(join(staging, 'inline.html'), renderedCard);
+  const navigation = await readFile(join(root, 'src/replay.html'), 'utf8');
+  const replayClient = await readFile(join(root, 'src/replay-client.js'), 'utf8');
+  if (!renderedCard.includes('<!-- replay-navigation -->') || !renderedCard.includes('/* replay-client */')) {
+    throw new Error('Missing replay placeholders.');
+  }
+  // Keep one copy of the card renderer and Markdown engine in the runtime.
+  await writeFile(join(staging, 'replay-parts.json'), JSON.stringify({ navigation, client: safeInlineScript(replayClient) }));
   await copyFile(join(root, 'src/viewer.html'), join(staging, 'viewer.html'));
   await writeFile(join(staging, 'composer.html'), injectGrace(await readFile(join(root, 'src/composer.html'), 'utf8')));
   await copyFile(join(root, 'src/session-panel.html'), join(staging, 'session-panel.html'));

@@ -72,7 +72,7 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 ### 从 Antigravity 发起 Codex 协作
 
-在 Antigravity 中按[接入客户端](#接入客户端)合并 `node scripts/client-config.mjs antigravity` 输出的配置。接收任务的是 Codex，运行 MCP 服务的机器需要安装并登录 Codex CLI。由用户按[模型开关](#模型开关)放行目标型号，再用 `get_collaboration_guidance({"topic":"targets","recipient":"codex"})` 核对许可。Antigravity 会隐藏仅供卡片调用的两个工具，正常使用无需手动调用它们。
+在 Antigravity 中按[接入客户端](#接入客户端)合并 `node scripts/client-config.mjs antigravity` 输出的配置。接收任务的是 Codex，运行 MCP 服务的机器需要安装并登录 Codex CLI。由用户按[模型开关](#模型开关)放行目标型号，再用 `get_collaboration_guidance({"topic":"targets","recipient":"codex"})` 核对许可。Antigravity App 可隐藏仅供页面调用的工具，CLI 仍可能列出这些工具。请勿从对话直接调用页面内部接口。支持独立入口的 App 可在 [Plugins → 协作回看](antigravity-replay.md) 选择公开历史。
 
 用户要求在对话里查看评审时，发起方可用以下参数调用 [`start_task`](#start_task)。将占位符换成用户选定的型号和实际项目目录。
 

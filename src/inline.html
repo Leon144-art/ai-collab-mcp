@@ -172,6 +172,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
   @keyframes pulse{50%{opacity:.45}}
 }
 </style>
+<!-- replay-navigation -->
 <div id="card">
 <header>
   <div id="model"><span id="sender">协作对话</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-5-5 5 5-5 5"/></svg><span id="receiver"></span></div>
@@ -290,6 +291,7 @@ function request(method,params) {
 let replay;
 /* replay-client */
 async function eventCall(action,args={}) {
+  if(replay)return replay.read(action,args);
   const name=['send','withdraw','clear'].includes(action)?'inline_message':'inline_event';
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   const text=r.content?.[0]?.text;
@@ -733,6 +735,7 @@ function render(t) {
   const status=labels[t.status]||t.status;
   if(state.textContent!==status){state.textContent=status;if(!first)appear(state)}
   state.className=running?'live':t.status==='completed'?'done':'failed';
+  if(replay)return;
   if(t.permissions||preview?.id!==t.id)showPermissions(t);
   withdraw.hidden=!t.pending&&!t.noticeId;
   withdraw.textContent=t.pending?'撤回排队':'撤回同步';
@@ -743,7 +746,7 @@ function render(t) {
   else if(!idleAt)idleAt=Date.now();
 }
 function wake(){
-  if(closed)return;
+  if(replay||closed)return;
   if(state.className==='paused'){
     state.textContent='同步中';
     state.className='';
@@ -935,6 +938,7 @@ addEventListener('message',e=>{
     }
     if(closed)return;
     if(method==='ui/notifications/host-context-changed')applyHostContext(params);
+    else if(replay)return; // A standalone reader never accepts a live card binding.
     else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
     else if(method==='ui/notifications/tool-cancelled'&&!card){
       state.textContent='已取消';state.className='failed';
@@ -956,9 +960,10 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
   if(closed)return;
   caps=result.hostCapabilities||{};
   applyHostContext(result.hostContext);
-  if(!hasTextCap(caps.updateModelContext))to.value='b';
+  if(!replay&&!hasTextCap(caps.updateModelContext))to.value='b';
   for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,row.raw,false,row.raw.length>=row.total);
   notify('ui/notifications/initialized');
+  if(replay){replay.start();return}
   let previous=0;
   if(typeof ResizeObserver==='function'){
     resize=new ResizeObserver(()=>{
@@ -968,6 +973,6 @@ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',
     });
     resize.observe(document.body);
   }
-}).catch(e=>{if(!closed){state.textContent='连接失败';note.textContent=e.message}});
+}).catch(e=>{if(!closed){state.textContent='连接失败';note.textContent=e.message;replay?.fail(e.message)}});
 </script>
 </html>

@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { parseHTML } from 'linkedom/worker';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+const agy = 'com.google.antigravity/ui';
+const apps = 'io.modelcontextprotocol/ui';
+async function connect(t, extensions, child = false) {
+  const dir = await mkdtemp(join(tmpdir(), 'agy-replay-'));
+  const client = new Client({ name: 'replay-fixture', version: '1' }, { capabilities: { extensions } });
+  t.after(async () => { await client.close(); await rm(dir, { recursive: true, force: true }); });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.js')],
+    env: { AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0' } }));
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  const event = async args => {
+    const result = await call('replay_event', args);
+    assert.ok(!result.isError, result.content[0].text);
+    assert.deepEqual(result.content, [{ type: 'text', text: '已读取协作回看数据。' }]);
+    return result._meta.replay;
+  };
+  return { dir: join(dir, '.scopes', 'scope-fixture'), client, call, event };
+}
+const globalUI = { [apps]: {}, [agy]: { entrypoints: ['aux_pane', 'global', 'file'] } };
+
+test('replay is only registered for negotiated global views and never serves workers', async t => {
+  for (const capabilities of [{ [apps]: {} }, { [agy]: globalUI[agy] }, { [apps]: {}, [agy]: { entrypoints: ['aux_pane'] } }]) {
+    const { client } = await connect(t, capabilities);
+    assert.ok(!(await client.listTools()).tools.some(tool => tool.name.includes('replay')));
+    assert.ok(!(await client.listResources()).resources.some(r => r.uri.includes('replay')));
+  }
+  const { call } = await connect(t, globalUI, true);
+  for (const [tool, args] of [['replay_collaboration', {}], ['replay_event', { action: 'list' }]]) {
+    assert.equal((await call(tool, args)).isError, true);
+  }
+});
+
+async function record(dir, id, extra = {}) {
+  await mkdir(join(dir, id), { recursive: true });
+  await writeFile(join(dir, id, 'task.json'), JSON.stringify({
+    id, rootId: id, round: 1, provider: 'codex', sessionName: '读图记录', model: 'fixture',
+    createdAt: '2026-02-04T00:00:00.000Z', status: 'completed', prompt: '提问', result: '**完成**',
+    sessionId: 'native-secret', steerKey: 'endpoint-secret', ...extra,
+  }));
+}
+const link = id => '- [untrusted label](' + id + '/README.md)\n';
+
+test('replay scans only recent candidates, respects scope and isolates private content and writable cards', async t => {
+  const { client, dir, call, event } = await connect(t, globalUI);
+  const tools = (await client.listTools()).tools;
+  const entry = tools.find(tool => tool.name === 'replay_collaboration');
+  assert.deepEqual(entry._meta[agy].entrypoints, [{ type: 'global', title: '协作回看' }]);
+  assert.equal(tools.find(tool => tool.name === 'show_collaboration')._meta[agy], undefined);
+  for (const tool of [entry, tools.find(tool => tool.name === 'replay_event')]) {
+    assert.deepEqual(tool._meta.ui.visibility, ['app']);
+    assert.equal(tool.annotations.readOnlyHint, true);
+  }
+  assert.ok(!(await call(entry.name, {})).isError);
+  assert.ok((await call(entry.name, { allow_input: true })).isError);
+  assert.match((await event({ action: 'list' })).notice, /暂无/);
+  const records = join(dir, 'conversations'), index = join(records, 'README.md');
+  await mkdir(index, { recursive: true });
+  assert.match((await event({ action: 'list' })).notice, /无法读取/);
+  await rm(index, { recursive: true });
+  const ids = Array.from({ length: 10 }, () => randomUUID());
+  const [root] = ids, other = randomUUID(), outside = randomUUID();
+  for (const [i, id] of ids.entries()) {
+    await record(dir, id, { rootId: root, round: i + 1, parentId: ids[i-1], continuedBy: ids[i+1],
+      ...(i === 8 ? { privateTurn: true, prompt: 'private-secret', result: 'private-secret', sessionName: 'private-secret',
+        interjections: [{ source: 'user', prompt: 'private-secret' }] } : {}),
+      ...(i === 9 ? { result: 'x'.repeat(8192) + 'final' } : {}) });
+  }
+  await record(dir, other);
+  await record(resolve(dir, '../..'), outside);
+  await writeFile(index, link(other) + 'x'.repeat(33000) + '\n' + link(outside) + link(ids[8]) + link(root));
+  const list = await event({ action: 'list' });
+  assert.deepEqual(list.items.map(item => item.id), [root]);
+  assert.doesNotMatch(JSON.stringify(list), /untrusted|secret|提问/);
+  assert.match(list.notice, /不可用/);
+  const open = { action: 'open', key: list.key, task: root };
+  for (const args of [{ ...open, task: ids[8] }, { ...open, task: outside }, { ...open, key: randomUUID() }]) {
+    assert.ok((await call('replay_event', args)).isError);
+  }
+  const { card, turn } = await event(open);
+  assert.equal(turn.id, ids[9]);
+  assert.equal(turn.canSend, false);
+  assert.doesNotMatch(JSON.stringify(turn), /secret/);
+  assert.ok(!(await readdir(join(dir, root))).includes('.tail-v1'));
+  const binding = { key: card.key, task: card.task };
+  const { turns } = await event({ ...binding, action: 'earlier' });
+  assert.equal(turns.length, 4);
+  assert.equal(turns[0].prompt, '私聊内容已隐藏');
+  assert.doesNotMatch(JSON.stringify(turns), /secret/);
+  assert.equal((await event({ ...binding, action: 'more', offset: 8192 })).text, 'final');
+  for (const args of [{ action: 'request', task: ids[8] }, { action: 'runtime', task: other }, { action: 'sync' },
+    { action: 'earlier', revision: 'poll' }, { action: 'send', prompt: 'denied' }, { action: 'clear' }, { action: 'withdraw' }]) {
+    assert.ok((await call('replay_event', { ...binding, ...args })).isError);
+  }
+  assert.ok((await call('inline_event', { ...binding, action: 'sync' })).isError);
+  assert.ok((await call('inline_message', { ...binding, action: 'send', prompt: 'denied' })).isError);
+  const live = (await call('show_collaboration', { task_id: ids[9], allow_input: true }))._meta.card;
+  assert.ok((await call('replay_event', { key: live.key, task: live.task, action: 'earlier' })).isError);
+  for (let i = 0; i < 33; i++) await event({ ...open, task: other });
+  assert.ok(!(await call('inline_event', { key: live.key, task: live.task, action: 'runtime' })).isError);
+  await writeFile(index, link(root) + Array.from({ length: 20 }, () => link(randomUUID())).join(''));
+  assert.deepEqual((await event({ action: 'list' })).items, []);
+});
+
+test('standalone iframe renders the selected record, ignores card notifications and stays idle', async t => {
+  const { client, dir, call } = await connect(t, globalUI);
+  const root = randomUUID();
+  await record(dir, root, { sessionName: '<b>标题</b>', interjections: [{ source: 'card', prompt: '补充要求' }] });
+  await mkdir(join(dir, 'conversations'));
+  await writeFile(join(dir, 'conversations', 'README.md'), link(root));
+  const uri = (await client.listTools()).tools.find(tool => tool.name === 'replay_collaboration')._meta.ui.resourceUri;
+  const resource = (await client.readResource({ uri })).contents[0];
+  assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+  assert.ok(Buffer.byteLength(resource.text) < 10 * 1024 * 1024);
+  const { document, Event } = parseHTML(resource.text);
+  const sent = [], timers = new Map();
+  let receive, timer = 0;
+  const parent = { postMessage(message) { sent.push(JSON.parse(JSON.stringify(message))); } };
+  const deliver = data => receive({ source: parent, data: { jsonrpc: '2.0', ...data } });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const answer = async action => {
+    const msg = sent.shift();
+    assert.equal(msg.method, 'tools/call');
+    assert.equal(msg.params.name, 'replay_event');
+    assert.equal(msg.params.arguments.action, action);
+    deliver({ id: msg.id, result: await call(msg.params.name, msg.params.arguments) });
+    await flush();
+  };
+  runInNewContext(document.querySelector('script').textContent, {
+    document, parent, addEventListener(type, fn) { if (type === 'message') receive = fn; },
+    setTimeout(fn) { timers.set(++timer, fn); return timer; }, clearTimeout(id) { timers.delete(id); },
+    matchMedia: () => ({ matches: true, addEventListener() {} }),
+  });
+  const init = sent.shift();
+  assert.equal(init.method, 'ui/initialize');
+  deliver({ id: init.id, result: { hostCapabilities: {} } });
+  await flush();
+  assert.equal(sent.shift().method, 'ui/notifications/initialized');
+  await answer('list');
+  deliver({ method: 'ui/notifications/tool-result', params: { _meta: { card: { key: randomUUID(), task: root } } } });
+  const button = document.querySelector('#recent button');
+  assert.equal(button.querySelector('b').textContent, '<b>标题</b>');
+  button.click();
+  await answer('open');
+  assert.equal(button.getAttribute('aria-current'), 'true');
+  assert.equal(document.querySelector('#turns .body strong').textContent, '完成');
+  assert.match(document.querySelector('#turns').textContent, /卡片插话.*补充要求/);
+  assert.equal(document.querySelector('#editor').inert, true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(sent.length, 0);
+  assert.equal(timers.size, 0);
+  document.getElementById('refresh').click();
+  await answer('open');
+  assert.equal(sent.length, 0);
+  assert.equal(timers.size, 0);
+});
