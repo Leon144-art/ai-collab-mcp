@@ -12,7 +12,7 @@ Currently in Beta. See the [Changelog](CHANGELOG.md) and [Upgrade Notes](CHANGEL
 
 - **CLI credentials.** Each recipient uses its configured local account and billing. [DSH setup](docs/reference.md#deepseek-harness) covers saved credentials and the API key option.
 - **Session control.** Use `continue_task` for follow-ups and adjust `effort` where supported. On macOS you can also [attach an existing session](docs/reference.md#attach-an-existing-session) after local confirmation.
-- **Conversation views.** Follow progress and tool calls in an inline card, open **协作回看** (Collaboration Replay) in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
+- **Conversation views.** Follow progress and tool calls in an inline card, open **Collaboration history** (协作回看) in Codex or Antigravity, or use the local read-only web viewer. On macOS you can also watch Antigravity in Terminal.
 - **User controls.** Set model and tool limits in `model-policy.json`. The collaboration starts read-only by default. Undo a send within five seconds, steer an active public Codex App Server turn, or take over with `npm run interact`.
 
 ## Quick Start
@@ -39,6 +39,8 @@ To build a standalone distributable bundle, run `npm run portable -- ../ai-colla
 Native login directories, system proxies, and CA certificates are preserved, and auth variables are filtered per recipient platform. If you use a custom gateway requiring extra environment variables, see [CLI Environment and Diagnostics](docs/reference.md#cli-environment-and-diagnostics). Avoid pasting credentials into prompts or context—normal Q&A is saved verbatim.
 
 Optional features include [User Permission Limits](docs/reference.md#user-permission-limits) and [History Scopes & Per-Conversation Cleanup](docs/reference.md#history-scopes-and-per-conversation-cleanup). By default, existing policy and shared history paths are used. Preview cleanup locally with `npm run history -- <conversation-id>` before confirming archive or deletion.
+
+**Interface language.** The default is Simplified Chinese. For English, run `node scripts/client-config.mjs codex en` or set `AI_COLLAB_LOCALE=en` in the existing server environment. Reload the server and reopen the card. See [Interface language](docs/reference.md#interface-language) for other clients and automatic selection.
 
 ## Running a Collaboration
 

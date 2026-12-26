@@ -8,6 +8,8 @@
 
 若以插件方式安装，项目根目录和独立运行包同时提供标准 `mcp.json` 与原生 `mcp_config.json`，由加载器选择其一。已配置独立服务时不要重复安装。可在插件目录用 `agy plugin validate .` 核对服务声明。该检查无法确认桌面菜单是否已加载。
 
+插件入口和页面共用[界面语言](reference.md#界面语言)。设置 `AI_COLLAB_LOCALE=en` 后，入口显示为 **Plugins → Collaboration history**。重新加载原服务并打开页面即可，历史记录保留在原处。
+
 ## 入口声明
 
 [Antigravity 的 MCP Apps 文档](https://antigravity.google/docs/mcp-apps.md)规定左栏全页使用 `global`，打开时工具参数为 `{}`。Antigravity 接入需要同时声明 `io.modelcontextprotocol/ui` 和 `com.google.antigravity/ui` 的 `global` 能力。仅有标准卡片能力时不会注册这个入口。聊天里的 `show_collaboration` 仍然可用。

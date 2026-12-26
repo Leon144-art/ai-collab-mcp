@@ -91,9 +91,25 @@ The repository ships `plugin.json`, `mcp.json`, and Antigravity's native `mcp_co
 
 After connecting, confirm discovery of the seven conversation tools: `get_collaboration_guidance`, `start_task`, `get_task`, `continue_task`, `cancel_task`, `control_session`, and `show_collaboration`. Two internal card tools (`inline_event`, `inline_message`) and, on hosts supporting [Sidebar Collaboration Replay](#sidebar-collaboration-replay), two replay tools (`replay_collaboration`, `replay_event`) are also registered; hosts may hide these app-only tools and models should not call them.
 
+### Interface language
+
+Choose a language for each MCP server. The setting covers tool titles, the inline card, sidebar history, local viewer, interaction controls and attachment confirmation. The plugin uses the same server. It does not translate conversation text, file names, tool output or upstream errors. Model selection, the native Codex thread group and saved conversations stay unchanged.
+
+| `AI_COLLAB_LOCALE` | Result |
+| --- | --- |
+| `zh-CN` or unset | Simplified Chinese, including **协作回看** |
+| `en` | English, including **Collaboration history** |
+| `auto` | Check the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG` in the server process. English tags such as `en_US.UTF-8` select English. Other or missing values fall back to Simplified Chinese. The desktop client's own language may differ. |
+
+For a new setup, append the language to the configuration command, for example `node scripts/client-config.mjs antigravity en`. The same option works with `codex`, `claude` and `dsh`. The command prints a snippet and never writes client settings.
+
+For an existing setup, add only the variable to the `ai-collab` server's `env`. In Codex TOML, put `AI_COLLAB_LOCALE = "en"` under `[mcp_servers.ai-collab.env]`. In JSON, add `"AI_COLLAB_LOCALE": "en"` inside the existing `env` object. Preserve other variables. Reload the MCP server and open a new card or reopen the sidebar. An already open page keeps its language. Start a separate operator window with `AI_COLLAB_LOCALE=en npm run interact -- <task_id>` in a POSIX shell.
+
+Servers using different languages can share the same history. Read-only browser windows are reused within each language. A language change never starts a model.
+
 ### Starting a Codex Collaboration from Antigravity
 
-Merge the output of `node scripts/client-config.mjs antigravity` into Antigravity per [Connecting Clients](#connecting-clients). Because Codex is the recipient, install and sign in to Codex CLI on the machine running the MCP server, enable the target Codex model in your [Model Allowlist](#model-allowlist), and verify with `get_collaboration_guidance({"topic":"targets","recipient":"codex"})`. Antigravity App hides app-only tools (the CLI may still list them—never call internal page tools directly). Antigravity App versions with standalone entrypoints expose public history under [Plugins → 协作回看](antigravity-replay.md).
+Merge the output of `node scripts/client-config.mjs antigravity` into Antigravity per [Connecting Clients](#connecting-clients). Because Codex is the recipient, install and sign in to Codex CLI on the machine running the MCP server, enable the target Codex model in your [Model Allowlist](#model-allowlist), and verify with `get_collaboration_guidance({"topic":"targets","recipient":"codex"})`. Antigravity App hides app-only tools (the CLI may still list them—never call internal page tools directly). Antigravity App versions with standalone entrypoints expose public history under [Plugins → Collaboration history](antigravity-replay.md).
 
 When the user asks to watch a review inline in chat, call [`start_task`](#start_task) (replacing placeholders with the user's chosen model and project directory):
 
@@ -377,12 +393,12 @@ Tool arguments contain the delegated prompt and tool results contain the reply�
 
 ### Sidebar Collaboration Replay
 
-Open **Collaboration Replay** from hosts supporting global entrypoints to pick a recent public session or open any full conversation/task ID. Displays from the latest turn with on-demand backward paging, long-reply expansion, and tool inspection—making zero model calls and attaching nothing to chat.
+Open **Collaboration history** from hosts supporting global entrypoints to pick a recent public session or open any full conversation/task ID. Displays from the latest turn with on-demand backward paging, long-reply expansion, and tool inspection—making zero model calls and attaching nothing to chat.
 
 | Client | Entry & Scope |
 | --- | --- |
-| Codex Desktop | **More → 协作回看** (if not pinned in the left sidebar). Shows local collaborations across all platforms. The native Collaboration [sidebar thread group](#codex-native-collaboration) shows qualifying Codex threads only. |
-| Antigravity App | [Plugins → 协作回看](antigravity-replay.md) opens the same view. |
+| Codex Desktop | **More → Collaboration history** (if not pinned in the left sidebar). Shows local collaborations across all platforms. The native Collaboration [sidebar thread group](#codex-native-collaboration) shows qualifying Codex threads only. |
+| Antigravity App | [Plugins → Collaboration history](antigravity-replay.md) opens the same view. |
 | Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
 
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
@@ -414,7 +430,7 @@ Inline cards, replay and the local web viewer show compact locations such as `Ic
 
 **Optional VS Code navigation.** On a trusted local MCP server, set `AI_COLLAB_VSCODE_ROOT` to the absolute project directory and ensure `code` is on the server's `PATH`. Reload the server and reopen the card. Unset the variable and reload to disable the tool. The standalone viewer always offers only the location.
 
-In a client that supports sidebar replay, click a file in a completed public answer and choose **在 VS Code 中打开**. The server checks the card binding and the citation in that turn. The working directory must be inside the allowed root. The file must exist and resolve inside the working directory. A range opens at the first line. Private turns are excluded.
+In a client that supports sidebar replay, click a file in a completed public answer and choose **Open in VS Code** (在 VS Code 中打开). The server checks the card binding and the citation in that turn. The working directory must be inside the allowed root. The file must exist and resolve inside the working directory. A range opens at the first line. Private turns are excluded.
 
 Enabling the tool authorizes clients connected to that server to request file opens. Card keys and app-only visibility cannot authenticate a person. Keep this disabled on shared or untrusted clients.
 
@@ -434,10 +450,10 @@ Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-o
 
 **In-turn corrections (steering)**: When a writable card asks the recipient to reply (or user entry sends a targeted follow-up) during an active public Codex App Server turn, the UI offers **Steer current turn**, re-verifying control, policy, and turn ID before calling [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) under current permissions (≤ 4,000 chars, max 16 per turn). Acceptance shares the active turn's answer and may increase reasoning usage; failures or stale turns never auto-retry or convert into a next turn. Sync-only, initiator-reply, and private turns never steer.
 
-**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next-turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. If permissions widened since preview, sending halts until you refresh and confirm.
+**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. If permissions widened since preview, sending halts until you refresh and confirm.
 
-- **Queued**: When steering is unavailable, each card can queue one message while a turn runs. The next turn starts only after the current turn succeeds and permissions and session state pass a fresh check. Click **Withdraw queue** to cancel; closing the card keeps the queue while restarting MCP drops undelivered queues.
-- **Saved**: Silent recipient notices persist locally and can be withdrawn (**Withdraw sync**) from any writable card on that session until attached to the next public request.
+- **Queued**: When steering is unavailable, each card can queue one message while a turn runs. The next turn starts only after the current turn succeeds and permissions and session state pass a fresh check. Click **Withdraw message** to cancel; closing the card keeps the queue while restarting MCP drops undelivered queues.
+- **Saved**: Silent recipient notices persist locally and can be withdrawn (**Withdraw note**) from any writable card on that session until attached to the next public request.
 - **Attached**: Once sent with the next public turn (visible in **Runtime**), notices can no longer be withdrawn. Withdrawing recipient items never retracts content already submitted to the initiator.
 
 Cards run with standard continuation permissions (`source: "card"`) and never grant operator/private-turn rights.
@@ -555,6 +571,7 @@ Under lock, `.state/.closed-v1` indexes finished task IDs and timestamps (auto-r
 | `AI_COLLAB_STATE_DIR` | `.state/` (source) or `~/.local/state/ai-collab-mcp` (portable) | Shared local state directory |
 | `AI_COLLAB_CONVERSATIONS_DIR` | `conversations/` (source) or `<stateDir>/conversations/` (portable/custom state) | Human-readable Markdown export directory |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | Absolute path to user-managed model allowlist & limits |
+| `AI_COLLAB_LOCALE` | `zh-CN` | [Interface language](#interface-language) for this server. Also accepts `en` and `auto`. |
 | `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | Optional absolute path to the display defaults file |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | Threshold for inline full reply vs. section index (does not cap generation) |
 | `AI_COLLAB_MAX_CONCURRENT` | `2` | Max concurrent active tasks (1–8) |

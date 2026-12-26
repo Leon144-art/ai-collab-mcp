@@ -91,6 +91,22 @@ claude --mcp-config /absolute/path/to/local-claude-mcp.json
 
 接入后应能发现 `get_collaboration_guidance`、`start_task`、`get_task`、`continue_task`、`cancel_task`、`control_session`、`show_collaboration` 七个对话工具。另有两个卡片工具 `inline_event`、`inline_message`。支持[侧栏协作回看](#侧栏协作回看)的服务还会注册 `replay_collaboration`、`replay_event`。这些页面工具可能被宿主隐藏，模型无需调用。
 
+### 界面语言
+
+每个 MCP 服务可以单独选择语言。设置覆盖工具标题、内嵌卡片、侧栏回看、本地网页、交互控件和接入已有会话的确认框。插件也使用同一服务。对话原文、文件名、工具输出和上游错误保留原样。语言设置不改变模型选择、Codex 原生会话分组或已保存的记录。
+
+| `AI_COLLAB_LOCALE` | 显示效果 |
+| --- | --- |
+| `zh-CN` 或不设置 | 简体中文，侧栏入口为「协作回看」 |
+| `en` | 英文，侧栏入口为 **Collaboration history** |
+| `auto` | 按顺序取服务进程中 `LC_ALL`、`LC_MESSAGES`、`LANG` 的首个非空值。`en_US.UTF-8` 等英文标记选择英文，其余情况回退到简体中文。桌面客户端的界面语言可能与启动环境不同。 |
+
+初次接入时，在配置命令末尾加上语言，例如 `node scripts/client-config.mjs antigravity en`。`codex`、`claude`、`dsh` 也支持同样的参数。命令只打印配置片段，不写客户端设置。
+
+已接入时，只需在 `ai-collab` 服务的 `env` 里增加该变量。Codex 的 TOML 配置在 `[mcp_servers.ai-collab.env]` 下添加 `AI_COLLAB_LOCALE = "en"`。JSON 配置在已有的 `env` 对象中加入 `"AI_COLLAB_LOCALE": "en"`，保留其他变量。重载 MCP 服务后，打开新卡片或重新打开侧栏入口。已打开的页面保留原语言。单独启动本人交互页时，POSIX 终端可运行 `AI_COLLAB_LOCALE=en npm run interact -- <task_id>`。
+
+不同语言的服务可以共用同一份历史。只读网页在同一语言内复用。切换语言不会启动模型。
+
 ### 从 Antigravity 发起 Codex 协作
 
 在 Antigravity 中按[接入客户端](#接入客户端)合并 `node scripts/client-config.mjs antigravity` 输出的配置。接收任务的是 Codex，运行 MCP 服务的机器需要安装并登录 Codex CLI。由用户按[模型开关](#模型开关)放行目标型号，再用 `get_collaboration_guidance({"topic":"targets","recipient":"codex"})` 核对许可。Antigravity App 可隐藏仅供页面调用的工具，CLI 仍可能列出这些工具。请勿从对话直接调用页面内部接口。支持独立入口的 App 可在 [Plugins → 协作回看](antigravity-replay.md) 选择公开历史。
@@ -718,6 +734,7 @@ worker 异常退出后，下次查询会把任务标成失败，不自动重试�
 | `AI_COLLAB_STATE_DIR` | 源码版 `.state/`，独立包 `~/.local/state/ai-collab-mcp` | 所有客户端共用的本地状态目录 |
 | `AI_COLLAB_CONVERSATIONS_DIR` | 源码版项目 `conversations/`，独立包或指定状态目录时为状态目录内的 `conversations/` | 供人查看的 Markdown 记录目录，与模型上下文分开 |
 | `AI_COLLAB_MODEL_POLICY_FILE` | `~/.config/ai-collab-mcp/model-policy.json` | 由使用者在宿主配置中指定的绝对路径；任务参数不可覆盖，共享任务的客户端应使用同一策略 |
+| `AI_COLLAB_LOCALE` | `zh-CN` | 本服务的[界面语言](#界面语言)，也可选 `en` 或 `auto`。 |
 | `AI_COLLAB_VIEW_DEFAULTS_FILE` | `~/.config/ai-collab-mcp/view-defaults.json` | 可选的显示配置绝对路径，独立于模型开关 |
 | `AI_COLLAB_INLINE_RESULT_CHARS` | `8000` | 自动回传全文的体积阈值；正安全整数，不是生成长度限制 |
 | `AI_COLLAB_MAX_CONCURRENT` | `2` | 活跃任务上限，允许 1–8；共享状态的客户端应使用相同值 |

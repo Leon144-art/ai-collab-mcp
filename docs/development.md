@@ -51,6 +51,12 @@ Active public Codex App Server turns accept mid-turn interjections on demand via
 
 User interaction runs separately via `viewer.js --interact`, loading `interact.js`, `composer.html`, and `session-panel.html` only in that mode. Creating a new session adds only explicitly created tasks to the current window. Opening the session panel reads local policy and capabilities; effort levels are probed only after selecting a model (reusing config cache). The read-only MCP viewer exposes no write routes. Each interactive session runs one local process watching at most 8 conversation tails; queuing reuses file-change events with bodies kept in memory, and takeover markers coordinate under the same task lock. Server and interactive entries share build chunks—always replace `dist/` as a whole, never copy a single entry script.
 
+### Interface languages
+
+Keep both languages together in first-party UI code. Use `ui('中文', 'English')` for labels, and `{{中文|English}}` for static HTML text and attributes. In HTML scripts, pass two string literals or template literals. Keep expressions free of side effects. The build selects the variant before adding external renderers or user content. Use stable identifiers for comparisons and routing. Preserve original messages, paths, code and tool data.
+
+`locale.ts` resolves the server locale once. `scripts/ui-templates.mjs` compiles the templates. Each resource read loads its own template, the shared offline renderer, and replay controls only for history. There is no locale poll or model call. The standalone viewer reuses a socket per state directory and language. Run `locale`, `agy-replay` and the affected surface tests. Check both languages against the 512 KiB host limit.
+
 ### Sidebar Replay and Math Typesetting
 
 - **Entrypoint discovery**: `inline-server.ts` registers replay metadata after client initialization. Local Codex App Server connects as `codex-mcp-client` without advertising UI extensions, so the server emits [OpenAI global entrypoints](https://developers.openai.com/plugins/build/extensions#sidebar-apps) (`openai/ui.entrypoints`) for that client name (the CLI may share the name; whether to show an entry is up to the host). [Antigravity](antigravity-replay.md) keeps its dual-capability check. Neither client names nor capabilities authenticate a human user.

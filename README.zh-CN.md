@@ -40,6 +40,8 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 **Codex**�
 
 可选设置包括[用户权限上限](docs/zh-CN/reference.md#用户权限上限)和[独立历史空间](docs/zh-CN/reference.md#历史空间与单会话清理)。默认沿用原策略和共享目录。清理会话请先在本机运行 `npm run history -- <会话ID>` 预览。归档和永久删除都需要单独确认。
 
+**界面语言。** 默认使用简体中文。需要英文时，运行 `node scripts/client-config.mjs codex en` 生成配置，或在现有服务的环境变量里设置 `AI_COLLAB_LOCALE=en`。重新加载服务并打开新卡片即可。其他客户端和自动选择见[界面语言](docs/zh-CN/reference.md#界面语言)。
+
 ## 一次协作
 
 用户已明确本次的平台和模型时直接沿用，缺少选择时先问。只传任务与必要材料，父聊天不会自动转发。默认 `read-only` 限制写入，不能保证接收方只读指定文件。独立评审前先检查[信息边界](docs/zh-CN/collaboration-workflow.md)和[实际权限](docs/zh-CN/reference.md#上下文和权限)。
