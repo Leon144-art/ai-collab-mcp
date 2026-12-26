@@ -240,7 +240,7 @@ test('one read-only view follows selected CLI conversations across MCP clients',
     assert.equal(reused.result, undefined);
     await writeFile(defaults, JSON.stringify({ default: true, providers: { antigravity: false, codex: false } }));
     const guidance = await call('get_collaboration_guidance', { topic: 'delivery' }, other);
-    assert.deepEqual(guidance.delivery.default_views, { codex: false, claude: true, antigravity: false });
+    assert.deepEqual(guidance.delivery.default_views, { codex: false, claude: true, antigravity: false, dsh: true });
     const background = await call('start_task', { ...options, prompt: 'changed default', wait_until_done: true });
     assert.deepEqual(Object.keys(background).sort(), ['result', 'status', 'task_id']);
     // A conversation link must not join the dashboard or learn the IDs of
