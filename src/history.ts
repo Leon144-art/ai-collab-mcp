@@ -1,17 +1,19 @@
-// Local maintenance only. This entry point is not loaded by the server or workers.
+// Shared by the local CLI and the on-demand sidebar history controls.
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, lstat, mkdtemp, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { active } from './types.js';
+import { active, type Task } from './types.js';
 import { Store } from './store.js';
 export { Store };
 
-const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+export const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const taskFiles = new Set(['task.json', 'worker.log', 'tools.bin', 'material.json', 'cancel.request', 'operator', '.tail-v1', 'view.sock']);
 type Folder = { path: string; files: string[]; destination?: string };
 
-async function manifest(store: Store, root: string) {
+export async function manifest(store: Store, root: string) {
   const digest = createHash('sha256');
+  if (!idPattern.test(root) || store.dir === store.records.dir) throw Error('Invalid history location.');
+  let bytes = 0;
   const folders: Folder[] = [];
   async function inspect(path: string, names: Set<string>, optional = false) {
     const stat = await lstat(path).catch(e => {
@@ -27,6 +29,7 @@ async function manifest(store: Store, root: string) {
       if (!names.has(name) || !(info.isFile() || (name === 'view.sock' && info.isSocket()))) {
         throw new Error('Unexpected file or link in conversation. Review the directory before cleanup.');
       }
+      if (info.isFile() && info.nlink === 1) bytes += info.size;
       digest.update(JSON.stringify([info.ino, info.size, info.mtimeMs]));
     }
     folders.push({ path, files });
@@ -37,7 +40,7 @@ async function manifest(store: Store, root: string) {
   const seen = new Set<string>();
   let id: string | undefined = root;
   let previous: string | undefined;
-  let createdAt = '';
+  let first: Task | undefined;
   let privateTurns = 0;
   while (id) {
     if (!idPattern.test(id) || seen.has(id)) throw new Error('Invalid conversation chain.');
@@ -53,7 +56,7 @@ async function manifest(store: Store, root: string) {
     if (active(task.status) || (task.notice && !task.continuedBy)) throw new Error('Active task or pending notice. Finish or withdraw it first.');
     if (id === root) {
       await store.checkControl(root);
-      createdAt = task.createdAt;
+      first = task;
     }
     if (task.privateTurn) privateTurns++;
     copies.add(basename(store.records.path(task)));
@@ -62,18 +65,36 @@ async function manifest(store: Store, root: string) {
     id = task.continuedBy;
   }
   await inspect(join(store.records.dir, root), copies, true);
-  const summary = { conversation_id: root, created_at: createdAt, turns: seen.size, private_turns: privateTurns,
-    state_dir: store.dir, records_dir: store.records.dir, confirmation: digest.digest('hex').slice(0, 20) };
-  return { summary, folders, retired };
+  if (!first) throw Error('Missing conversation root.');
+  const summary = { conversation_id: root, created_at: first.createdAt, turns: seen.size, private_turns: privateTurns,
+    bytes, state_dir: store.dir, records_dir: store.records.dir, confirmation: digest.digest('hex').slice(0, 20) };
+  return { summary, folders, retired, first };
 }
 
-async function removeIndexEntry(store: Store, root: string) {
+export const archiveMarker = ' <!-- ai-collab:archived -->';
+
+// A sidebar archive keeps the native and MCP chains intact. The CLI's offline
+// --archive still removes the entry and detaches the chain.
+export async function updateIndex(store: Store, root: string, archived?: boolean) {
   const path = join(store.records.dir, 'README.md');
   const info = await lstat(path).catch(e => { if (e.code !== 'ENOENT') throw e; });
-  if (!info) return;
+  if (!info) {
+    if (archived !== undefined) throw Error('Missing conversation index.');
+    return;
+  }
   if (!info.isFile()) throw new Error('Invalid conversation index.');
   const text = await readFile(path, 'utf8');
-  const filtered = text.split('\n').filter(line => !(line.startsWith('- [') && line.includes('](' + root + '/README.md)'))).join('\n');
+  const lines = text.split('\n');
+  const match = (line: string) => /^- \[.*\]\(([a-f0-9-]{36})\/README\.md\)/.exec(line)?.[1] === root;
+  const kept = lines.filter(line => !match(line));
+  if (archived !== undefined) {
+    const entry = lines.find(match)?.trimEnd();
+    if (!entry || entry.endsWith(archiveMarker) === archived) throw Error('Conversation index changed.');
+    const line = archived ? entry + archiveMarker : entry.slice(0, -archiveMarker.length);
+    if (!kept.at(-1)) kept.pop();
+    kept.push(line, '');
+  }
+  const filtered = kept.join('\n');
   if (filtered === text) return;
   const temp = path + '.' + randomUUID() + '.tmp';
   try {
@@ -108,7 +129,7 @@ export async function cleanup(store: Store, root: string, mode?: string, confirm
       }
       // Retain ID reservations even if no inventory query ran after the last turn.
       await appendFile(join(store.dir, '.closed-v1'), '\n' + retired.join('\n') + '\n', { mode: 0o600 });
-      await removeIndexEntry(store, root);
+      await updateIndex(store, root);
       return { summary, staged, folders };
     } catch (e) {
       for (const f of folders.reverse()) if (f.destination) await rename(f.destination, f.path);
@@ -117,15 +138,19 @@ export async function cleanup(store: Store, root: string, mode?: string, confirm
     }
   });
   if (mode === '--archive') return { ...result.summary, action: 'archived', locations: result.staged };
+  await eraseStaged(result.folders, result.staged);
+  return { ...result.summary, action: 'deleted' };
+}
+
+export async function eraseStaged(folders: Folder[], staged: string[]) {
   // Delete only inventoried files, outside the shared lock. Never recursively erase user additions.
   try {
-    for (const folder of result.folders) {
+    for (const folder of folders) {
       for (const file of folder.files) await unlink(join(folder.destination!, file));
       await rmdir(folder.destination!);
     }
-    for (const path of result.staged) await rmdir(path);
+    for (const path of staged) await rmdir(path);
   } catch {
-    throw new Error('History detached, deletion incomplete. Inspect: ' + result.staged.join(', '));
+    throw new Error('History detached, deletion incomplete. Inspect: ' + staged.join(', '));
   }
-  return { ...result.summary, action: 'deleted' };
 }

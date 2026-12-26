@@ -60,7 +60,11 @@ export class Records {
     await this.save(path, sections.join('\n\n') + '\n');
     await this.link(join(this.dir, task.rootId, 'README.md'), `# ${name || '协作对话'}\n\n平台：${task.provider}\n\n会话 ID：${task.rootId}\n\n`,
       `- [第 ${task.round} 轮：${title(task.prompt)}](${filename})`, `](${filename})`);
-    await this.link(join(this.dir, 'README.md'), '# 协作会话记录\n\n本页供人回看任务、材料和回答。打开记录不调用模型，也不会自动发送给 AI。每轮工具调用的参数与结果仍保留在原聊天中。\n\n',
+    return this.linkRoot(task, name);
+  }
+
+  linkRoot(task: Task, name = task.sessionName && escapeLabel(task.sessionName)) {
+    return this.link(join(this.dir, 'README.md'), '# 协作会话记录\n\n本页供人回看任务、材料和回答。打开记录不调用模型，也不会自动发送给 AI。每轮工具调用的参数与结果仍保留在原聊天中。\n\n',
       `- [${name || '协作对话'}](${task.rootId}/README.md)（${task.provider}，${task.createdAt.slice(0, 10)}，${task.rootId.slice(0, 8)}）`, `](${task.rootId}/README.md)`);
   }
 }
