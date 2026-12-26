@@ -18,9 +18,15 @@ test('one inline card follows a real worker, queues once and reuses the session'
     const tools = (await client.listTools()).tools;
     const show = tools.find(t => t.name === 'show_collaboration');
     assert.equal(show._meta['openai/ui'].preferredModelDisplayMode, 'inline');
+    assert.equal(show._meta['com.google.antigravity/ui'], undefined);
     assert.deepEqual(tools.find(t => t.name === 'inline_event')._meta.ui.visibility, ['app']);
+    assert.deepEqual(tools.find(t => t.name === 'inline_message')._meta.ui.visibility, ['app']);
+    const listed = (await client.listResources()).resources.find(r => r.uri === show._meta.ui.resourceUri);
+    assert.equal(listed?.mimeType, 'text/html;profile=mcp-app');
+    assert.equal(listed?._meta?.ui?.prefersBorder, false);
     const resource = (await client.readResource({ uri: show._meta.ui.resourceUri })).contents[0];
     assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+    assert.equal(resource._meta?.ui?.prefersBorder, false);
     assert.match(resource.text, /ui\/notifications\/tool-result/);
     const raw = (name, args) => client.callTool({ name, arguments: args });
     const call = async (name, args) => {
@@ -204,6 +210,104 @@ test('inline presentation keeps summaries compact and scrolling interruptible', 
   context.bottom(true);
   assert.equal(stream.scrollTop,320);
   assert.equal(step,null);
+});
+
+test('inline card handles bidirectional JSON-RPC, host styles, capabilities and teardown', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { parseHTML } = await import('linkedom/worker');
+  const html = await readFile(resolve('dist/inline.html'), 'utf8');
+  const boot = () => {
+    const { document } = parseHTML(html);
+    for (const select of document.querySelectorAll('select')) {
+      let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
+      Object.defineProperties(select, {
+        value: { get: () => current, set: v => { current = String(v); } },
+        selectedOptions: { get: () => [select.querySelector(`option[value="${current}"]`) ?? select.querySelector('option')] },
+      });
+    }
+    const sent = [];
+    const listeners = [];
+    const timers = new Map();
+    let timerId = 0;
+    const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
+    const context = {
+      document, parent,
+      addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
+      clearTimeout(id) { timers.delete(id); },
+      performance: { now: () => 0 },
+      requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+      matchMedia: () => ({ matches: true, addEventListener() {} }),
+    };
+    runInNewContext(document.querySelector('script').textContent, context);
+    const deliver = (data, source = parent) => { for (const fn of listeners) fn({ source, data }); };
+    const flush = () => new Promise(r => setImmediate(r));
+    return { document, sent, timers, deliver, flush };
+  };
+
+  // Ping with colliding ID, numeric 0, string ID, and unknown method must not clobber ui/initialize.
+  const host = boot();
+  assert.equal(host.sent.length, 1);
+  const initReq = host.sent[0];
+  assert.equal(initReq.method, 'ui/initialize');
+  assert.equal(initReq.id, 1);
+  host.deliver({ jsonrpc: '2.0', id: 1, method: 'ping' });
+  host.deliver({ jsonrpc: '2.0', id: 0, method: 'ping' });
+  host.deliver({ jsonrpc: '2.0', id: 'p-str', method: 'ping' });
+  host.deliver({ jsonrpc: '2.0', id: 'bad', method: 'host/unknown' });
+  assert.deepEqual(host.sent.slice(1), [
+    { jsonrpc: '2.0', id: 1, result: {} },
+    { jsonrpc: '2.0', id: 0, result: {} },
+    { jsonrpc: '2.0', id: 'p-str', result: {} },
+    { jsonrpc: '2.0', id: 'bad', error: { code: -32601, message: 'Method not found' } },
+  ]);
+  // Initialize still pending until real host response arrives.
+  assert.ok(!host.sent.some(m => m.method === 'ui/notifications/initialized'));
+  host.deliver({
+    jsonrpc: '2.0', id: 1,
+    result: {
+      hostCapabilities: { message: { text: {} }, updateModelContext: {} },
+      hostContext: { theme: 'dark', styles: { variables: { '--font-sans': 'Inter, sans-serif', '--paper': '#000', '--ink': '#fff' } } },
+    },
+  });
+  await host.flush();
+  assert.ok(host.sent.some(m => m.method === 'ui/notifications/initialized'));
+  const rootStyle = host.document.documentElement.style;
+  assert.equal(rootStyle.getPropertyValue('--scheme'), 'dark');
+  assert.equal(rootStyle.getPropertyValue('--font-sans'), 'Inter, sans-serif');
+  assert.equal(rootStyle.getPropertyValue('--paper'), '');
+  // Empty updateModelContext {} must NOT be treated as text-capable.
+  assert.equal(host.document.getElementById('to').value, 'b');
+
+  // Partial host-context-changed updates preserve existing theme/font.
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: 'light' } });
+  assert.equal(rootStyle.getPropertyValue('--scheme'), 'light');
+  assert.equal(rootStyle.getPropertyValue('--font-sans'), 'Inter, sans-serif');
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { styles: { variables: { '--font-sans': '"IBM Plex Sans", sans-serif' } } } });
+  assert.equal(rootStyle.getPropertyValue('--scheme'), 'light');
+  assert.equal(rootStyle.getPropertyValue('--font-sans'), '"IBM Plex Sans", sans-serif');
+
+  // Tool cancellation updates status when unbound.
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-cancelled', params: { reason: '用户已取消' } });
+  assert.equal(host.document.getElementById('state').textContent, '已取消');
+  assert.equal(host.document.getElementById('note').textContent, '用户已取消');
+
+  // Teardown acknowledges and blocks further polling without cancelling tasks.
+  const beforeTeardown = host.sent.length;
+  host.deliver({ jsonrpc: '2.0', id: 'td-1', method: 'ui/resource-teardown', params: {} });
+  assert.deepEqual(host.sent[beforeTeardown], { jsonrpc: '2.0', id: 'td-1', result: {} });
+  assert.equal(host.timers.size, 0);
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: { key: randomUUID(), task: randomUUID() } } } });
+  assert.equal(host.sent.slice(beforeTeardown + 1).length, 0);
+
+  // Host with explicit text capabilities keeps default 'ab' route.
+  const capable = boot();
+  capable.deliver({
+    jsonrpc: '2.0', id: 1,
+    result: { hostCapabilities: { message: { text: {} }, updateModelContext: { text: {} } }, hostContext: { theme: 'light' } },
+  });
+  await capable.flush();
+  assert.equal(capable.document.getElementById('to').value, 'ab');
 });
 
 

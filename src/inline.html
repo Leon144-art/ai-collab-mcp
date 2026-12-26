@@ -228,8 +228,10 @@ function participants(model) {
     select.querySelector('[value=b]').textContent=receiverName;
   }
 }
-let n=0, card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer;
+let n=0, card, current, syncing=false, sending=false, urgent=false, closed=false, idleAt=0, timer;
 const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params},'*');
+const replyRpc=(id,body)=>parent.postMessage({jsonrpc:'2.0',id,...body},'*');
+const hasTextCap=cap=>!!(cap&&typeof cap==='object'&&cap.text);
 function request(method,params) {
   return new Promise((resolve,reject)=>{
     const id=++n;
@@ -613,10 +615,11 @@ function render(t) {
   else if(!idleAt)idleAt=Date.now();
 }
 function wake(){
+  if(closed)return;
   idleAt=0;urgent=true;clearTimeout(timer);void sync();
 }
 async function sync(){
-  if(!card||syncing||document.hidden)return;
+  if(!card||syncing||closed||document.hidden)return;
   syncing=true;
   let again=true;
   try{
@@ -637,7 +640,7 @@ async function sync(){
     }
     if(idleAt&&Date.now()-idleAt>=35000&&!urgent)again=false;
   }catch(e){again=false;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
-  finally{syncing=false;if(again||urgent)timer=setTimeout(sync,urgent?0:100)}
+  finally{syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}
 }
 function showPermissions(t) {
   const p=t.permissions;
@@ -672,7 +675,7 @@ function updateRoute() {
   for(const o of reply.options)o.disabled=(o.value==='b'&&!b)||(o.value==='a'&&!a);
   if(reply.selectedOptions[0].disabled)reply.value=b?'b':'a';
   const respond=reply.value;
-  const unsupported=a&&!(respond==='a'?caps.message?.text:caps.updateModelContext?.text);
+  const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
   permissions.hidden=form.hidden||respond!=='b';
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
@@ -748,32 +751,52 @@ submit.onclick=e=>{if(e.isTrusted)void post('send')};
 withdraw.onclick=e=>{if(e.isTrusted)void post(current?.pending?'withdraw':'clear')};
 refresh.onclick=wake;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
-function applyTheme(theme) {
+function applyHostContext(ctx) {
+  if(!ctx||typeof ctx!=='object')return;
+  const theme=ctx.theme;
   if(theme==='dark'||theme==='light')document.documentElement.style.setProperty('--scheme',theme);
+  const font=ctx.styles?.variables?.['--font-sans'];
+  if(typeof font==='string'){
+    const value=font.trim();
+    if(value&&value.length<=256&&!/[\r\n;{}]/.test(value))document.documentElement.style.setProperty('--font-sans',value);
+  }
 }
 addEventListener('message',e=>{
   if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
   const {id,result,error,method,params}=e.data;
-  if(method==='ui/notifications/host-context-changed')applyTheme(params?.theme);
-  if(rpc.has(id)){
+  if(typeof method==='string'){
+    if(typeof id==='string'||typeof id==='number'){
+      if(method==='ping')replyRpc(id,{result:{}});
+      else if(method==='ui/resource-teardown'){closed=true;clearTimeout(timer);timer=undefined;replyRpc(id,{result:{}})}
+      else replyRpc(id,{error:{code:-32601,message:'Method not found'}});
+      return;
+    }
+    if(method==='ui/notifications/host-context-changed')applyHostContext(params);
+    else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
+    else if(method==='ui/notifications/tool-cancelled'&&!card){
+      state.textContent='已取消';state.className='failed';
+      note.textContent=typeof params?.reason==='string'&&params.reason.trim()?params.reason.trim():'工具调用已取消。';
+    }else if(method==='ui/notifications/tool-result'&&!card){
+      const binding=params?._meta?.card;
+      if(!binding?.key||!binding?.task){state.textContent='未能绑定会话';note.textContent=params?.content?.[0]?.text||'客户端未传递卡片信息。';return}
+      card={...binding};refresh.disabled=false;wake();
+    }
+    return;
+  }
+  if(('result' in e.data||'error' in e.data)&&rpc.has(id)){
     const q=rpc.get(id);rpc.delete(id);clearTimeout(q.timeout);
     if(error)q.reject(Error(error.message));else q.resolve(result);
-  }
-  if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
-  if(method==='ui/notifications/tool-result'&&!card){
-    const binding=params?._meta?.card;
-    if(!binding?.key||!binding?.task){state.textContent='未能绑定会话';note.textContent=params?.content?.[0]?.text||'客户端未传递卡片信息。';return}
-    card={...binding};refresh.disabled=false;wake();
   }
 });
 request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'1.0.0'},appCapabilities:{}})
 .then(result=>{
+  if(closed)return;
   caps=result.hostCapabilities||{};
-  applyTheme(result.hostContext?.theme);
-  if(!caps.updateModelContext?.text)to.value='b';
+  applyHostContext(result.hostContext);
+  if(!hasTextCap(caps.updateModelContext))to.value='b';
   notify('ui/notifications/initialized');
   let previous=0;
-  new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
 }).catch(e=>{state.textContent='连接失败';note.textContent=e.message});
 </script>
 </html>
