@@ -7,8 +7,7 @@
 ### 协作与会话
 
 - 新增 [DeepSeek Harness](docs/reference.md#deepseek-harness) 接入，支持只读任务、续聊和用量显示。
-- macOS 上可以在本机确认后[指定已有会话](docs/reference.md#指定已有会话)，支持 Codex、Antigravity 和 DSH。
-
+- macOS 上可以在本机确认后[指定已有会话](docs/reference.md#指定已有会话)，支持 Codex、Antigravity 和 DSH。首次接入需核对原生会话 ID 才显示回复，未确认便结束的任务可重新申请接入。
 - 支持通过 Codex、Claude Code 和 Antigravity（`agy`）发起协作、续聊和获取结果。长回答可先看索引，再按需读取。
 - `continue_task` 可在同一原生会话内调整 `effort`。后续轮次沿用新档位，省略时不额外查询档位。
 - 新建可续聊的 [Codex 原生会话](docs/reference.md#codex-原生协作)时，`context_mode:"native"` 启用 App Server。新线程会设置标题并尝试归入桌面侧栏的「协作」分组。默认的 `clean`、单次任务和既有 `exec` 会话仍走原路径。

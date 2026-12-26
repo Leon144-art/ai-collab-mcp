@@ -304,7 +304,10 @@ export class Manager {
       if (mode === 'native' || /[\p{Cc}\p{Bidi_Control}]/u.test(cwd + modelParameters.model))
         throw new Error('Invalid attachment display or target.');
       signal?.throwIfAborted();
-      await this.approveAttach({ id: attach, provider: data.provider, model: data.model, cwd, prompt: data.prompt }, signal);
+      await this.approveAttach({
+        id: attach, provider: data.provider, model: modelParameters.model ?? data.model, cwd, prompt: data.prompt,
+        initiatorModel: data.initiator_model, capabilities: permissions.capabilities,
+      }, signal);
     }
     return this.store.locked(async () => {
       let excludedSessionId: string | undefined;
@@ -330,10 +333,9 @@ export class Manager {
         await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
           access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities,
         });
-        // inventory skips finished turns. Check all known roots under the shared admission lock.
-        const existing = (await this.store.recover()).find(t => t.provider === data.provider &&
-          [t.sessionId, t.resumeSessionId].some(id => id?.toLowerCase() === attach));
-        if (existing) throw new Error('Session already managed. Use continue_task on its latest task.');
+        if (await this.store.managesSession(data.provider, attach)) {
+          throw new Error('Session already managed. Use continue_task on its latest task.');
+        }
       }
       signal?.throwIfAborted();
       // Concurrent writers must never share a directory or an ancestor directory.

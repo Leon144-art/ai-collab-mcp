@@ -10,7 +10,7 @@ assert.equal(args.at(-1),'-');
 const id=args.includes('--session-id')?args[args.indexOf('--session-id')+1]:'session-'+randomUUID();
 const input=fs.readFileSync(0,'utf8');
 const emit=e=>console.log(JSON.stringify(e));
-emit({type:'session',sessionId:id});
+if (!input.includes('LATE_SESSION_FIXTURE')) emit({type:'session',sessionId:id});
 emit({type:'thinking',text:'INTERNAL_FIXTURE'});
 emit({type:'text',text:'not final'});
 if (input.includes("WAIT_FOR_CANCEL")) await new Promise(resolve => setTimeout(resolve, 30000));

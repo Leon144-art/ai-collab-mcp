@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,chmod} from 'node:fs/promises';
+import {mkdtemp,chmod,writeFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Manager} from '../.test-dist/manager.js';
+import {attachmentMessage} from '../.test-dist/attach.js';
 import {fixturePolicy} from './fixtures/model-policy.mjs';
 const bin=fileURLToPath(new URL('./fixtures/fake-provider.mjs',import.meta.url));
 await chmod(bin,0o755);
@@ -46,11 +48,52 @@ test('cancel, invalid ID, wrong model, unsafe flags and unsupported provider',as
  await assert.rejects(m.start(args),/denied by user/);
  assert.equal(asked,1);
 });
+test('confirmation shows the quoted sender and effective tools sent to the session', async () => {
+  const { args, m } = await setup();
+  let dialog;
+  m.approveAttach = async target => { dialog = attachmentMessage(target); };
+  const initiator_model = 'Reviewer "A"';
+  const s = await finish(m, await m.start({ ...args, initiator_model, capabilities: ['web_search'] }));
+  assert.equal(s.status, 'completed', s.error);
+  assert.ok(dialog.includes(JSON.stringify(initiator_model)));
+  assert.ok(dialog.includes('web_search'));
+  assert.ok(dialog.endsWith(args.prompt));
+  assert.ok((await m.store.read(s.task_id)).trace.injection.includes(JSON.stringify(initiator_model)));
+});
 for(const prompt of ['CHANGED_SESSION_FIXTURE','MISSING_SESSION_FIXTURE'])test(prompt,async()=>{
  const {args,m}=await setup();
+ let approvals=0;
+ m.approveAttach=async()=>{approvals++};
  const s=await finish(m,await m.start({...args,prompt}));
  assert.equal(s.status,'failed');
+ assert.equal(s.output_total_chars,0);
+ assert.equal((await m.store.read(s.task_id)).result,undefined);
  await assert.rejects(m.continue({task_id:s.task_id,prompt:'again'}));
+ const retry=await finish(m,await m.start(args));
+ assert.equal(approvals,2);
+ assert.equal(retry.status,'completed',retry.error);
+ assert.equal(retry.session_id,args.resume_session_id);
+});
+test('unidentified inline output stays private while running and after exit', async () => {
+  const { args, m } = await setup('antigravity');
+  const prompt = 'MISSING_SESSION_FIXTURE INLINE_STREAM_FIXTURE CONTROLLED_EXIT_FIXTURE';
+  const s = await m.start({ ...args, prompt }, 'inline');
+  try {
+    const ready = join(args.cwd, 'provider.pid');
+    for (let i = 0; i < 100 && !existsSync(ready); i++) await delay(50);
+    assert.ok(existsSync(ready));
+    const task = await m.store.read(s.task_id);
+    assert.equal(task.status, 'running');
+    assert.equal(task.preview, undefined);
+    assert.equal(task.trace, undefined);
+    await assert.rejects(m.start(args), /already managed/);
+  } finally {
+    await writeFile(join(args.cwd, 'exit-provider'), '');
+  }
+  const done = await finish(m, s);
+  assert.equal(done.status, 'failed');
+  assert.equal(done.output_total_chars, 0);
+  assert.equal((await m.store.read(s.task_id)).trace, undefined);
 });
 test('ordinary starts stay new',async()=>{
  const {args,m}=await setup();

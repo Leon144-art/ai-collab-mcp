@@ -52,6 +52,19 @@ test('attach an approved native DSH session and reject a bare UUID', async () =>
   assert.equal(result.status, 'completed', result.error);
   assert.equal(result.session_id, id);
   assert.equal(approvals, 1);
+  const next = await done(await m.continue({ task_id:result.task_id, prompt:'follow up' }));
+  assert.equal(next.status, 'completed', next.error);
+  assert.equal(next.session_id, id);
+  assert.equal(approvals, 1);
+});
+test('DSH attachment keeps the answer when only the final event confirms the ID', async () => {
+  const id = 'session-2f593a29-70bd-46a1-9cdc-0eba0123ebb1';
+  const manager = new Manager(settings);
+  manager.approveAttach = async t => assert.equal(t.id, id);
+  const s = await done(await manager.start({ ...args, prompt:'LATE_SESSION_FIXTURE', resume_session_id:id }));
+  assert.equal(s.status, 'completed', s.error);
+  assert.equal(s.session_id, id);
+  assert.equal(s.result, 'continued');
 });
 test('report last step only and omit tool payloads', () => {
   const u = parse({ type: 'status', phase: 'step_end', usage: { inputTokens: 19, outputTokens: 5 } });

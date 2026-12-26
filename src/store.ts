@@ -229,6 +229,21 @@ export class Store {
     return tasks;
   }
 
+  // Called under the admission lock after inventory recovered stopped workers.
+  // A first attachment reserves its ID only until it stops or confirms the ID.
+  async managesSession(provider: Task['provider'], session: string): Promise<boolean> {
+    const ids = await this.taskIds();
+    for (let i = 0; i < ids.length; i += recoveryReadBatchSize) {
+      const batch = ids.slice(i, i + recoveryReadBatchSize);
+      const turns = await Promise.all(batch.map(id => this.readIfPresent(id, false)));
+      if (turns.some(t => t?.provider === provider && (
+        t.sessionId?.toLowerCase() === session ||
+        ((active(t.status) || t.round > 1) && t.resumeSessionId?.toLowerCase() === session)
+      ))) return true;
+    }
+    return false;
+  }
+
   // A stopped UUID is never reused. Only remember its creation time, never trust
   // cached permissions, links or answers. Unknown IDs (including older clients'
   // tasks) are always inspected under the shared lock before admitting work.
