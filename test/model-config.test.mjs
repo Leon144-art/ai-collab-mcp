@@ -6,9 +6,17 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { ModelConfiguration } from '../.test-dist/model-config.js';
 import { PlanningGuidance } from '../.test-dist/guidance.js';
+import { modelReport } from '../.test-dist/routing.js';
 import { Manager } from '../.test-dist/manager.js';
 import { invocation } from '../.test-dist/providers/index.js';
 import { fixturePolicy } from './fixtures/model-policy.mjs';
+
+test('model reports distinguish aliases, missing evidence and different CLI IDs', () => {
+  assert.equal(modelReport({model:'one'}),'unreported');
+  assert.equal(modelReport({reportedModel:'one'}),'reported');
+  assert.equal(modelReport({requestedModel:'alias',model:'one',reportedModel:'one'}),'matched');
+  assert.equal(modelReport({requestedModel:'alias',model:'one',reportedModel:'alias'}),'different');
+});
 
 const files = {
   'config.toml': 'model="gpt-test"\nmodel_reasoning_effort="high"\nmodel_verbosity="low"\nmodel_auto_compact_token_limit=120000\napi_key="SECRET_MUST_NOT_LEAK"\n',

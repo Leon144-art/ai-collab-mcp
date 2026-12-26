@@ -16,12 +16,24 @@ node scripts/client-config.mjs antigravity
 
 在客户端重新加载服务，核对七个对话工具和两个卡片专用工具（宿主可能隐藏卡片专用工具）。调用 `get_collaboration_guidance`，参数为 `{"topic":"targets"}`。这一步只检查接入与本地许可，不请求模型。策略缺失时应拒绝调用。用户可参考 `examples/model-policy.json` 自行设置 `~/.config/ai-collab-mcp/model-policy.json`，只开启需要的模型。示例中的 ID 不代表本机可用。客户端和脚本均不需要代改许可。
 
+## 登录与自定义网关
+
+服务沿用原生登录目录、系统代理和证书设置，按平台筛选传给 CLI 的环境变量。自定义网关需要额外变量时，在 MCP 宿主的服务环境中设置 `AI_COLLAB_CODEX_ENV_PASS`、`AI_COLLAB_CLAUDE_ENV_PASS` 或 `AI_COLLAB_AGY_ENV_PASS`。填写逗号分隔的变量名，例如 `MY_GATEWAY_KEY,MY_GATEWAY_URL`。变量值由宿主原有环境提供。请勿把密钥填入名单或任务文本。重新加载服务后生效。
+
 ## 记录和权限
 
 - 各版本运行包默认共用当前用户的 `~/.local/state/ai-collab-mcp`。原始记录以任务目录为单位，可读副本在其 `conversations` 子目录。目录可能含提问、文件路径和工具输出。备份时复制完整状态目录，请勿随程序分发。
 - 自定义状态和可读副本目录可分别设置 `AI_COLLAB_STATE_DIR`、`AI_COLLAB_CONVERSATIONS_DIR`。从源码版切换且要保留历史时，明确指向原来的 `.state` 和 `conversations`。所有客户端、本人入口和导出命令应使用一致的绝对路径。运行包不附带个人观察，可按需在包内的 `guidance/` 下加入本人维护的平台文件。
+- `clean` 按平台减少自定义配置，agy 仍可能加载规则和 hooks。错误和工具详情中会遮盖部分常见凭据，正常问答与材料会保留原文。反馈问题前请检查日志和截图。
 - 新协作默认开放已接入的网页工具，`web:false` 只关闭本轮，续聊自动恢复会话设置。agy 仅控制网页读取，无法保证禁用独立搜索。
 - 未设置显示偏好时默认后台运行。支持 MCP Apps 的客户端可将 `view-defaults.json` 的全局或平台默认值设为 `"inline"`。单次传入 `view` 优先，`view:true` 使用本机只读页。本人在运行包根目录运行 `node dist/viewer.js --interact <任务ID>` 可打开单独的操作入口，链接只供本人使用。只读权限限制写入，不能保证只读取指定文件。私聊在原生会话里保留历史。关闭页面不会取消已发送的任务。
+- 内嵌卡片请接收方作答前，可展开「下轮权限」查看临时限制到期后的工具范围。关闭卡片不会撤回排队消息，重启 MCP 会丢失尚未投递的队列。卡片已保存的静默补充在下轮公开请求发出前仍能撤回。
+
+## 可选限制与会话清理
+
+- 升级所有共用许可的进程后，用户可在版本 1 模型策略中添加 `"limits":{"providers":{"antigravity":{"workspace_write":false,"shell":false}}}`，允许原先放行的型号继续只读讨论。还可在 `limits.global` 或 `limits.models.<平台>.<型号>` 设置限制。任意一层设为 `false` 即拒绝，不能用 `true` 覆盖。禁用 `shell` 时无法调用内置命令执行的 Codex。`web_tools` 只控制接入的网页工具，`native_context` 控制原生上下文。
+- 默认共用本地历史。宿主可设置 `AI_COLLAB_HISTORY_SCOPE=lab-a` 并重载服务，将状态和可读副本分开。原目录不迁移，移除该变量可恢复原视图。不同空间分别限制并发，不隔离系统账号或原生历史。
+- 在相同目录和空间设置下，运行 `node scripts/history.mjs <首轮任务ID>` 预览。确认目录和轮数后，追加 `--archive <confirmation>` 移入本机归档，或备份后追加 `--delete <confirmation>` 永久删除。整条会话包括私聊轮次。清理前结束任务、撤回排队和待同步消息、释放接管。清理不删除原生历史、其他副本或请求去重索引。
 
 ## 升级、回退和停用
 
@@ -29,3 +41,7 @@ node scripts/client-config.mjs antigravity
 2. 备份完整状态和自定义记录目录。新版本解压到另一个目录，保留旧版。重新生成配置并替换服务条目中的程序路径，保留原有环境变量。逐个重新加载客户端，检查工具和许可，再用 `get_task` 取一条历史任务。不要同时运行新旧版本。
 3. 回退时停止新版，保留新版数据快照。若旧版不识别新记录格式，将升级前的备份恢复到单独目录，让旧版指向它，避免覆盖新版记录。原生平台上的会话变更无法通过本机备份撤销。
 4. 仅暂停模型调用时由用户将外部策略的 `enabled` 改为 `false`。在途任务也会停止，历史查询仍可用。彻底停用时完成第 1 步，然后移除各客户端的 `ai-collab` 条目并重新加载。程序文件、外部策略和历史可分别保留。源码版若把数据放在项目内，先备份再移动程序。
+
+## 许可证
+
+本项目采用 Apache License 2.0，全文见运行包根目录的 `LICENSE`。运行包所含第三方组件的许可见 `dist/THIRD_PARTY_NOTICES.txt`。

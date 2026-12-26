@@ -8,7 +8,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { createServer as createSocket } from 'node:net';
 import { Store } from './store.js';
 import { active, type Task } from './types.js';
-import { publicTurn, sourceLabel } from './routing.js';
+import { modelReport, publicTurn, sourceLabel } from './routing.js';
 import { restoreTools } from './task-details.js';
 import { inspectTurn, traceSummary } from './view-data.js';
 import { followAppearance } from './view-appearance.js';
@@ -84,7 +84,7 @@ function metadata(task: Task) {
   const { cwd, access, contextMode, sessionPolicy, sessionId, resumeSessionId, effort, model, requestedModel,
     reportedModel, verbosity, reasoningSummary, autoCompactTokens, capabilities, shellNetworkDomains, timeoutSeconds,
     requireVerifiedReadBoundary, startedAt, finishedAt, executionMs, firstEventMs, exitCode, usageReports, operation, compaction } = task;
-  return { cwd, access, contextMode, sessionPolicy, sessionId, resumeSessionId, effort, model, requestedModel,
+  return { modelReport: modelReport(task), cwd, access, contextMode, sessionPolicy, sessionId, resumeSessionId, effort, model, requestedModel,
     reportedModel, verbosity, reasoningSummary, autoCompactTokens, capabilities, shellNetworkDomains, timeoutSeconds,
     requireVerifiedReadBoundary, startedAt, finishedAt, executionMs, firstEventMs, exitCode, usageReports, operation, compaction };
 }

@@ -1,26 +1,28 @@
+import { diagnostic } from './diagnostics.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { open, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { assertTurn, messageRoute, publicTurn, type TurnTarget } from './routing.js';
+import { assertTurn, messageRoute, modelReport, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
 import { active, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
 import { ModelConfiguration } from './model-config.js';
 import { effortPattern } from './effort.js';
-import { ModelPolicy } from './model-policy.js';
+import { limitsFor, ModelPolicy } from './model-policy.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
 import { taskCapabilityIds, turnPermissions } from './task-capabilities.js';
+import { cliEnvironment } from './cli-environment.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
 import { viewDefaults } from './view-defaults.js';
 
 const capabilitySchema = z.array(z.enum(taskCapabilityIds)).max(3);
 const webOverride = z.boolean().optional()
-  .describe('This turn only. false disables web tools, true enables them. Next turn restores session settings. agy controls URL reads only.');
+  .describe('This turn only. Toggle supported web tools, not all network access. Next turn restores session settings. agy controls URL reads only.');
 const domainSchema = z.array(z.string().trim().min(1).max(253)).max(64);
 
 // Validate on the server without repeating the full UUID regex in every tool declaration.
@@ -40,7 +42,7 @@ export const startSchema = z.object({
   capabilities: capabilitySchema.optional().describe('Omit for default web tools. An exact list replaces defaults for the session. [] clears extras. agy shell excludes URL reads.'),
   shell_network_domains: domainSchema.optional().describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
-    .describe('clean skips native customizations; native may run hooks/external tools outside sandbox. Neither hides readable files.'),
+    .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads.'),
   model: z.string({ error: 'An explicit resolved model ID is required. Reuse a clear user choice in this chat or ask before starting.' })
     .trim().min(1).max(100).describe('Explicitly selected model ID.'),
   effort: z.string().regex(effortPattern).optional()
@@ -54,7 +56,7 @@ export const startSchema = z.object({
   session_policy: z.enum(['resumable', 'single-use']).default('resumable')
     .describe('single-use disables native history and resume. Local records remain.'),
   require_verified_read_boundary: z.boolean().default(false)
-    .describe('Reject unverified native read boundaries. No file allowlist.'),
+    .describe('Reject unless the CLI has a verified read boundary. Check topic=permissions. No file allowlist.'),
   timeout_seconds: z.number().int().min(5).max(3600).default(600),
 }).strict();
 export const continueSchema = z.object({
@@ -114,7 +116,7 @@ export function summary(original: Task) {
       model: task.model ?? null, effort: task.effort ?? null, verbosity: task.verbosity ?? null,
       reasoning_summary: task.reasoningSummary ?? null, auto_compact_tokens: task.autoCompactTokens ?? null,
       requested_model: task.requestedModel ?? null, reported_model: task.reportedModel ?? null,
-      snapshot_captured: task.modelConfigResolved ?? false, sources: task.modelConfigSources ?? {},
+      model_report: modelReport(task), snapshot_captured: task.modelConfigResolved ?? false, sources: task.modelConfigSources ?? {},
     },
     can_continue: blocked === null, cannot_continue_reason: blocked,
     timing: {
@@ -145,13 +147,15 @@ export class Manager {
     const providers = recipient ? [recipient] : providerIds;
     return { enabled: true, targets: await Promise.all(providers.map(async provider => {
       const allowed = Object.entries(policy.models[provider] ?? {}).filter(([, enabled]) => enabled).map(([id]) => id);
-      if (!discover) return { provider, allowed };
+      const restricted = policy.limits
+        ? { limits: Object.fromEntries(allowed.map(id => [id, limitsFor(policy, provider, id)])) } : {};
+      if (!discover) return { provider, allowed, ...restricted };
       const local = await this.modelConfiguration.describe(provider);
       const saved = local.defaults.model;
       const model = saved && Object.hasOwn(local.aliases, saved) ? local.aliases[saved] : saved;
       const known = new Set(local.known_models.map(entry => entry.id));
       if (model) known.add(model);
-      return { provider, allowed, saved_default: model ?? null, default_allowed: !!model && allowed.includes(model),
+      return { provider, allowed, ...restricted, saved_default: model ?? null, default_allowed: !!model && allowed.includes(model),
         local_not_allowed: [...known].filter(id => !allowed.includes(id)) };
     })) };
   }
@@ -169,7 +173,7 @@ export class Manager {
       let denial = readError;
       if (policy) {
         const task = tasks[index]!;
-        try { this.modelPolicy.check(policy, task.provider, task.model); }
+        try { this.modelPolicy.check(policy, task.provider, task.model, { access: task.access, contextMode: task.contextMode }); }
         catch (error) { denial = (error as Error).message; }
       }
       return denial ? { ...result, can_continue: false, cannot_continue_reason: 'model_access_denied', model_access_error: denial } : result;
@@ -198,10 +202,10 @@ export class Manager {
         detached: true,
         stdio: ['ignore', log.fd, log.fd],
         env: {
-          ...process.env,
+          ...cliEnvironment(task.provider, process.env, true),
           AI_COLLAB_STATE_DIR: this.settings.stateDir,
           AI_COLLAB_CONVERSATIONS_DIR: this.store.records.dir,
-          ...workerBinaries(this.settings),
+          ...workerBinaries(this.settings, task.provider),
           AI_COLLAB_MODEL_POLICY_FILE: this.modelPolicy.path,
         },
       });
@@ -217,7 +221,7 @@ export class Manager {
     } catch (error) {
       task.status = 'failed';
       task.continuationError = 'launch_failed';
-      task.error = `Could not start worker: ${(error as Error).message}`;
+      task.error = `Could not start worker: ${diagnostic(error)}`;
       task.finishedAt = new Date().toISOString();
       await this.store.write(task);
       if (parent) {
@@ -258,7 +262,7 @@ export class Manager {
     const display = viewOptions(data.provider, mode);
     assertReadBoundary(data.provider, data.require_verified_read_boundary);
     assertSessionPolicy(data.provider, data.session_policy);
-    const taskCapabilities = turnPermissions(data.provider, data);
+    let taskCapabilities: ReturnType<typeof turnPermissions> | undefined;
     if (!isAbsolute(data.cwd)) throw new Error('cwd must be an absolute path.');
     const cwd = await realpath(data.cwd);
     if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be an existing directory.');
@@ -266,7 +270,14 @@ export class Manager {
       model: data.model, effort: data.effort, verbosity: data.verbosity,
       reasoningSummary: data.reasoning_summary, autoCompactTokens: data.auto_compact_tokens,
       inheritModelConfig: data.inherit_model_config,
-    }, model => this.modelPolicy.assertAllowed(data.provider, model));
+    }, async model => {
+      const policy = await this.modelPolicy.assertAllowed(data.provider, model, {
+        access: data.access, contextMode: data.context_mode, capabilities: data.capabilities,
+      });
+      taskCapabilities = turnPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model));
+    });
+    const permissions = taskCapabilities;
+    if (!permissions) throw new Error('Model permissions were not resolved.');
     return this.store.locked(async () => {
       let excludedSessionId: string | undefined;
       if (from) {
@@ -275,14 +286,16 @@ export class Manager {
         await this.store.checkControl(current.rootId, true);
         if (current.continuedBy || current.cwd !== cwd || current.provider !== data.provider) throw new Error('目标或工作目录已变化，请重新选择。');
         if ((data.access === 'workspace-write' && current.access !== 'workspace-write') ||
-            taskCapabilities.capabilities.some(c => !current.capabilities?.includes(c)) ||
+            permissions.capabilities.some(c => !current.capabilities?.includes(c)) ||
             data.shell_network_domains?.some(d => !current.shellNetworkDomains?.includes(d)) ||
             (current.requireVerifiedReadBoundary && !data.require_verified_read_boundary) ||
             (current.sessionPolicy === 'single-use' && data.session_policy !== 'single-use')) {
           throw new Error('新会话超出了原会话的权限或历史范围。');
         }
         excludedSessionId = current.sessionId ?? current.resumeSessionId;
-        await this.modelPolicy.assertAllowed(data.provider, modelParameters.model);
+        await this.modelPolicy.assertAllowed(data.provider, modelParameters.model, {
+          access: data.access, contextMode: data.context_mode, capabilities: permissions.capabilities,
+        });
       }
       const tasks = await this.capacity(data.request_id);
       // Concurrent writers must never share a directory or an ancestor directory.
@@ -292,7 +305,7 @@ export class Manager {
         id, rootId: id, source: from ? 'user' : 'initiator', excludedSessionId, provider: data.provider, cwd, prompt: data.prompt, context: data.context,
         access: data.access, contextMode: data.context_mode, model: data.model,
         ...modelParameters,
-        ...taskCapabilities,
+        ...permissions,
         sessionPolicy: data.session_policy, sessionName: data.session_name,
         ...display,
         requireVerifiedReadBoundary: data.require_verified_read_boundary,
@@ -315,12 +328,19 @@ export class Manager {
     return this.followup(data, { view });
   }
 
+  async previewCardTurn(parent: Task) {
+    const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
+      access: parent.access, contextMode: parent.contextMode,
+    });
+    return turnPermissions(parent.provider, {}, parent, limitsFor(policy, parent.provider, parent.model));
+  }
+
   // Stage context without running a model. Never mutate a live worker's snapshot.
   async noteFromCard(target: TurnTarget, text: string) {
     this.checkChild();
     const prompt = z.string().trim().min(1).max(4000).parse(text);
     await this.store.locked(async () => {
-      const parent = await this.store.read(target.taskId, target.conversationId);
+      const parent = await this.store.read(target.taskId, target.conversationId, false);
       assertTurn(parent, target);
       await this.store.checkControl(parent.rootId);
       if (parent.privateTurn || parent.status !== 'completed' || continuationBlock(parent)) {
@@ -329,15 +349,32 @@ export class Manager {
       if (parent.notice) throw new Error('已有待同步消息，请先处理。');
       parent.notice = prompt;
       parent.noticeFromCard = true;
+      parent.noticeId = randomUUID();
+      await this.store.write(parent, 'links');
+    });
+  }
+
+  async withdrawCardNote(target: Pick<TurnTarget, 'taskId' | 'conversationId'>, noticeId: string) {
+    this.checkChild();
+    await this.store.locked(async () => {
+      const parent = await this.store.read(target.taskId, target.conversationId, false);
+      await this.store.checkControl(parent.rootId);
+      if (parent.privateTurn || parent.status !== 'completed' || parent.continuedBy ||
+          !parent.notice || !parent.noticeFromCard || (parent.noticeId ?? parent.id) !== noticeId) {
+        throw new Error('待同步消息已变化或已随请求发出，请刷新核对。');
+      }
+      delete parent.notice;
+      delete parent.noticeFromCard;
+      delete parent.noticeId;
       await this.store.write(parent, 'links');
     });
   }
 
   // Card input is not an authenticated operator. Use ordinary continuation checks.
-  async continueFromCard(target: TurnTarget, prompt: string) {
+  async continueFromCard(target: TurnTarget, prompt: string, preview: ReturnType<typeof turnPermissions>) {
     this.checkChild();
     const data = continueSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId, prompt });
-    return this.followup(data, { card: { ...target }, view: 'inline' });
+    return this.followup(data, { card: { ...target, preview }, view: 'inline' });
   }
 
   // Internal only. A future authenticated UI must bind the target separately
@@ -365,7 +402,7 @@ export class Manager {
   }
 
   private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card }: {
-    card?: TurnTarget;
+    card?: TurnTarget & { preview: ReturnType<typeof turnPermissions> };
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
     return this.store.locked(async () => {
@@ -381,7 +418,9 @@ export class Manager {
       if (parent.notice && (direct || control)) throw new Error('请先处理待同步的公开消息。');
       assertReadBoundary(parent.provider, parent.requireVerifiedReadBoundary);
       assertSessionPolicy(parent.provider, parent.sessionPolicy);
-      await this.modelPolicy.assertAllowed(parent.provider, parent.model);
+      const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
+        access: parent.access, contextMode: parent.contextMode, capabilities: data.capabilities,
+      });
       if (parent.sessionPolicy === 'single-use') throw new Error('A single-use session cannot be continued. Start a new task with selected context.');
       if (active(parent.status)) throw new Error('Wait for the active task to stop before continuing its session.');
       const sessionId = parent.sessionId ?? parent.resumeSessionId;
@@ -394,7 +433,13 @@ export class Manager {
         throw new Error('Cannot resume an unreserved continuation. Retry from its parent.');
       }
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
-      const taskCapabilities = turnPermissions(parent.provider, data, parent);
+      const taskCapabilities = turnPermissions(parent.provider, data, parent, limitsFor(policy, parent.provider, parent.model));
+      // A queued message keeps the permissions shown when it was submitted.
+      const shown = card?.preview;
+      if (shown && (taskCapabilities.capabilities.some(id => !shown.capabilities.includes(id)) ||
+          taskCapabilities.shellNetworkDomains.some(domain => !shown.shellNetworkDomains.includes(domain)))) {
+        throw new Error('下轮权限已扩大，请刷新并核对后再发送。');
+      }
       if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
       }

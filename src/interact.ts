@@ -1,3 +1,4 @@
+import { diagnostic } from './diagnostics.js';
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { selection, sessionOptions } from './operator-session.js';
@@ -87,7 +88,7 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
     update(root, { queued: undefined, status: '正在复核目标与模型许可…' });
     busy.add(root);
     const result = job.target.taskId === task.id && !task.continuedBy && task.status === 'completed'
-      ? deliver(job).catch(error => '排队已停止。' + error.message)
+      ? deliver(job).catch(error => '排队已停止。' + diagnostic(error))
       : Promise.resolve('目标变化或原轮未成功，已停止排队。');
     void result.then(async status => {
       try { await freeQueue(root); }
@@ -150,6 +151,7 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
           }
           if (action.action === 'notify' && task.notice) throw new Error('已有待同步消息，请先撤回。');
           delete task.noticeFromCard;
+          delete task.noticeId;
           task.notice = action.action === 'notify' ? action.prompt : undefined;
           await store.write(task, 'links');
           update(root, { notice: task.notice });
@@ -206,11 +208,11 @@ export async function createInteraction(ids: string[], emit: Update, attach: (id
       const results = [];
       for (const t of action.targets) {
         try { results.push(await act(t, action)); }
-        catch (error) { results.push({ root: t.conversationId, error: (error as Error).message }); }
+        catch (error) { results.push({ root: t.conversationId, error: diagnostic(error) }); }
       }
       res.end(JSON.stringify({ results }));
     } catch (error) {
-      res.writeHead(409).end(JSON.stringify({ error: (error as Error).message }));
+      res.writeHead(409).end(JSON.stringify({ error: diagnostic(error) }));
     }
   }
   return { store, panels, observe, handle };

@@ -1,10 +1,11 @@
+import { diagnostic } from './diagnostics.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Manager } from './manager.js';
 
-const uri = 'ui://ai-collab/conversation-v4.html';
+const uri = 'ui://ai-collab/conversation-v5.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -12,7 +13,8 @@ const eventSchema = z.strictObject({
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw']),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear']),
+  notice_id: uuid.optional(),
   silent: z.boolean().optional(),
   prompt: z.string().trim().min(1).max(4000).optional(),
 });
@@ -46,13 +48,13 @@ export function registerInline(server: McpServer, manager: Manager) {
       const key = randomUUID();
       const task = await (await cards()).attach(key, input.task_id, input.allow_input === true);
       return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: { key, task: task.id, initiator: input.initiator_model } } };
-    } catch (e) { return reply((e as Error).message, true); }
+    } catch (e) { return reply(diagnostic(e), true); }
   });
   const handle = async (input: InlineEvent, extra: { signal: AbortSignal }) => {
     try {
       manager.checkChild();
       return reply(await (await cards()).handle(input, extra.signal));
-    } catch (e) { return reply((e as Error).message, true); }
+    } catch (e) { return reply(diagnostic(e), true); }
   };
   const appOnly = { ui: { visibility: ['app'] } };
   server.registerTool('inline_event', {

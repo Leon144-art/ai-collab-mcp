@@ -1,3 +1,4 @@
+import { cliEnvironment } from '../cli-environment.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { count, object, string, type Adapter } from './protocol.js';
@@ -31,7 +32,7 @@ export function parseAgyModelsOutput(stdout: string): AgyModelListEntry[] {
 export async function listAgyModels(command: string, env: NodeJS.ProcessEnv = process.env): Promise<AgyModelListEntry[]> {
   try {
     const { stdout } = await execFileAsync(command, ['models'], {
-      env: env === process.env ? env : { ...process.env, ...env },
+      env: cliEnvironment('antigravity', env),
       timeout: 8000,
       maxBuffer: 256 * 1024,
     });

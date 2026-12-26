@@ -119,3 +119,89 @@ test('disabling or removing policy stops active provider processes and survives 
     });
   }
 });
+
+test('operation ceilings only narrow authorizations, including renewed and card requests', async () => {
+  await setup(async (manager, root, path) => {
+    const config = JSON.parse(await readFile(path, 'utf8'));
+    const set = limits => writeFile(path, JSON.stringify({...config, limits}));
+    for (const bad of [null, {all:{}}, {global:{shell:0}}, {global:{web:false}},
+      {providers:{unknown:{}}}, {models:{claude:{opus:{shell:false}}}}]) {
+      await set(bad);
+      await assert.rejects(start(manager,root), /Model access denied/);
+    }
+    await set({global:{workspace_write:false}, providers:{claude:{shell:false}}, models:{
+      claude:{'fixture-model':{workspace_write:true,shell:true,native_context:false}},
+      codex:{'fixture-model':{shell:false}},
+    }});
+    const targets = (await manager.targets('claude')).targets[0];
+    assert.deepEqual(targets.limits['fixture-model'],{workspace_write:false,shell:false,native_context:false});
+    await assert.rejects(start(manager,root), /cannot use shell/);
+    const launch = extra => start(manager,root,{provider:'claude', ...extra});
+    await assert.rejects(launch({access:'workspace-write'}),/workspace_write/);
+    await assert.rejects(launch({context_mode:'native'}),/native_context/);
+    await assert.rejects(launch({capabilities:['shell']}),/shell/);
+    await assert.rejects(launch({model:'other-model'}),/not explicitly allowed/);
+    await assert.rejects(access(manager.settings.stateDir),{code:'ENOENT'});
+    const first = await finish(manager, await launch({}));
+    assert.deepEqual(first.capabilities,['web_search','web_fetch']);
+    await set({global:{web_tools:false}});
+    const next = {task_id:first.task_id,prompt:'follow-up'};
+    await assert.rejects(manager.continue({...next,web:true}),/web_tools/);
+    await assert.rejects(manager.continue({...next,capabilities:['web_fetch']}),/web_tools/);
+    const target = {conversationId:first.task_id,taskId:first.task_id,round:1};
+    const parent = await manager.store.read(first.task_id);
+    const preview = await manager.previewCardTurn(parent);
+    assert.deepEqual(preview.capabilities,[]);
+    await set({global:{web_tools:true}});
+    await assert.rejects(manager.continueFromCard(target,'stale',preview),/权限已扩大/);
+    const broader = await manager.previewCardTurn(parent);
+    assert.deepEqual(broader.capabilities,['web_search','web_fetch']);
+    await set({global:{web_tools:false}});
+    const second = await finish(manager,await manager.continueFromCard(target,'continue',broader));
+    assert.equal(second.status,'completed');
+    assert.deepEqual(second.capabilities,[]);
+    assert.equal(second.session_id,first.session_id);
+    const restricted = await finish(manager,await launch({}));
+    assert.deepEqual(restricted.capabilities,[]);
+    await set({global:{shell:true}});
+    const restored = await finish(manager,await manager.continue({task_id:second.task_id,prompt:'keep narrowed tools'}));
+    assert.deepEqual(restored.capabilities,[]);
+    assert.deepEqual((await finish(manager,await launch({}))).capabilities,['web_search','web_fetch']);
+  });
+});
+
+test('worker rechecks newly restricted tools before launch and when a reported model changes', async () => {
+  await setup(async (manager,root,path) => {
+    const config = JSON.parse(await readFile(path,'utf8'));
+    const original = manager.modelPolicy.assertAllowed.bind(manager.modelPolicy);
+    manager.modelPolicy.assertAllowed = async (...args) => {
+      const policy = await original(...args);
+      await writeFile(path,JSON.stringify({...config,limits:{global:{web_tools:false}}}));
+      return policy;
+    };
+    const result = await finish(manager,await start(manager,root));
+    assert.equal(result.status,'failed');
+    assert.match(result.error,/web_tools/);
+    await assert.rejects(access(join(root,'child-marker.txt')),{code:'ENOENT'});
+    const limited = {...config,limits:{models:{claude:{'claude-opus-5-5':{shell:false}}}}};
+    assert.throws(()=>manager.modelPolicy.check(limited,'claude','claude-opus-5-5',{capabilities:['shell']}),/shell/);
+  });
+});
+
+test('running worker stops if the user withdraws an active tool while preserving history', async () => {
+  await setup(async (manager,root,path) => {
+    const config = JSON.parse(await readFile(path,'utf8'));
+    const launch=await start(manager,root,{prompt:'HANG_FIXTURE POLICY_PID_FIXTURE'});
+    const deadline=performance.now()+5000;
+    while (true) {
+      try { await access(join(root,'policy-provider.pid')); break; } catch {}
+      assert.ok(performance.now()<deadline);
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    await writeFile(path,JSON.stringify({...config, limits:{global:{web_tools:false}}}));
+    const stopped=await finish(manager,launch);
+    assert.equal(stopped.status,'failed');
+    assert.match(stopped.error,/web_tools/);
+    assert.equal((await manager.store.read(launch.task_id)).prompt,'HANG_FIXTURE POLICY_PID_FIXTURE');
+  });
+});

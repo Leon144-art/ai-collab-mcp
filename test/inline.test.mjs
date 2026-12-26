@@ -29,7 +29,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
       return JSON.parse(r.content[0].text);
     };
     const first = await call('start_task', { provider:'antigravity', cwd:dir, model:'fixture-model',
-      prompt:'INLINE_STREAM_FIXTURE', view:'inline', inherit_model_config:false });
+      prompt:'INLINE_STREAM_FIXTURE', web:false, view:'inline', inherit_model_config:false });
     assert.equal(first.view_url, undefined);
     assert.equal(first.view,'inline');
     assert.match(first.view_hint,/show_collaboration/);
@@ -42,7 +42,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
     assert.ok((await raw('show_collaboration',{task_id,initiator_model:'unsafe\nrole'})).isError);
     const card = {key:rw._meta.card.key,task:rw._meta.card.task};
     assert.equal(JSON.stringify(rw.content).includes(card.key),false);
-    const event = (action, options = {}) => call(['send','withdraw'].includes(action)?'inline_message':'inline_event', {...card,action,...options});
+    const event = (action, options = {}) => call(['send','withdraw','clear'].includes(action)?'inline_message':'inline_event', {...card,action,...options});
     const denied = async opts => assert.ok((await raw('inline_message', { ...card,action:'send',prompt:'no',...opts })).isError);
     await denied(ro._meta.card);
     await denied({ key:randomUUID() });
@@ -50,6 +50,9 @@ test('one inline card follows a real worker, queues once and reuses the session'
     await denied({ source:'user' });
     let current = await event('sync');
     assert.ok(['running','starting'].includes(current.status));
+    assert.deepEqual(current.permissions.current,[]);
+    assert.deepEqual(current.permissions.tools,['web_fetch']);
+    assert.equal((await event('sync',ro._meta.card)).permissions,undefined);
     assert.equal((await event('send',{prompt:'withdraw this'})).pending,true);
     await event('withdraw');
     assert.equal((await event('send',{prompt:'real interjection'})).pending,true);
@@ -57,6 +60,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
     let partial = false;
     for (let i=0;i<10&&!current.next;i++) {
       const next = await event('sync',{revision:current.revision});
+      assert.equal(next.permissions,undefined);
       if (!next.unchanged) current=next;
       if(current.status==='running'&&current.text==='Partial')partial=true;
     }
@@ -68,27 +72,47 @@ test('one inline card follows a real worker, queues once and reuses the session'
     const second = await call('get_task',{task_id:current.next,wait_seconds:8,details:true});
     assert.equal(second.status,'completed');
     assert.equal(second.route.sender,'card');
+    assert.deepEqual(second.capabilities,['web_fetch']);
+    assert.equal(second.model_parameters.model_report,'matched');
     assert.equal(second.round,2);
     const attached = await raw('show_collaboration', {task_id});
     assert.equal(attached._meta.card.task,current.next);
     assert.ok((await raw('inline_event',{...card,action:'send',prompt:'no'})).isError);
     const updated = await event('sync',{task:current.next});
     assert.equal(updated.prompt,'real interjection');
+    const peer = (await raw('show_collaboration',{task_id,allow_input:true}))._meta.card;
+    await event('send',{task:current.next,prompt:'discard this',silent:true});
+    const saved = await event('sync',peer);
+    assert.ok(saved.noticeId);
+    assert.ok(!JSON.stringify(saved).includes('discard this'));
+    assert.equal((await event('sync',attached._meta.card)).noticeId,undefined);
+    await denied({...attached._meta.card,action:'clear',notice_id:saved.noticeId});
+    await denied({action:'clear',notice_id:saved.noticeId});
+    await denied({...peer,action:'clear'});
+    await event('clear',{...peer,notice_id:saved.noticeId});
+    assert.equal((await event('sync',{task:current.next})).noticeId,undefined);
     const passive = await event('send',{task:current.next,prompt:'for next time',silent:true});
     assert.equal(passive.pending,false);
+    const replacement = await event('sync',peer);
+    assert.ok(replacement.noticeId && replacement.noticeId!==saved.noticeId);
+    await denied({...peer,action:'clear',notice_id:saved.noticeId});
     await denied({task:current.next,prompt:'do not overwrite',silent:true});
     const stopped = await call('get_task',{task_id:current.next,details:true});
     assert.equal(stopped.continued_by,undefined);
     const third = await call('continue_task',{task_id:current.next,prompt:'normal next turn',wait_seconds:8});
     assert.equal(third.view,'inline');
+    await denied({...peer,action:'clear',notice_id:replacement.noticeId});
+    assert.equal((await event('sync',peer)).noticeId,undefined);
     assert.match(third.view_hint,/Reuse/);
     const routed = await call('get_task',{task_id:third.task_id,details:true});
     assert.deepEqual(routed.route.notice,{sender:'card',recipient:'agent',reply_required:false});
     assert.equal(routed.round,3);
+    assert.equal((await event('runtime',{task:third.task_id})).includesCardNotice,true);
     assert.equal(routed.status,'completed');
     const past = await event('earlier',{task:third.task_id});
     assert.deepEqual(past.turns.map(t=>t.round),[2,1]);
     assert.equal(past.turns[0].previous,task_id);
+    assert.ok(past.turns.every(t=>!t.noticeId&&!t.permissions));
     assert.equal(past.turns[1].previous,null);
     assert.equal(past.turns[1].prompt,'INLINE_STREAM_FIXTURE');
     assert.ok(past.turns[1].text);
@@ -108,6 +132,7 @@ test('one inline card follows a real worker, queues once and reuses the session'
     assert.equal((await event('files')).entries[0].path,'/tmp/sample.txt');
     assert.ok((await event('usage')).reports.length);
     assert.equal((await event('runtime')).provider,'antigravity');
+    assert.equal((await event('runtime')).modelReport,'matched');
     assert.ok((await raw('inline_event',{...card,action:'tool',index:1})).isError);
     assert.deepEqual((await event('earlier')).turns,[]);
     assert.deepEqual((await event('later')).turns.map(t=>t.round),[2,3]);

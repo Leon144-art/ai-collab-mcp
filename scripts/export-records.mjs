@@ -1,21 +1,32 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Records, restoreMaterial, settingsFromEnv } from '../dist/records.js';
+import { settingsFromEnv } from '../dist/records.js';
+import { Store } from '../dist/history.js';
 
 const { stateDir: state, conversationsDir } = settingsFromEnv();
-const records = new Records(conversationsDir);
+const store = new Store(state,conversationsDir);
 const tasks = [];
 let entries = [];
 try { entries = await readdir(state, { withFileTypes: true }); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 for (const entry of entries) {
   if (!entry.isDirectory() || !/^[a-f0-9-]{36}$/.test(entry.name)) continue;
-  const dir = join(state, entry.name);
-  let task;
-  try { task = JSON.parse(await readFile(join(dir, 'task.json'), 'utf8')); }
-  catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-  tasks.push(await restoreMaterial(dir, task));
+  try {
+    const {createdAt,round} = JSON.parse(await readFile(join(state, entry.name, 'task.json'), 'utf8'));
+    tasks.push({id:entry.name,createdAt,round});
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 tasks.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.round - b.round);
-for (const task of tasks) await records.write(task);
-console.log(JSON.stringify({ turns: tasks.length, index: join(records.dir, 'README.md') }));
+// Never replay a stale snapshot after a concurrent cleanup. Keep the launch lock short.
+let turns = 0;
+for (let i = 0; i < tasks.length; i += 8) {
+  await store.locked(async () => {
+    for (const {id} of tasks.slice(i,i+8)) {
+      const task = await store.readIfPresent(id);
+      if (!task) continue;
+      await store.records.write(task);
+      turns++;
+    }
+  });
+}
+console.log(JSON.stringify({ turns, index: join(store.records.dir, 'README.md') }));

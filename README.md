@@ -23,6 +23,10 @@
 
 `npm start` 可手动启动同一 stdio 服务，等待协议输入属于正常行为。日常由宿主启动，无需再开一份。更多配置见 [接入客户端](docs/reference.md#接入客户端) 和 [模型开关](docs/reference.md#模型开关)。
 
+默认保留原生登录目录、代理和证书设置，按接收平台传递认证变量。自定义网关如需额外变量，请参阅[CLI 环境与诊断](docs/reference.md#cli-环境与诊断)。请勿在提问或材料中粘贴凭据，正常问答会保留原文。
+
+可选设置包括[用户权限上限](docs/reference.md#用户权限上限)和[独立历史空间](docs/reference.md#历史空间与单会话清理)。默认沿用原策略和共享目录。清理会话请先在本机运行 `npm run history -- <会话ID>` 预览。归档和永久删除都需要单独确认。
+
 ## 一次协作
 
 用户已明确本次的平台和模型时直接沿用，缺少选择时先问。只传任务与必要材料，父聊天不会自动转发。默认 `read-only` 限制写入，不能保证接收方只读指定文件。独立评审前先检查[信息边界](docs/collaboration-workflow.md)和[实际权限](docs/reference.md#上下文和权限)。
@@ -52,3 +56,7 @@
 - [工具调用与示例](docs/reference.md#发起方准备与任务管理) · [会话与用量](docs/reference.md#会话历史与用量) · [显示与记录](docs/reference.md#查看问答记录) · [状态与恢复](docs/reference.md#状态并发与恢复)
 - [项目协作规则](AGENTS.md) · [开发规范与测试定位](docs/development.md) · [Git 工作流](docs/development.md#git-工作流)
 - [交互客户端开发计划](docs/interactive-collaboration-plan.md) 记录各阶段进度、原生能力和验收条件。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE)。运行包所含第三方组件的许可见 `dist/THIRD_PARTY_NOTICES.txt`。

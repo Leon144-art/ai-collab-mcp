@@ -82,7 +82,7 @@ async function run(request: NativeRequest) {
         await delay(100, undefined, { signal });
         // The window and CLI can take several seconds to open. Check the
         // user's external switch again immediately before pressing Return.
-        await new ModelPolicy(process.env.AI_COLLAB_MODEL_POLICY_FILE).assertAllowed('antigravity', request.model);
+        await new ModelPolicy(process.env.AI_COLLAB_MODEL_POLICY_FILE).assertAllowed('antigravity', request.model, request);
         signal.throwIfAborted();
         cli.child.stdin.write('\r');
         sent = true;

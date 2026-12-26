@@ -28,6 +28,18 @@ if (provider === 'antigravity') {
   }
 }
 const emit = data => process.stdout.write(JSON.stringify(data) + '\n');
+if (input.includes('SCOPED_ENV_FIXTURE')) {
+  if (process.env.AIC_CUSTOM_LOGIN !== 'on' || !process.env.CODEX_HOME ||
+      ['AI_COLLAB_MODEL_POLICY_FILE','AI_COLLAB_CODEX_ENV_PASS','AI_COLLAB_STATE_DIR','AIC_UNRELATED','AGY_CONFIG_DIR','CLAUDE_CONFIG_DIR'].some(k => k in process.env)) {
+    throw new Error('Incorrect CLI environment');
+  }
+}
+if (input.includes('DIAGNOSTIC_FIXTURE')) {
+  const text = 'HTTP 401\nANTHROPIC_AUTH_TOKEN=DO_NOT_COPY';
+  if (provider === 'claude') emit({type:'result',is_error:true,result:text});
+  else { process.stderr.write(text.slice(0,20)); process.stderr.write(text.slice(20)); }
+  process.exit(7);
+}
 if (input.includes('FAIL_FIXTURE')) { process.stderr.write('Synthetic CLI failure'); process.exit(7); }
 if (input.includes('ERROR_RESULT_FIXTURE') && provider === 'antigravity') {
   emit({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error: 'Synthetic agy error', usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 } } });

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { diagnostic } from './diagnostics.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -30,7 +31,7 @@ async function call(action: () => Promise<unknown>) {
     const data = await action();
     return { content: [{ type: 'text' as const, text: JSON.stringify(data) }] };
   } catch (error) {
-    return { isError: true, content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }] };
+    return { isError: true, content: [{ type: 'text' as const, text: diagnostic(error) }] };
   }
 }
 

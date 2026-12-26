@@ -87,7 +87,11 @@ details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
 article button,footer button{color:var(--accent);padding-top:5px}
 summary:hover,label:hover,article button:hover{color:var(--accent)}
 #editor{border-radius:0 0 15px 15px;margin:23px calc(-1 * var(--pad)) -26px;padding:17px var(--pad) 24px;background:color-mix(in srgb,var(--accent) 4.5%,var(--paper));border-top:1px solid var(--hair)}
-#editor:has(#route[hidden] + form[hidden]):has(#receipt:empty):has(#note:empty):has(#withdraw[hidden]){display:none}
+#editor:has(#route[hidden] ~ form[hidden]):has(#receipt:empty):has(#note:empty):has(#withdraw[hidden]){display:none}
+#permissions{margin-top:8px;overflow-wrap:anywhere}
+#permissions summary{width:fit-content;max-width:100%}
+#permissions.changed summary{color:var(--ink);font-weight:550}
+#permissions p{margin:5px 0 0;font-size:12px}
 #route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
@@ -151,6 +155,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <label>发给<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">双方</option><option value="a">发起方</option><option value="b">接收方</option></select></label>
     <label>回答<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">接收方</option><option value="a">发起方</option><option value="none">仅同步</option></select></label>
   </div>
+  <details id="permissions" hidden><summary>下轮权限</summary><p></p></details>
   <form hidden>
     <textarea rows="1" maxlength="4000" aria-label="插话内容" placeholder="补充或纠正本次讨论"></textarea>
     <button type="button"><span class="sr">发送</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
@@ -200,7 +205,8 @@ input.oninput=()=>{
   input.style.height='34px';
   input.style.height=Math.min(118,input.scrollHeight)+'px';
 };
-let caps={}, context=[], queuedShared=false;
+const permissions=$('#permissions');
+let caps={}, context=[], preview;
 let senderName='发起方', receiverName='接收方';
 function modelLabel(value) {
   if(!value)return '';
@@ -233,7 +239,7 @@ function request(method,params) {
   });
 }
 async function eventCall(action,args={}) {
-  const name=['send','withdraw'].includes(action)?'inline_message':'inline_event';
+  const name=['send','withdraw','clear'].includes(action)?'inline_message':'inline_event';
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   const text=r.content?.[0]?.text;
   if(r.isError || !text) throw Error(text||'客户端未返回数据。');
@@ -388,7 +394,11 @@ function paint(panel,part,data,row){
     const access={'read-only':'只读','workspace-write':'工作区可写'};
     const tools={web_search:'网络搜索',web_fetch:'网页读取',shell:'命令执行'};
     const policy={resumable:'可续聊','single-use':'单轮'};
-    fieldList(panel,[['平台',m.provider],['指定模型',m.requestedModel||m.model],['返回模型',m.reportedModel],['思考强度',m.effort],
+    fieldList(panel,[['平台',m.provider],['发起方',card.initiator?card.initiator+'（挂载时填写，未核验）':'未提供'],
+      ['请求模型',m.requestedModel||'未指定'],['调用型号',m.model||'未记录'],
+      ['CLI 回报',m.reportedModel||'未回报，实际型号未确认'],
+      ['型号比对',({matched:'与调用型号一致',different:'与调用型号不同'})[m.modelReport]],['思考强度',m.effort],
+      ['卡片补充',m.includesCardNotice?'已附在本轮请求中，未确认已读':undefined],
       ['目录',m.cwd],['权限',access[m.access]||m.access],['附加工具',m.capabilities?.map(id=>tools[id]||id).join('、')||'无'],['上下文',m.contextMode],['会话策略',policy[m.sessionPolicy]||m.sessionPolicy],
       ['开始',time(m.startedAt)],['结束',time(m.finishedAt)],['首次事件 (ms)',m.firstEventMs],['耗时 (ms)',m.executionMs],['超时 (s)',m.timeoutSeconds],['退出码',m.exitCode]]);
   }
@@ -593,9 +603,9 @@ function render(t) {
   const status=labels[t.status]||t.status;
   if(state.textContent!==status){state.textContent=status;if(!first)appear(state)}
   state.className=running?'live':t.status==='completed'?'done':'failed';
-  note.textContent=t.note||'';
-  if(t.status==='completed'&&t.note==='已启动第 '+t.round+' 轮。')note.textContent='';
-  withdraw.hidden=!t.pending;
+  if(t.permissions||preview?.id!==t.id)showPermissions(t);
+  withdraw.hidden=!t.pending&&!t.noticeId;
+  withdraw.textContent=t.pending?'撤回排队':'撤回同步';
   form.hidden=route.hidden=!t.canSend&&!t.pending;
   form.inert=route.inert=!!t.pending;
   updateRoute();
@@ -629,6 +639,33 @@ async function sync(){
   }catch(e){again=false;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
   finally{syncing=false;if(again||urgent)timer=setTimeout(sync,urgent?0:100)}
 }
+function showPermissions(t) {
+  const p=t.permissions;
+  preview={id:t.id,blocked:!p||p.blocked};
+  const title=permissions.querySelector('summary'), description=permissions.querySelector('p');
+  permissions.classList.remove('changed');
+  if(preview.blocked){
+    title.textContent='无法确认下轮权限，已暂停接收方作答';
+    description.textContent='请检查模型授权与权限上限，然后刷新卡片。';
+    return;
+  }
+  const access=p.access==='workspace-write'?'工作区可写':'工作区只读';
+  const names={web_search:'网页搜索',web_fetch:'网页读取',shell:'命令执行'};
+  const changes=[];
+  for(const [id,label] of Object.entries(names)){
+    if(p.nativeShell&&id==='shell')continue;
+    if(p.current.includes(id)!==p.tools.includes(id))changes.push(label+(p.tools.includes(id)?'开启':'关闭'));
+  }
+  if(p.nextDomains.join()!==p.domains.join())changes.push('命令联网范围变化');
+  const tools=p.tools.filter(id=>!p.nativeShell||id!=='shell').map(id=>names[id]||id);
+  if(p.nativeShell)tools.push('原生命令执行');
+  permissions.classList.toggle('changed',!!changes.length);
+  title.textContent='下轮权限 · '+(changes.length?changes.join('、'):access);
+  const lines=[access+' · '+(p.context==='native'?'原生上下文':'精简上下文'),'工具 · '+(tools.join('、')||'无附加工具')];
+  if(p.tools.includes('shell')&&!p.nativeShell)lines.push('命令联网 · '+(p.nextDomains.join('、')||'关闭'));
+  if(p.provider==='antigravity')lines.push('平台原生搜索独立于网页读取开关。');
+  description.textContent=lines.join('\n');
+}
 function updateRoute() {
   const live=['starting','running'].includes(current?.status);
   const a=to.value!=='b', b=to.value!=='a';
@@ -636,7 +673,10 @@ function updateRoute() {
   if(reply.selectedOptions[0].disabled)reply.value=b?'b':'a';
   const respond=reply.value;
   const unsupported=a&&!(respond==='a'?caps.message?.text:caps.updateModelContext?.text);
-  submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported;
+  permissions.hidden=form.hidden||respond!=='b';
+  const duplicate=b&&respond!=='b'&&current?.noticeId;
+  submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
+    (respond==='b'&&preview?.blocked);
   for(const select of [to,reply]){
     const label=select.previousElementSibling.firstElementChild;
     const text=select.selectedOptions[0].textContent;
@@ -645,12 +685,17 @@ function updateRoute() {
   const action=b&&live?(respond==='b'?'排队插话':'排队'):(respond==='none'?'同步':'发送');
   submit.title=action;
   submit.firstElementChild.textContent=action;
-  if(form.hidden)return;
-  if(!current?.note)note.textContent='';
-  if(unsupported)note.textContent=respond==='a'?'客户端无法向 '+senderName+' 提交回复请求。':'客户端无法静默同步给 '+senderName+'。';
-  else if(!current?.note)note.textContent=respond==='none'?'下次对话时读取，不单独启动模型。':
-    respond==='a'?'由 '+senderName+' 回答。'+(b?receiverName+' 下次续聊时读取。':''):
-    (live?'本轮成功结束后发送，可撤回。':'在原会话中继续，将使用一次模型额度。');
+  let status=current?.note||'';
+  if(!live&&status==='已启动第 '+current.round+' 轮。')status='';
+  if(current?.pending)status+='关闭卡片不会撤回，重启 MCP 会丢失排队消息。';
+  else if(current?.noticeId)status='接收方补充已保存，随下轮公开请求发出。'+(duplicate?'请先撤回再同步新内容。':'');
+  if(!form.hidden&&!current?.pending){
+    if(unsupported)status+=respond==='a'?'客户端无法向 '+senderName+' 提交回复请求。':'客户端无法静默同步给 '+senderName+'。';
+    else if(!status)status=respond==='none'?'仅补充上下文，不启动模型。':
+      respond==='a'?'由 '+senderName+' 回答。'+(b?'接收方补充随下轮公开请求发出。':''):
+      preview?.blocked?'':(live?'本轮成功后启动下一轮，排队时可撤回。':'在原会话中继续，将使用一次模型额度。');
+  }
+  if(note.textContent!==status)note.textContent=status;
 }
 to.onchange=()=>{reply.value=to.value==='a'?'a':'b';updateRoute()};
 reply.onchange=updateRoute;
@@ -667,22 +712,28 @@ async function tellHost(prompt,answer) {
 async function post(action) {
   if(!current||sending||current.next)return;
   const prompt=input.value.trim(), id=current.id, responder=reply.value;
-  const a=action==='send'&&to.value!=='b', b=action==='withdraw'||to.value!=='a';
+  const a=action==='send'&&to.value!=='b', b=action!=='send'||to.value!=='a';
   if(action==='send'&&(!prompt||submit.disabled))return;
   sending=true;submit.disabled=withdraw.disabled=input.disabled=to.disabled=reply.disabled=true;
   receipt.textContent='';
   let sentB=false;
   try{
     if(b){
-      const r=await eventCall(action,{task:id,...(action==='send'?{prompt,silent:responder!=='b'}:{})});
+      const fields=action==='send'?{prompt,silent:responder!=='b'}:action==='clear'?{notice_id:current.noticeId}:{};
+      const r=await eventCall(action,{task:id,...fields});
       sentB=true;
-      note.textContent=r.note;withdraw.hidden=!r.pending;
-      if(action==='send')queuedShared=!!r.pending&&a;
-      else if(queuedShared){receipt.textContent='已撤回 '+receiverName+' 的排队消息。'+senderName+' 已收到的内容不会撤回。';queuedShared=false}
+      if(current?.id===id){
+        current.note=r.note;
+        current.pending=r.pending;
+        current.busy=true;
+        withdraw.hidden=!r.pending;
+        withdraw.textContent='撤回排队';
+      }
+      if(action!=='send')receipt.textContent='撤回仅对接收方生效，已提交给发起方的内容不受影响。';
     }
     if(a){
       await tellHost(prompt,responder==='a');
-      receipt.textContent=senderName+(responder==='a'?' · 已提交回复请求':' · 已提交上下文');
+      receipt.textContent=senderName+(responder==='a'?' · 已提交回复请求':' · 已提交上下文')+'，未确认已读。';
     }
     if(action==='send'){input.value='';input.oninput()}
   }catch(e){
@@ -694,7 +745,7 @@ async function post(action) {
   }
 }
 submit.onclick=e=>{if(e.isTrusted)void post('send')};
-withdraw.onclick=e=>{if(e.isTrusted)void post('withdraw')};
+withdraw.onclick=e=>{if(e.isTrusted)void post(current?.pending?'withdraw':'clear')};
 refresh.onclick=wake;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function applyTheme(theme) {

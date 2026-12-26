@@ -91,6 +91,9 @@ vwait forever`;
 export function startTerminalCli(request: NativeRequest, cwd: string, display: Socket, extra: NodeJS.ProcessEnv) {
   const argv = [request.command, ...request.args];
   const env: NodeJS.ProcessEnv = { ...process.env, ...extra, TERM: 'xterm-256color', COLUMNS: '94', LINES: '32', AIC_ARG_COUNT: String(argv.length) };
+  // Only the display driver needs the socket directory and pre-send policy check.
+  delete env.AI_COLLAB_STATE_DIR;
+  delete env.AI_COLLAB_MODEL_POLICY_FILE;
   argv.forEach((arg, index) => { env['AIC_ARG_' + index] = arg; });
   const child = spawn('/usr/bin/expect', ['-N', '-n', '-c', relay], { cwd, env });
   let pid: number | undefined;

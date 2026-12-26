@@ -17,6 +17,7 @@ export interface Task {
   sharedAgain?: true;
   notice?: string;
   noticeFromCard?: true;
+  noticeId?: string;
   includesCardNotice?: true;
   includesNotice?: true;
   id: string;

@@ -36,7 +36,11 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
   try {
     assert.match(client.getInstructions(), /Read-only files and independent review do not imply offline work/);
     const tools = (await client.listTools()).tools;
-    assert.ok(tools.find(tool => tool.name === 'start_task').inputSchema.required.includes('model'));
+    const startSchema = tools.find(tool => tool.name === 'start_task').inputSchema;
+    assert.ok(startSchema.required.includes('model'));
+    assert.match(startSchema.properties.context_mode.description, /agy may still load rules/);
+    assert.match(startSchema.properties.web.description, /not all network access/);
+    assert.equal(startSchema.properties.env, undefined);
     assert.equal(tools.find(tool => tool.name === 'start_task').inputSchema.properties.effort.enum, undefined);
     for (const name of ['start_task', 'continue_task']) {
       assert.match(JSON.stringify(tools.find(tool => tool.name === name).inputSchema.properties.view), /"native"/);
