@@ -18,9 +18,15 @@ test('one inline card follows a real worker, queues once and reuses the session'
     const tools = (await client.listTools()).tools;
     const show = tools.find(t => t.name === 'show_collaboration');
     assert.equal(show._meta['openai/ui'].preferredModelDisplayMode, 'inline');
+    assert.equal(show._meta['com.google.antigravity/ui'], undefined);
     assert.deepEqual(tools.find(t => t.name === 'inline_event')._meta.ui.visibility, ['app']);
+    assert.deepEqual(tools.find(t => t.name === 'inline_message')._meta.ui.visibility, ['app']);
+    const listed = (await client.listResources()).resources.find(r => r.uri === show._meta.ui.resourceUri);
+    assert.equal(listed?.mimeType, 'text/html;profile=mcp-app');
+    assert.equal(listed?._meta?.ui?.prefersBorder, false);
     const resource = (await client.readResource({ uri: show._meta.ui.resourceUri })).contents[0];
     assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+    assert.equal(resource._meta?.ui?.prefersBorder, false);
     assert.match(resource.text, /ui\/notifications\/tool-result/);
     const raw = (name, args) => client.callTool({ name, arguments: args });
     const call = async (name, args) => {
@@ -204,6 +210,305 @@ test('inline presentation keeps summaries compact and scrolling interruptible', 
   context.bottom(true);
   assert.equal(stream.scrollTop,320);
   assert.equal(step,null);
+});
+
+test('inline card handles bidirectional JSON-RPC, host styles, capabilities and teardown', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { parseHTML } = await import('linkedom/worker');
+  const html = await readFile(resolve('dist/inline.html'), 'utf8');
+  const boot = () => {
+    const { document } = parseHTML(html);
+    for (const select of document.querySelectorAll('select')) {
+      let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
+      Object.defineProperties(select, {
+        value: { get: () => current, set: v => { current = String(v); } },
+        selectedOptions: { get: () => [select.querySelector(`option[value="${current}"]`) ?? select.querySelector('option')] },
+      });
+    }
+    const sent = [];
+    const listeners = [];
+    const timers = new Map();
+    let timerId = 0;
+    const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
+    const context = {
+      document, parent,
+      addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
+      clearTimeout(id) { timers.delete(id); },
+      performance: { now: () => 0 },
+      requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+      matchMedia: () => ({ matches: true, addEventListener() {} }),
+    };
+    runInNewContext(document.querySelector('script').textContent, context);
+    const deliver = (data, source = parent) => { for (const fn of listeners) fn({ source, data }); };
+    const flush = () => new Promise(r => setImmediate(r));
+    return { document, sent, timers, deliver, flush };
+  };
+
+  // Ping with colliding ID, numeric 0, string ID, and unknown method must not clobber ui/initialize.
+  const host = boot();
+  assert.equal(host.sent.length, 1);
+  const initReq = host.sent[0];
+  assert.equal(initReq.method, 'ui/initialize');
+  assert.equal(initReq.id, 1);
+  host.deliver({ jsonrpc: '2.0', id: 1, method: 'ping' });
+  host.deliver({ jsonrpc: '2.0', id: 0, method: 'ping' });
+  host.deliver({ jsonrpc: '2.0', id: 'p-str', method: 'ping' });
+  host.deliver({ jsonrpc: '2.0', id: 'bad', method: 'host/unknown' });
+  assert.deepEqual(host.sent.slice(1), [
+    { jsonrpc: '2.0', id: 1, result: {} },
+    { jsonrpc: '2.0', id: 0, result: {} },
+    { jsonrpc: '2.0', id: 'p-str', result: {} },
+    { jsonrpc: '2.0', id: 'bad', error: { code: -32601, message: 'Method not found' } },
+  ]);
+  // Initialize still pending until real host response arrives.
+  assert.ok(!host.sent.some(m => m.method === 'ui/notifications/initialized'));
+  host.deliver({
+    jsonrpc: '2.0', id: 1,
+    result: {
+      hostCapabilities: { message: { text: {} }, updateModelContext: {} },
+      hostContext: { theme: 'dark', styles: { variables: { '--font-sans': 'Inter, sans-serif', '--paper': '#000', '--ink': '#fff' } } },
+    },
+  });
+  await host.flush();
+  assert.ok(host.sent.some(m => m.method === 'ui/notifications/initialized'));
+  const rootStyle = host.document.documentElement.style;
+  assert.equal(rootStyle.getPropertyValue('--scheme'), 'dark');
+  assert.equal(rootStyle.getPropertyValue('--font-sans'), 'Inter, sans-serif');
+  assert.equal(rootStyle.getPropertyValue('--paper'), '');
+  // Empty updateModelContext {} must NOT be treated as text-capable.
+  assert.equal(host.document.getElementById('to').value, 'b');
+
+  // Partial host-context-changed updates preserve existing theme/font.
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: 'light' } });
+  assert.equal(rootStyle.getPropertyValue('--scheme'), 'light');
+  assert.equal(rootStyle.getPropertyValue('--font-sans'), 'Inter, sans-serif');
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { styles: { variables: { '--font-sans': '"IBM Plex Sans", sans-serif' } } } });
+  assert.equal(rootStyle.getPropertyValue('--scheme'), 'light');
+  assert.equal(rootStyle.getPropertyValue('--font-sans'), '"IBM Plex Sans", sans-serif');
+
+  // Tool cancellation updates status when unbound.
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-cancelled', params: { reason: '用户已取消' } });
+  assert.equal(host.document.getElementById('state').textContent, '已取消');
+  assert.equal(host.document.getElementById('note').textContent, '用户已取消');
+
+  // Teardown acknowledges and blocks further polling without cancelling tasks.
+  const beforeTeardown = host.sent.length;
+  host.deliver({ jsonrpc: '2.0', id: 'td-1', method: 'ui/resource-teardown', params: {} });
+  assert.deepEqual(host.sent[beforeTeardown], { jsonrpc: '2.0', id: 'td-1', result: {} });
+  assert.equal(host.timers.size, 0);
+  host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: { key: randomUUID(), task: randomUUID() } } } });
+  assert.equal(host.sent.slice(beforeTeardown + 1).length, 0);
+
+  // Host with explicit text capabilities keeps default 'ab' route.
+  const capable = boot();
+  capable.deliver({
+    jsonrpc: '2.0', id: 1,
+    result: { hostCapabilities: { message: { text: {} }, updateModelContext: { text: {} } }, hostContext: { theme: 'light' } },
+  });
+  await capable.flush();
+  assert.equal(capable.document.getElementById('to').value, 'ab');
+
+  // Teardown while a sync RPC is in-flight ignores the late response and stops polling.
+  const inflight = boot();
+  inflight.deliver({ jsonrpc: '2.0', id: 1, result: { hostCapabilities: {}, hostContext: { theme: 'light' } } });
+  await inflight.flush();
+  const key = randomUUID(), taskId = randomUUID();
+  inflight.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { card: { key, task: taskId } } } });
+  const syncCall = inflight.sent.find(m => m.method === 'tools/call' && m.params?.name === 'inline_event');
+  assert.ok(syncCall);
+  const countBeforeTeardown = inflight.sent.length;
+  inflight.deliver({ jsonrpc: '2.0', id: 'td-2', method: 'ui/resource-teardown', params: {} });
+  assert.deepEqual(inflight.sent[countBeforeTeardown], { jsonrpc: '2.0', id: 'td-2', result: {} });
+  inflight.deliver({
+    jsonrpc: '2.0', id: syncCall.id,
+    result: {
+      content: [{ type: 'text', text: JSON.stringify({
+        revision: 'r1', id: taskId, round: 1, previous: null, status: 'completed',
+        model: 'gpt-6.3-astra', sender: '发起方', canSend: false, prompt: 'q',
+        text: 'late reply', total: 10, offset: 0,
+      }) }],
+    },
+  });
+  await inflight.flush();
+  assert.equal(inflight.document.getElementById('turns').children.length, 0);
+  assert.equal(inflight.sent.length, countBeforeTeardown + 1);
+  assert.equal(inflight.timers.size, 0);
+});
+
+test('inline card renders safe Markdown on terminal turns, preserves pagination and gates links', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { parseHTML } = await import('linkedom/worker');
+  const html = await readFile(resolve('dist/inline.html'), 'utf8');
+  // Single self-contained document without heavy viewer-only chunks or broken script tags.
+  assert.equal(html.match(/<script>/g)?.length, 1);
+  assert.equal(html.match(/<\/script>/g)?.length, 1);
+  assert.ok(!html.includes('/view-markdown.js'));
+  assert.ok(!html.includes('Temml-Local'));
+  assert.ok(Buffer.byteLength(html, 'utf8') < 512 * 1024);
+
+  const boot = (hostCapabilities = { openLinks: {} }) => {
+    const { document } = parseHTML(html);
+    for (const select of document.querySelectorAll('select')) {
+      let current = select.options?.[0]?.value ?? select.querySelector('option')?.getAttribute('value') ?? '';
+      Object.defineProperties(select, {
+        value: { get: () => current, set: v => { current = String(v); } },
+        selectedOptions: { get: () => [select.querySelector(`option[value="${current}"]`) ?? select.querySelector('option')] },
+      });
+    }
+    const stream = document.getElementById('stream');
+    Object.defineProperties(stream, {
+      scrollTop: { writable: true, value: 0 },
+      scrollHeight: { value: 900 },
+      clientHeight: { value: 320 },
+    });
+    const sent = [];
+    const listeners = [];
+    const parent = { postMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); } };
+    const context = {
+      document, parent, URL,
+      addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      setTimeout() { return 1; }, clearTimeout() {},
+      performance: { now: () => 0 },
+      requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+      matchMedia: () => ({ matches: true, addEventListener() {} }),
+    };
+    runInNewContext(document.querySelector('script').textContent, context);
+    const deliver = data => { for (const fn of listeners) fn({ source: parent, data }); };
+    deliver({ jsonrpc: '2.0', id: 1, result: { hostCapabilities, hostContext: { theme: 'light' } } });
+    return { document, stream, sent, deliver, context, flush: () => new Promise(r => setImmediate(r)) };
+  };
+
+  const host = boot({ openLinks: {} });
+  await host.flush();
+  const baseTurn = {
+    id: 't1', round: 1, sender: '发起方', prompt: 'review', previous: null, next: undefined,
+    model: 'gpt-6.3-astra', canSend: false, offset: 0,
+  };
+
+  // Streaming stays plain text; progress and error never parse as Markdown.
+  const row = host.context.put({ ...baseTurn, status: 'running', text: '', total: 0, progress: '**working**' });
+  assert.equal(row.mode, 'plain');
+  assert.equal(row.body.classList.contains('formatted'), false);
+  assert.equal(row.body.textContent, '**working**');
+  host.context.put({ ...baseTurn, status: 'running', text: '# Heading\n\n**streaming**', total: 24 });
+  assert.equal(row.mode, 'plain');
+  assert.equal(row.body.querySelector('h1'), null);
+
+  // Terminal turn renders safe Markdown, CJK emphasis, tables, code blocks, footnotes and verbatim formulas.
+  const mdSample = [
+    '# 评审结论',
+    '',
+    '这是**中文重点**。行内公式 \\(x_i = a_b + c_d\\) 与 $y_1 = z_2$，参考[^1]。',
+    '',
+    '| 列 A | 列 B |',
+    '| :--- | ---: |',
+    '| [官方文档](https://example.com/docs) | [消息监听器](src/inline.html#L754-L768) |',
+    '',
+    '- [x] 已完成项',
+    '- [ ] 待办项',
+    '',
+    '```js',
+    'const x = 1;',
+    '```',
+    '',
+    '$$a_1 + b_2 = c_3$$',
+    '',
+    '<script>alert(1)</script> [xss](javascript:alert(1)) ![图](https://example.com/x.png)',
+    '',
+    '[^1]: 脚注说明',
+  ].join('\n');
+  host.context.put({ ...baseTurn, status: 'completed', text: mdSample, total: mdSample.length });
+  assert.equal(row.mode, 'markdown');
+  assert.equal(row.body.classList.contains('formatted'), true);
+  assert.equal(row.body.querySelector('h1')?.textContent, '评审结论');
+  assert.equal(row.body.querySelector('strong')?.textContent, '中文重点');
+  assert.ok(row.body.querySelector('.table-wrap table'));
+  assert.equal(row.body.querySelector('th:last-child')?.style.textAlign, 'right');
+  assert.equal(row.body.querySelector('.md-lang')?.textContent, 'js');
+  assert.equal(row.body.querySelector('.md-code code')?.textContent, 'const x = 1;');
+  assert.equal(row.body.querySelector('.inline-math')?.textContent, '\\(x_i = a_b + c_d\\)');
+  assert.equal(row.body.querySelector('pre.equation code')?.textContent, '$$a_1 + b_2 = c_3$$');
+  assert.equal(row.body.querySelectorAll('.task .check').length, 2);
+  assert.equal(row.body.querySelectorAll('.task .check.done').length, 1);
+  assert.equal(row.body.querySelector('ol.notes li')?.textContent.includes('脚注说明'), true);
+  // Security: no raw script/img/anchor elements, dangerous scheme stripped.
+  assert.equal(row.body.querySelector('script'), null);
+  assert.equal(row.body.querySelector('img'), null);
+  assert.equal(row.body.querySelector('a'), null);
+  assert.ok(row.body.textContent.includes('图片 · 图'));
+  const pathRef = row.body.querySelector('.path .path-ref');
+  assert.equal(pathRef?.textContent, ' · src/inline.html#L754-L768');
+
+  // Identical sync must not rebuild DOM nodes.
+  const h1Ref = row.body.querySelector('h1');
+  host.context.put({ ...baseTurn, status: 'completed', text: mdSample, total: mdSample.length });
+  assert.equal(row.body.querySelector('h1'), h1Ref);
+
+  // External link uses ui/open-link only on trusted click.
+  const linkBtn = row.body.querySelector('button.md-link');
+  assert.equal(linkBtn?.title, 'https://example.com/docs');
+  const beforeLink = host.sent.length;
+  linkBtn.onclick({ isTrusted: false });
+  assert.equal(host.sent.length, beforeLink);
+  linkBtn.onclick({ isTrusted: true });
+  assert.equal(host.sent.length, beforeLink + 1);
+  assert.equal(host.sent.at(-1).method, 'ui/open-link');
+  assert.deepEqual(host.sent.at(-1).params, { url: 'https://example.com/docs' });
+  host.deliver({ jsonrpc: '2.0', id: host.sent.at(-1).id, result: { isError: true } });
+  await host.flush();
+  assert.match(host.document.getElementById('note').textContent, /未能打开链接/);
+
+  // Host without openLinks degrades external links to non-button spans.
+  const noLinkHost = boot({});
+  await noLinkHost.flush();
+  const r2 = noLinkHost.context.put({ ...baseTurn, id: 't2', status: 'completed', text: '[文档](https://example.com/docs)', total: 31 });
+  assert.equal(r2.body.querySelector('button.md-link'), null);
+  assert.equal(r2.body.querySelector('span.md-link.disabled')?.title, 'https://example.com/docs');
+
+  // Pagination: split fenced code + surrogate pair across chunk boundary, preserve expanded text on sync.
+  const full = '```ts\nconst ok = "🎉";\n```\n结束';
+  const splitAt = full.indexOf('🎉') + 1; // intentionally splits UTF-16 surrogate pair
+  const part1 = full.slice(0, splitAt);
+  const part2 = full.slice(splitAt);
+  const paged = host.context.put({ ...baseTurn, id: 't3', status: 'completed', text: part1, total: full.length, offset: 0 });
+  assert.equal(paged.more.hidden, false);
+  host.context.moreText(paged, { ...baseTurn, id: 't3', status: 'completed', text: part2, total: full.length, offset: part1.length });
+  assert.equal(paged.more.hidden, true);
+  assert.equal(paged.raw, full);
+  assert.equal(paged.body.querySelector('.md-code code')?.textContent, 'const ok = "🎉";');
+  assert.ok(paged.body.textContent.includes('结束'));
+  // Subsequent sync returning only page 1 must preserve expanded full reply.
+  host.context.put({ ...baseTurn, id: 't3', status: 'completed', text: part1, total: full.length, offset: 0 });
+  assert.equal(paged.raw, full);
+  assert.equal(paged.more.hidden, true);
+
+  // Truncated URL across pagination boundary must stay non-clickable until full text loads.
+  const splitLinkFull = '查看 [文档](https://example.com.org/docs?a=1&b=2) 说明';
+  const domainSplit = splitLinkFull.indexOf('.org');
+  const truncated = host.context.put({
+    ...baseTurn, id: 't5', status: 'completed',
+    text: splitLinkFull.slice(0, domainSplit), total: splitLinkFull.length, offset: 0,
+  });
+  assert.equal(truncated.more.hidden, false);
+  assert.equal(truncated.body.querySelector('button.md-link'), null);
+  host.context.moreText(truncated, {
+    ...baseTurn, id: 't5', status: 'completed',
+    text: splitLinkFull.slice(domainSplit), total: splitLinkFull.length, offset: domainSplit,
+  });
+  assert.equal(truncated.more.hidden, true);
+  const fullLinkBtn = truncated.body.querySelector('button.md-link');
+  assert.equal(fullLinkBtn?.title, 'https://example.com.org/docs?a=1&b=2');
+  const beforeFullClick = host.sent.length;
+  fullLinkBtn.onclick({ isTrusted: true });
+  assert.equal(host.sent.length, beforeFullClick + 1);
+  assert.deepEqual(host.sent.at(-1).params, { url: 'https://example.com.org/docs?a=1&b=2' });
+
+  // Failed turn with partial text renders Markdown body and plain-text error separately.
+  const failed = host.context.put({ ...baseTurn, id: 't4', status: 'failed', text: '**已产出部分**', total: 10, error: '<raw error>' });
+  assert.equal(failed.body.querySelector('strong')?.textContent, '已产出部分');
+  assert.equal(failed.errorEl.hidden, false);
+  assert.equal(failed.errorEl.textContent, '<raw error>');
 });
 
 

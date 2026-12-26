@@ -84,6 +84,39 @@ details[open]>summary:after{transform:translateY(1px) rotate(225deg)}details[ope
 details p,.body{white-space:pre-wrap;margin:0}
 details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
 .body{font-size:14px;line-height:1.78;letter-spacing:.005em;margin-top:6px;user-select:text}
+.body.formatted{white-space:normal;min-width:0;line-height:1.7;overflow-wrap:anywhere}
+.body.formatted :is(p,blockquote,ul,ol,.table-wrap,.md-code,pre.equation){margin:7px 0}
+.body.formatted>:first-child,.body.formatted li>:first-child,.body.formatted blockquote>:first-child{margin-top:0}
+.body.formatted>:last-child,.body.formatted li>:last-child,.body.formatted blockquote>:last-child{margin-bottom:0}
+.body.formatted :is(h1,h2,h3,h4,h5,h6){color:var(--ink);font-weight:620;line-height:1.45;margin:11px 0 5px;letter-spacing:-.01em;font-size:14px}
+.body.formatted h1{font-size:16px}
+.body.formatted h2{font-size:15px}
+.body.formatted h6{color:var(--muted)}
+.body.formatted strong{font-weight:640}
+.body.formatted :is(ul,ol){padding-inline-start:1.5em}
+.body.formatted li{margin:2px 0}
+.body.formatted li :is(ul,ol){margin-top:2px}
+.body.formatted hr{height:1px;border:0;background:var(--hair);margin:10px 0}
+.body.formatted blockquote{margin-inline:0;padding:1px 0 1px 10px;border-left:2px solid color-mix(in srgb,var(--accent) 42%,var(--hair));color:var(--muted)}
+.body.formatted code{font:12.5px/1.5 ui-monospace,SFMono-Regular,monospace;background:color-mix(in srgb,var(--ink) 7%,var(--paper));padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+.body.formatted .md-code,.body.formatted pre.equation{border:1px solid var(--hair);border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--ink) 4.5%,var(--paper))}
+.body.formatted .md-lang{font:11px/1.4 ui-monospace,SFMono-Regular,monospace;color:var(--muted);padding:4px 10px 0}
+.body.formatted .md-code pre,.body.formatted pre.equation{margin:0;padding:8px 10px;font:12.5px/1.55 ui-monospace,SFMono-Regular,monospace;white-space:pre;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
+.body.formatted .md-code code,.body.formatted pre.equation code{background:none;padding:0;border-radius:0;font:inherit;overflow-wrap:normal}
+.body.formatted .table-wrap{width:100%;max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
+.body.formatted table{width:max-content;min-width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.5;text-align:left;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.body.formatted th,.body.formatted td{padding:5px 8px;border-bottom:1px solid var(--hair);vertical-align:top;max-width:240px;overflow-wrap:break-word}
+.body.formatted th{background:color-mix(in srgb,var(--accent) 7%,var(--paper));color:var(--ink);font-weight:600}
+.body.formatted button.md-link,.body.formatted button.note-ref{display:inline;padding:0;text-align:left;color:var(--accent);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.body.formatted .md-link.disabled{color:var(--ink);text-decoration:underline dotted var(--muted);text-underline-offset:2px}
+.body.formatted .path{font:12.5px/1.5 ui-monospace,SFMono-Regular,monospace}
+.body.formatted .path-ref{color:var(--muted);font-size:12px}
+.body.formatted .task{list-style:none;position:relative}
+.body.formatted .check{position:absolute;left:-1.32em;top:.28em;border:1px solid var(--muted);border-radius:3px;width:1em;height:1em;display:grid;place-items:center;font-size:11px;font-weight:700;line-height:1}
+.body.formatted .check.done{border-color:var(--accent);background:var(--accent);color:var(--paper)}
+.body.formatted .notes{border-top:1px solid var(--hair);padding-top:8px;font-size:12px;color:var(--muted)}
+.body.formatted .note-ref{font-size:11px;vertical-align:super;margin:0 1px}
+.turn-error{margin:7px 0 0;font-size:12.5px;line-height:1.6;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 article button,footer button{color:var(--accent);padding-top:5px}
 summary:hover,label:hover,article button:hover{color:var(--accent)}
 #editor{border-radius:0 0 15px 15px;margin:23px calc(-1 * var(--pad)) -26px;padding:17px var(--pad) 24px;background:color-mix(in srgb,var(--accent) 4.5%,var(--paper));border-top:1px solid var(--hair)}
@@ -167,6 +200,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 <script>
 'use strict';
 /* inline-format */
+/* inline-markdown */
 const $=s=>document.querySelector(s), stream=$('#stream'), state=$('#state'), note=$('#note');
 const form=$('form'), input=$('textarea'), submit=$('form button'), refresh=$('#refresh'), withdraw=$('#withdraw');
 const turns=$('#turns'), earlier=$('#earlier'), later=$('#later'), jump=$('#jump');
@@ -228,8 +262,10 @@ function participants(model) {
     select.querySelector('[value=b]').textContent=receiverName;
   }
 }
-let n=0, card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer;
+let n=0, card, current, syncing=false, sending=false, urgent=false, closed=false, idleAt=0, timer;
 const notify=(method,params={})=>parent.postMessage({jsonrpc:'2.0',method,params},'*');
+const replyRpc=(id,body)=>parent.postMessage({jsonrpc:'2.0',id,...body},'*');
+const hasTextCap=cap=>!!(cap&&typeof cap==='object'&&cap.text);
 function request(method,params) {
   return new Promise((resolve,reject)=>{
     const id=++n;
@@ -257,19 +293,76 @@ function appear(el){
   if(motionOK())el.animate?.([{opacity:.35,transform:'translateY(3px)'},{opacity:1,transform:'none'}],
     {duration:160,easing:'ease-out'});
 }
-function moreText(row,t) {
-  const arriving=row.length===0&&t.text;
-  row.length=t.offset+t.text.length;
-  if(t.offset)row.body.append(document.createTextNode(t.text));
-  else {
-    const value=t.text||t.error||(['starting','running'].includes(t.status)?t.progress||'等待回复…':'');
+function openExternalLink(url){
+  void request('ui/open-link',{url}).then(r=>{
+    if(r?.isError)note.textContent='客户端未能打开链接。';
+  }).catch(e=>{note.textContent='未能打开链接：'+e.message});
+}
+function jumpInsideStream(el){
+  if(!el?.isConnected||!el.getClientRects?.().length)return;
+  const offset=el.getBoundingClientRect().top-stream.getBoundingClientRect().top;
+  const target=Math.max(0,Math.min(stream.scrollHeight-stream.clientHeight,stream.scrollTop+offset-stream.clientHeight/3));
+  moveTo(target,false,true);
+}
+function setPlain(row,value,arriving){
+  if(row.mode!=='plain'){
+    row.body.classList.remove('formatted');
+    row.body.textContent=value;
+    row.mode='plain';
+    row.renderedRaw=undefined;
+    row.linksEnabled=false;
+  }else{
     const text=row.body.firstChild;
-    if(text&&value.startsWith(text.data)){
+    if(text&&text.nodeType===3&&value.startsWith(text.data)){
       if(value.length>text.length)text.appendData(value.slice(text.length));
     }else row.body.textContent=value;
-    if(arriving)appear(row.body);
   }
-  row.more.hidden=row.length>=t.total;
+  if(arriving)appear(row.body);
+}
+function setMarkdown(row,raw,arriving,complete){
+  const allowLinks=!!complete&&!!caps.openLinks;
+  if(row.mode==='markdown'&&row.renderedRaw===raw&&row.linksEnabled===allowLinks)return;
+  try{
+    inlineMarkdown.renderInlineMarkdown(row.body,raw,{
+      canOpenLink:()=>allowLinks,
+      openLink:openExternalLink,
+      jumpToNote:jumpInsideStream,
+    });
+    row.mode='markdown';
+    row.renderedRaw=raw;
+    row.linksEnabled=allowLinks;
+    if(arriving)appear(row.body);
+  }catch{
+    setPlain(row,raw,arriving);
+  }
+}
+function moreText(row,t) {
+  const live=['starting','running'].includes(t.status);
+  const arriving=!row.raw&&!!t.text;
+  if(t.offset){
+    if(t.offset!==(row.raw?.length??0))return;
+    row.raw=(row.raw||'')+t.text;
+    row.total=t.total;
+    if(live)setPlain(row,row.raw,false);
+    else setMarkdown(row,row.raw,false,row.raw.length>=row.total);
+  }else{
+    const preserved=!live&&row.raw&&row.raw.length>t.text.length&&t.total===row.total&&row.raw.startsWith(t.text);
+    if(!preserved){
+      row.raw=t.text||'';
+      row.total=t.total;
+    }
+    if(live){
+      setPlain(row,row.raw||t.error||t.progress||'等待回复…',arriving);
+    }else if(row.raw){
+      setMarkdown(row,row.raw,arriving,row.raw.length>=row.total);
+    }else{
+      setPlain(row,t.error||'',arriving);
+    }
+  }
+  row.status=t.status;
+  row.errorEl.textContent=!live&&row.raw&&t.error?t.error:'';
+  row.errorEl.hidden=!row.errorEl.textContent;
+  row.more.hidden=(row.raw?.length??0)>=(row.total??0);
 }
 const sections={request:'请求详情',tools:'工具',files:'文件活动',usage:'用量',runtime:'运行信息'};
 const present=v=>v!==undefined&&v!==null&&v!=='';
@@ -490,7 +583,9 @@ function put(t,backwards=false,paged=false) {
     node(summary,'b',t.sender==='发起方'?'提问':t.sender==='卡片插话'?'插话':t.sender);
     node(summary,'span',(t.prompt||'').trim().replace(/\s+/g,' '));
     node(details,'p',t.prompt+(t.promptClipped?'…（提问预览）':''));
-    row={id:t.id,article,body:node(article,'p','','body'),more:node(article,'button','继续展开')};
+    const body=node(article,'div','','body'), errorEl=node(article,'p','','turn-error');
+    errorEl.hidden=true;
+    row={id:t.id,article,body,errorEl,more:node(article,'button','继续展开'),raw:'',total:0,mode:'plain'};
     if(t.trace)inspector(row);
     rows.set(t.id,row);
     if(rows.size>16){
@@ -499,7 +594,17 @@ function put(t,backwards=false,paged=false) {
     }
     row.more.onclick=async()=>{
       row.more.disabled=true;
-      try{moreText(row,await eventCall('more',{task:row.id,offset:row.length}));controls()}
+      const offset=row.raw.length;
+      try{
+        const chunk=await eventCall('more',{task:row.id,offset});
+        if(closed||rows.get(row.id)!==row||chunk.id!==row.id||chunk.offset!==row.raw.length)return;
+        stopMotion();
+        const top=stream.scrollTop;
+        moreText(row,chunk);
+        stream.scrollTop=top;
+        lastTop=stream.scrollTop;
+        controls();
+      }
       catch(e){note.textContent=e.message}
       finally{row.more.disabled=false}
     };
@@ -507,7 +612,7 @@ function put(t,backwards=false,paged=false) {
   row.refresh?.(t);
   row.previous=t.previous;
   row.next=t.next;
-  if(row.length===undefined || row.length<=8192 || t.status!=='completed')moreText(row,t);
+  moreText(row,t);
   return row;
 }
 // Only live updates and explicit navigation animate. History anchoring is instant.
@@ -613,22 +718,25 @@ function render(t) {
   else if(!idleAt)idleAt=Date.now();
 }
 function wake(){
+  if(closed)return;
   idleAt=0;urgent=true;clearTimeout(timer);void sync();
 }
 async function sync(){
-  if(!card||syncing||document.hidden)return;
+  if(!card||syncing||closed||document.hidden)return;
   syncing=true;
   let again=true;
   try{
     const revision=urgent?undefined:current?.revision;
     urgent=false;
     const t=await eventCall('sync',{revision});
+    if(closed)return;
     if(!t.unchanged){
       // During a rolling upgrade a v2 server has no reverse links. If
       // the host supplied the immediately preceding anchor, recover that turn.
       if(!latest&&t.previous===undefined&&requestedId&&requestedId!==t.id){
         try{
           const prior=await eventCall('sync',{task:requestedId});
+          if(closed)return;
           if(prior.next===t.id&&prior.round+1===t.round)put(prior,true,true);
         }catch{ /* the current turn is still usable */ }
       }
@@ -636,8 +744,8 @@ async function sync(){
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
     if(idleAt&&Date.now()-idleAt>=35000&&!urgent)again=false;
-  }catch(e){again=false;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
-  finally{syncing=false;if(again||urgent)timer=setTimeout(sync,urgent?0:100)}
+  }catch(e){again=false;if(closed)return;note.textContent=e.message;state.textContent='同步暂停';state.classList.remove('live')}
+  finally{syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}
 }
 function showPermissions(t) {
   const p=t.permissions;
@@ -672,7 +780,7 @@ function updateRoute() {
   for(const o of reply.options)o.disabled=(o.value==='b'&&!b)||(o.value==='a'&&!a);
   if(reply.selectedOptions[0].disabled)reply.value=b?'b':'a';
   const respond=reply.value;
-  const unsupported=a&&!(respond==='a'?caps.message?.text:caps.updateModelContext?.text);
+  const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
   permissions.hidden=form.hidden||respond!=='b';
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
@@ -748,32 +856,53 @@ submit.onclick=e=>{if(e.isTrusted)void post('send')};
 withdraw.onclick=e=>{if(e.isTrusted)void post(current?.pending?'withdraw':'clear')};
 refresh.onclick=wake;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
-function applyTheme(theme) {
+function applyHostContext(ctx) {
+  if(!ctx||typeof ctx!=='object')return;
+  const theme=ctx.theme;
   if(theme==='dark'||theme==='light')document.documentElement.style.setProperty('--scheme',theme);
+  const font=ctx.styles?.variables?.['--font-sans'];
+  if(typeof font==='string'){
+    const value=font.trim();
+    if(value&&value.length<=256&&!/[\r\n;{}]/.test(value))document.documentElement.style.setProperty('--font-sans',value);
+  }
 }
 addEventListener('message',e=>{
   if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
   const {id,result,error,method,params}=e.data;
-  if(method==='ui/notifications/host-context-changed')applyTheme(params?.theme);
-  if(rpc.has(id)){
+  if(typeof method==='string'){
+    if(typeof id==='string'||typeof id==='number'){
+      if(method==='ping')replyRpc(id,{result:{}});
+      else if(method==='ui/resource-teardown'){closed=true;clearTimeout(timer);timer=undefined;replyRpc(id,{result:{}})}
+      else replyRpc(id,{error:{code:-32601,message:'Method not found'}});
+      return;
+    }
+    if(method==='ui/notifications/host-context-changed')applyHostContext(params);
+    else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
+    else if(method==='ui/notifications/tool-cancelled'&&!card){
+      state.textContent='已取消';state.className='failed';
+      note.textContent=typeof params?.reason==='string'&&params.reason.trim()?params.reason.trim():'工具调用已取消。';
+    }else if(method==='ui/notifications/tool-result'&&!card){
+      const binding=params?._meta?.card;
+      if(!binding?.key||!binding?.task){state.textContent='未能绑定会话';note.textContent=params?.content?.[0]?.text||'客户端未传递卡片信息。';return}
+      card={...binding};refresh.disabled=false;wake();
+    }
+    return;
+  }
+  if(('result' in e.data||'error' in e.data)&&rpc.has(id)){
     const q=rpc.get(id);rpc.delete(id);clearTimeout(q.timeout);
     if(error)q.reject(Error(error.message));else q.resolve(result);
-  }
-  if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
-  if(method==='ui/notifications/tool-result'&&!card){
-    const binding=params?._meta?.card;
-    if(!binding?.key||!binding?.task){state.textContent='未能绑定会话';note.textContent=params?.content?.[0]?.text||'客户端未传递卡片信息。';return}
-    card={...binding};refresh.disabled=false;wake();
   }
 });
 request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ai-collab',version:'1.0.0'},appCapabilities:{}})
 .then(result=>{
+  if(closed)return;
   caps=result.hostCapabilities||{};
-  applyTheme(result.hostContext?.theme);
-  if(!caps.updateModelContext?.text)to.value='b';
+  applyHostContext(result.hostContext);
+  if(!hasTextCap(caps.updateModelContext))to.value='b';
+  for(const row of rows.values())if(row.mode==='markdown')setMarkdown(row,row.raw,false,row.raw.length>=row.total);
   notify('ui/notifications/initialized');
   let previous=0;
-  new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==previous){previous=height;notify('ui/notifications/size-changed',{height})}}).observe(document.body);
 }).catch(e=>{state.textContent='连接失败';note.textContent=e.message});
 </script>
 </html>

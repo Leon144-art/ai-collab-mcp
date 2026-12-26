@@ -1,0 +1,87 @@
+import { element, renderMarkdown } from './markdown-core.mjs';
+
+const dangerousScheme = /^\s*(?:javascript|data|blob|vbscript):/i;
+const hasScheme = /^[a-z][a-z0-9+.-]*:/i;
+
+function safeHttpUrl(href) {
+  if (!href || typeof href !== 'string') return null;
+  try {
+    const parsed = new URL(href);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function safePath(href) {
+  if (!href || typeof href !== 'string') return null;
+  const value = href.trim();
+  if (!value || dangerousScheme.test(value)) return null;
+  return value;
+}
+
+export function renderInlineMarkdown(body, text, options = {}) {
+  const canOpen = () => !!options.canOpenLink?.();
+  renderMarkdown(body, text, {
+    link(href) {
+      const url = safeHttpUrl(href);
+      if (url) {
+        if (canOpen()) {
+          const button = element('button', 'md-link');
+          button.type = 'button';
+          button.title = url;
+          button.onclick = e => {
+            if (e?.isTrusted && canOpen()) options.openLink?.(url);
+          };
+          return button;
+        }
+        const span = element('span', 'md-link disabled');
+        span.title = url;
+        return span;
+      }
+      const span = element('span', 'path');
+      const path = safePath(href);
+      if (path) span.title = path;
+      return span;
+    },
+    onLinkClose(el, href) {
+      const url = safeHttpUrl(href);
+      if (url) {
+        const label = (el.textContent || '').trim();
+        if (el.tagName === 'BUTTON' && label && label !== url) {
+          el.setAttribute('aria-label', `${label}（${url}）`);
+        }
+        return;
+      }
+      const path = safePath(href);
+      if (!path || hasScheme.test(path)) return;
+      const label = (el.textContent || '').trim();
+      if (label && label !== path && !label.includes(path) && path.length <= 160) {
+        el.append(element('span', 'path-ref', ' · ' + path));
+      }
+    },
+    image(src, alt) {
+      const span = element('span', 'path', '图片 · ' + (alt || '未加载'));
+      const target = safeHttpUrl(src) || safePath(src);
+      if (target) span.title = target;
+      return span;
+    },
+    formula(math) {
+      if (math.display) {
+        const pre = element('pre', 'equation');
+        pre.append(element('code', '', math.raw.replace(/\n$/, '')));
+        return pre;
+      }
+      return element('code', 'inline-math', math.raw);
+    },
+    codeBlock(language, code) {
+      const wrap = element('div', 'md-code');
+      if (language) wrap.append(element('div', 'md-lang', language));
+      const pre = element('pre');
+      pre.append(element('code', '', code));
+      wrap.append(pre);
+      return wrap;
+    },
+    jump: target => target && options.jumpToNote?.(target),
+  });
+}

@@ -27,10 +27,11 @@ export function registerInline(server: McpServer, manager: Manager) {
   const reply = (value: unknown, isError = false) => ({
     content: [{ type: 'text' as const, text: isError ? String(value) : JSON.stringify(value) }], isError,
   });
-  server.registerResource('collaboration', uri, { mimeType }, async () => {
+  const resourceMeta = { ui: { prefersBorder: false } };
+  server.registerResource('collaboration', uri, { mimeType, _meta: resourceMeta }, async () => {
     manager.checkChild();
     const text = await readFile(new URL('./inline.html', import.meta.url), 'utf8');
-    return { contents: [{ uri, mimeType, text }] };
+    return { contents: [{ uri, mimeType, text, _meta: resourceMeta }] };
   });
   server.registerTool('show_collaboration', {
     title: '协作对话',
