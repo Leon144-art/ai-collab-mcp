@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-**Target version 0.3.0 · Beta**
+**Target version 0.3.1 · Beta**
 
 This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle all report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
@@ -33,7 +33,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Viewing & Replay
 
-- Organize local history in **Recent**, **Archived** and **Trash**. Archive and unarchive without moving the conversation. Moving to the MCP trash, permanently deleting one conversation or emptying Trash shows a confirmation with turn counts, private turns and estimated space. Restore to Recent at any time before permanent deletion. There is no automatic purge. Native sessions are unchanged.
+- **0.3.1** adds **Recent**, **Archived** and **Trash** to the sidebar. Archive and unarchive without moving the conversation. Moving to the MCP trash, permanently deleting one conversation or emptying Trash shows a confirmation with turn counts, private turns and estimated space. Restore to Recent at any time before permanent deletion. There is no automatic purge. Native sessions are unchanged.
 
 - The [interface language](docs/reference.md#interface-language) now follows the client by default, falling back to the system locale. Set `AI_COLLAB_LOCALE` to `en` or `zh-CN` to override it, or use `auto` to resume automatic selection. No extra requests or model calls are needed.
 - Separate client setup, four recipient platforms, seven conversation tools and app-only controls in both guides. Complete the model, permission and usage tables and align the examples and interface labels.

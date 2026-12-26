@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ai-collab-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local collaboration through native AI CLIs · 通过原生 AI CLI 在本机协作"
 }

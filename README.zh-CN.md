@@ -6,7 +6,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 你可以从任意兼容的 MCP 客户端委派任务、征求第二意见或续接原生 CLI 会话。接收平台、模型、分工和权限由你选择。服务转发任务和选定的材料，续接的会话还可以利用自己的历史记录。
 
-**Beta · 0.3.0 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
+**Beta · 0.3.1 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
 
 ## 主要功能
 

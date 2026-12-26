@@ -124,7 +124,7 @@ Audit docs across the entire change set before merging (or before committing dir
 
 ### Versioning
 
-Assess the whole batch before merging. Choose the largest change since the previous release. During the beta, `0.x.y` identifies the development series. Use a suffix such as `0.3.0-beta.1` only for an explicitly planned preview. A commit, merge or local deployment alone does not trigger a bump.
+Assess the whole batch before merging. Choose the largest change since the previous release. During the beta, `0.x.y` identifies the development series. Use a suffix such as `0.3.0-beta.1` only for an explicitly planned preview. Before updating the daily Beta runtime, compare its installed version with the proposed build. If user-visible behavior changed and the version would stay the same, propose at least a patch bump for the batch (e.g. `0.3.0` to `0.3.1`). Rebuilding or reinstalling the same changes keeps the version.
 
 | Change | Beta | From 1.0 onward |
 | --- | --- | --- |
