@@ -23,7 +23,7 @@
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
 | 消息发送前的撤销与立即发送 | `send-grace.js`、`composer.html`、`session-panel.html`、`inline.html` | `send-grace`、`inline` |
-| Codex 和 Antigravity 侧栏回看 | `replay.ts`、`replay.html`、`replay-client.js`、`inline-server.ts`、`inline.html` | `agy-replay`、`inline` |
+| Codex 和 Antigravity 侧栏回看 | `replay.ts`、`replay.html`、`replay-client.js`、`inline-server.ts`、`history-bin.ts`、`history.ts` | `agy-replay`、`history`、`inline` |
 | 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
 | 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
@@ -65,7 +65,7 @@
 
 - **布局**　名称左对齐，当前值右对齐。工作区、审批、工具与生效范围分开呈现，每项设置只显示一次。实时审批不可用时，可以展开查看原因。对话和发送控件始终可达。
 - **显示**　用构建后的卡片检查中英文、浅色和深色、320 像素窄栏和常用桌面宽度。无横向溢出、文字截断和操作重叠。检查键盘焦点是否可见，系统要求减少动态效果时关闭过渡动画。
-- **行为**　用 Tab 依次操作菜单和开关。检查折叠摘要、单轮恢复、会话沿用、不可用选项和发送倒计时期间修改权限。展开面板或调整草稿不会启动任务、授予权限或新增请求。回看保持只读。
+- **行为**　用 Tab 依次操作菜单和开关。检查折叠摘要、单轮恢复、会话沿用、不可用选项和发送倒计时期间修改权限。展开面板或调整草稿不会启动任务、授予权限或新增请求。回看页不能发送消息或批准请求。
 - **停止与同步**　在同一轮打开两张卡片，一张排队，另一张停止。确认只发一次停止请求，两张卡片最终状态一致，排队消息未启动，未新增轮询。旧轮次点击和只读入口不能停止当前轮次。核对中英文的回答方和静默同步提示。
 
 ### 侧栏回看与公式排版
@@ -73,8 +73,9 @@
 - **流式排版**　`inline.html` 复用已有预览更新，`markdown-core.mjs` 解析当前已加载正文。进度和错误保留纯文本。验证跨片段语法、重复快照、外链仅在全文加载后激活，以及卡片和回看页的体积。
 - **文件引用**　`file-reference.ts` 解析路径和行列，`file-link.mjs` 负责查看和复制。`open-reference.ts` 只在显式开启本机定位并收到打开请求时加载。用模拟编辑器验证卡片绑定、路径范围和私聊隔离。见[文件引用](reference.md#文件引用)。
 - **入口发现**　`inline-server.ts` 在客户端初始化后选择工具元数据。Codex 的本地 App Server 在实测中以 `codex-mcp-client` 连接，未声明 UI 扩展。按该名称返回 [OpenAI 全局入口](https://developers.openai.com/plugins/build/extensions#sidebar-apps)所需的 `openai/ui.entrypoints`。CLI 可能使用同一个名称，是否显示入口由宿主决定。[Antigravity](antigravity-replay.md) 保留原有的双能力检查。客户端名称和能力都不能验证用户身份。
-- **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。回看只接受读取操作，不接收输入授权、订阅或实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
-- **读取成本**　发现入口不读取历史。打开页面或刷新目录时，只读可读副本索引末尾最多 32 KiB，最多核对 20 个首轮任务。只有选择会话才定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每次最多读取 8192 个 UTF-16 码元。空闲时无轮询、文件监听或额外端口。
+- **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。导航只接受读取操作。通过独立的页面专用工具 `replay_manage` 整理本地记录。两个接口都不能发送消息、订阅实时进度或使用实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
+- **历史管理**　归档标记保存在索引行。迁移历史空间时保留状态和可读副本目录下各自的 `.trash-v1`。用临时记录验证恢复、任务忙碌、文件变化、回滚、错误密钥及过期或重复确认。只在用户操作时预览所选会话或整个回收站，统计文件大小时不读取工具结果正文。预览凭证只通过应用元数据返回。移动时在共享锁内核验目标，移出后只删除清单中的文件。
+- **读取成本**　发现入口不读取历史。「最近」和「已归档」每页最多读 32 KiB 的 Markdown 索引，核对最多 20 个候选项。打开回收站时按需列出其目录名，每页最多读取 20 个首轮任务。打开或归档会话时定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每次最多读取 8192 个 UTF-16 码元。空闲时无轮询、文件监听或额外端口。
 - **公式**　卡片和回看页共用自包含资源。Temml 随页面传输，首次遇到公式才初始化，不从外部加载脚本。翻页重排时复用同一正文中位置、原文和显示模式不变的公式节点。独立网页仍按需加载公式模块。改动后在两种 MCP 页面核对代码片段、跨页公式和失败回退。
 
 ## Git 工作流

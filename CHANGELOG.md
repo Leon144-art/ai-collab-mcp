@@ -13,7 +13,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests.
 - New sessions default to manual review on Antigravity ACP, Claude Code and Codex App Server when live approvals are supported. Explicit requests and per-provider `approval_defaults` take precedence. To keep the earlier behavior for a provider, [set its default to `deny`](docs/reference.md#native-approval-modes). Reload the MCP and open a fresh card. Existing sessions keep their settings and connection. No migration is required.
 - Native Auto remains opt-in for Antigravity ACP without Shell, Claude Code and writable Codex App Server sessions. Codex manual prompts remain limited to reads. DSH stays read-only.
-- The live card separates workspace access, approvals, tool switches and duration. Expand unavailable approvals for details. Read-only history skips the permission editor.
+- The live card separates workspace access, approvals, tool switches and duration. Expand unavailable approvals for details. History skips the permission editor.
 - Review high-impact permission changes in one dialog, including the recipient, duration and applicable file, command and network risks. The card shows native Codex auto-review events when available.
 - Show missing paths, directory reads and permission denials separately in tool details. Pass approved paths to Antigravity and ask for a precise filename when shell discovery is unavailable.
 - Add [DeepSeek Harness](docs/reference.md#deepseek-harness) as an initiator and a read-only recipient, with session resumption and last-step usage.
@@ -26,12 +26,14 @@ This version has not been published. The plugin, MCP server, collaboration and r
 ### Interjections & Undo
 
 - Stop the active public turn from the top right of a live card. Sending to **Both** now explains who will answer and when the other side receives context. Reload the updated MCP and open a fresh card. Existing conversations need no migration.
-- [Live cards](docs/reference.md#show_collaboration) now allow interjections by default on eligible turns. Pass `allow_input: false` to keep a card read-only. Sidebar history remains read-only.
+- [Live cards](docs/reference.md#show_collaboration) now allow interjections by default on eligible turns. Pass `allow_input: false` to keep a card read-only. Sidebar history has no message composer.
 - Add a 5-second undo window before sending in [writable cards](docs/reference.md#card-interjections-and-undo) and the [user interaction entry](docs/reference.md#user-interaction-entry), with **Send now** to skip waiting and `Esc` to cancel while preserving the draft.
 - Support live mid-turn corrections on active public Codex App Server turns. In-turn interjections share the current turn's answer and may increase reasoning usage; unconfirmed deliveries never auto-retry or silently convert into a next turn.
 - Add next-turn permission previews, queued message withdrawal, and withdrawal of unsent silent card notices. Runtime details distinguish requested model, invoked model, and CLI-reported model.
 
 ### Viewing & Replay
+
+- Organize local history in **Recent**, **Archived** and **Trash**. Archive and unarchive without moving the conversation. Moving to the MCP trash, permanently deleting one conversation or emptying Trash shows a confirmation with turn counts, private turns and estimated space. Restore to Recent at any time before permanent deletion. There is no automatic purge. Native sessions are unchanged.
 
 - The [interface language](docs/reference.md#interface-language) now follows the client by default, falling back to the system locale. Set `AI_COLLAB_LOCALE` to `en` or `zh-CN` to override it, or use `auto` to resume automatic selection. No extra requests or model calls are needed.
 - Separate client setup, four recipient platforms, seven conversation tools and app-only controls in both guides. Complete the model, permission and usage tables and align the examples and interface labels.
