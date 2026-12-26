@@ -64,6 +64,13 @@ export function publicTurn(task: Task): Task {
   };
 }
 
+// Compare the CLI report with the resolved launch ID, not the user's alias.
+export function modelReport(task: Task) {
+  if (!task.reportedModel) return 'unreported';
+  if (!task.model) return 'reported';
+  return task.reportedModel === task.model ? 'matched' : 'different';
+}
+
 export function sourceLabel(task: Task) {
   return { initiator: '发起方', user: '用户本人', card: '卡片插话', system: '系统操作', unknown: '来源未记录' }[sourceOf(task)];
 }

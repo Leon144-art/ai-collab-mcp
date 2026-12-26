@@ -148,9 +148,16 @@ test('operation ceilings only narrow authorizations, including renewed and card 
     const next = {task_id:first.task_id,prompt:'follow-up'};
     await assert.rejects(manager.continue({...next,web:true}),/web_tools/);
     await assert.rejects(manager.continue({...next,capabilities:['web_fetch']}),/web_tools/);
-    const second = await finish(manager,await manager.continueFromCard({
-      conversationId:first.task_id,taskId:first.task_id,round:1,
-    },'continue'));
+    const target = {conversationId:first.task_id,taskId:first.task_id,round:1};
+    const parent = await manager.store.read(first.task_id);
+    const preview = await manager.previewCardTurn(parent);
+    assert.deepEqual(preview.capabilities,[]);
+    await set({global:{web_tools:true}});
+    await assert.rejects(manager.continueFromCard(target,'stale',preview),/权限已扩大/);
+    const broader = await manager.previewCardTurn(parent);
+    assert.deepEqual(broader.capabilities,['web_search','web_fetch']);
+    await set({global:{web_tools:false}});
+    const second = await finish(manager,await manager.continueFromCard(target,'continue',broader));
     assert.equal(second.status,'completed');
     assert.deepEqual(second.capabilities,[]);
     assert.equal(second.session_id,first.session_id);

@@ -306,8 +306,8 @@ function renderMeta(panel,t) {
     ['要求验证读取边界',m.requireVerifiedReadBoundary]
   ]);
   fields(panel,'模型',[
-    ['提供方',names[t.provider] || t.provider],['请求模型',m.requestedModel || t.model],['运行模型',m.model],
-    ['报告模型',m.reportedModel],['推理强度',m.effort],['详细程度',m.verbosity],
+    ['提供方',names[t.provider] || t.provider],['请求模型',m.requestedModel || '未指定'],['调用型号',m.model || '未记录'],
+    ['CLI 回报',m.reportedModel || '未回报，实际型号未确认'],['型号比对',({matched:'与调用型号一致',different:'与调用型号不同'})[m.modelReport]],['推理强度',m.effort],['详细程度',m.verbosity],
     ['推理摘要',m.reasoningSummary],['自动压缩阈值',m.autoCompactTokens]
   ]);
   fields(panel,'执行',[

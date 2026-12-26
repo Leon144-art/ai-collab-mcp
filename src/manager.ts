@@ -5,7 +5,7 @@ import { open, realpath, stat, writeFile, type FileHandle } from 'node:fs/promis
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { assertTurn, messageRoute, publicTurn, type TurnTarget } from './routing.js';
+import { assertTurn, messageRoute, modelReport, publicTurn, type TurnTarget } from './routing.js';
 import { Store, workerExited } from './store.js';
 import { active, type Settings, type Task, type TaskView } from './types.js';
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
@@ -116,7 +116,7 @@ export function summary(original: Task) {
       model: task.model ?? null, effort: task.effort ?? null, verbosity: task.verbosity ?? null,
       reasoning_summary: task.reasoningSummary ?? null, auto_compact_tokens: task.autoCompactTokens ?? null,
       requested_model: task.requestedModel ?? null, reported_model: task.reportedModel ?? null,
-      snapshot_captured: task.modelConfigResolved ?? false, sources: task.modelConfigSources ?? {},
+      model_report: modelReport(task), snapshot_captured: task.modelConfigResolved ?? false, sources: task.modelConfigSources ?? {},
     },
     can_continue: blocked === null, cannot_continue_reason: blocked,
     timing: {
@@ -328,6 +328,13 @@ export class Manager {
     return this.followup(data, { view });
   }
 
+  async previewCardTurn(parent: Task) {
+    const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
+      access: parent.access, contextMode: parent.contextMode,
+    });
+    return turnPermissions(parent.provider, {}, parent, limitsFor(policy, parent.provider, parent.model));
+  }
+
   // Stage context without running a model. Never mutate a live worker's snapshot.
   async noteFromCard(target: TurnTarget, text: string) {
     this.checkChild();
@@ -347,10 +354,10 @@ export class Manager {
   }
 
   // Card input is not an authenticated operator. Use ordinary continuation checks.
-  async continueFromCard(target: TurnTarget, prompt: string) {
+  async continueFromCard(target: TurnTarget, prompt: string, preview: ReturnType<typeof turnPermissions>) {
     this.checkChild();
     const data = continueSchema.parse({ task_id: target.taskId, conversation_id: target.conversationId, prompt });
-    return this.followup(data, { card: { ...target }, view: 'inline' });
+    return this.followup(data, { card: { ...target, preview }, view: 'inline' });
   }
 
   // Internal only. A future authenticated UI must bind the target separately
@@ -378,7 +385,7 @@ export class Manager {
   }
 
   private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card }: {
-    card?: TurnTarget;
+    card?: TurnTarget & { preview: ReturnType<typeof turnPermissions> };
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
     return this.store.locked(async () => {
@@ -410,6 +417,12 @@ export class Manager {
       }
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
       const taskCapabilities = turnPermissions(parent.provider, data, parent, limitsFor(policy, parent.provider, parent.model));
+      // A queued message keeps the permissions shown when it was submitted.
+      const shown = card?.preview;
+      if (shown && (taskCapabilities.capabilities.some(id => !shown.capabilities.includes(id)) ||
+          taskCapabilities.shellNetworkDomains.some(domain => !shown.shellNetworkDomains.includes(domain)))) {
+        throw new Error('下轮权限已扩大，请刷新并核对后再发送。');
+      }
       if (await realpath(parent.cwd) !== parent.cwd || !(await stat(parent.cwd)).isDirectory()) {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
       }
