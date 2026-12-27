@@ -37,14 +37,15 @@ async function connect(t, extensions, child = false, name = 'replay-fixture', ed
 }
 const globalUI = { [apps]: {}, [agy]: { entrypoints: ['aux_pane', 'global', 'file'] } };
 
-test('other hosts must negotiate a global view and workers cannot access replay', async t => {
-  for (const capabilities of [{ [apps]: {} }, { [agy]: globalUI[agy] }, { [apps]: {}, [agy]: { entrypoints: ['aux_pane'] } }]) {
+test('other hosts must negotiate a supported entrypoint and workers cannot access replay', async t => {
+  for (const capabilities of [{ [apps]: {} }, { [agy]: globalUI[agy] }, { [apps]: {}, [agy]: { entrypoints: ['file'] } }]) {
     const { client } = await connect(t, capabilities);
-    assert.ok(!(await client.listTools()).tools.some(tool => tool.name.includes('replay')));
+    assert.ok(!(await client.listTools()).tools.some(tool => /replay|pane_/.test(tool.name)));
     assert.ok(!(await client.listResources()).resources.some(r => r.uri.includes('replay')));
   }
   for (const [extensions, name] of [[globalUI, 'replay-fixture'], [undefined, codex]]) {
     const { call } = await connect(t, extensions, true, name);
+    if (extensions) assert.ok((await call('pane_collaboration', {})).isError);
     for (const [tool, args] of [['replay_collaboration', {}], ['replay_event', { action: 'list' }]]) {
       assert.equal((await call(tool, args)).isError, true);
     }
@@ -65,7 +66,7 @@ test('Codex discovers app-only history without extensions and opens public turns
   const { client, dir, call, event } = await connect(t, undefined, false, codex);
   const { tools } = await client.listTools();
   const entry = tools.find(tool => tool.name === 'replay_collaboration');
-  assert.ok(!tools.some(tool => tool.name === 'open_file_reference'));
+  assert.ok(!tools.some(tool => tool.name === 'open_file_reference' || tool.name.startsWith('pane_')));
   assert.equal(entry.title, '协作回看');
   assert.deepEqual(entry._meta['openai/ui'], { entrypoints: [{ type: 'global' }] });
   assert.equal(entry._meta[agy], undefined);
@@ -419,6 +420,47 @@ test('Antigravity history pages older titles and archives without scanning raw t
   assert.ok(!(await manage({action:'confirm',token:purge.token})).isError);
   assert.deepEqual((await event({action:'list',section:'trash'})).items,[]);
   assert.ok((await manage({action:'restore',task:root})).isError);
+});
+
+test('auxiliary pane negotiates independently, attaches explicitly and releases a waiting live binding', async t => {
+  const { client,dir,call,event } = await connect(t,{ [apps]:{}, [agy]:{entrypoints:['aux_pane']} });
+  const tools=(await client.listTools()).tools;
+  const entry=tools.find(x=>x.name==='pane_collaboration');
+  assert.deepEqual(entry._meta[agy].entrypoints,[{type:'aux_pane',title:'协作面板'}]);
+  assert.ok(!tools.find(x=>x.name==='replay_collaboration'));
+  assert.equal(tools.find(x=>x.name==='show_collaboration')._meta[agy],undefined);
+  for(const name of ['pane_collaboration','pane_connection','replay_event','replay_manage'])
+    assert.deepEqual(tools.find(x=>x.name===name)._meta.ui.visibility,['app']);
+  const page=(await client.readResource({uri:entry._meta.ui.resourceUri})).contents[0].text;
+  assert.match(page,/connect-live/);
+  assert.match(page,/permission_scope/);
+  const root=randomUUID(),privateId=randomUUID();
+  await record(dir,root,{initiatorModel:'sender',sessionPolicy:'resumable'});
+  await record(dir,privateId,{privateTurn:true});
+  const picker=await call(entry.name,{});
+  const pane=picker._meta.pane;
+  assert.ok(pane && !picker._meta.card && !JSON.stringify(picker.content).includes(pane));
+  const key=(await event({action:'list'})).key;
+  const read=await event({action:'open',task:root,key});
+  assert.equal(read.turn.canSend,false);
+  for(const args of [{task:root,pane:key},{task:root,pane:read.card.key},{task:privateId,pane},{task:root,pane,disconnect:randomUUID()}])
+    assert.ok((await call('pane_connection',args)).isError);
+  const live=await call('pane_connection',{task:root,pane});
+  const binding=live._meta.card;
+  assert.equal(binding.initiator,'sender');
+  assert.notEqual(binding.key,read.card.key);
+  const args={action:'sync',task:root,key:binding.key};
+  const snapshot=JSON.parse((await call('inline_event',args)).content[0].text);
+  assert.ok(snapshot.canSend);
+  assert.ok((await call('replay_event',{action:'earlier',task:root,key:binding.key})).isError);
+  const wait=call('inline_event',{...args,revision:snapshot.revision});
+  await new Promise(resolve=>setTimeout(resolve,30));
+  const before=Date.now();
+  assert.ok(!(await call('pane_connection',{pane,disconnect:binding.key})).isError);
+  await wait;
+  assert.ok(Date.now()-before<5000);
+  assert.ok((await call('inline_event',args)).isError);
+  assert.ok(!(await call('replay_event',{action:'runtime',key:read.card.key,task:root})).isError);
 });
 
 test('project and favorite edits survive trash without changing task data or exposing private paths', async t=>{

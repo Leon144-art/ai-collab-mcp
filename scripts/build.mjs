@@ -129,8 +129,8 @@ try {
     if (!card.includes(marker)) throw new Error('Missing card slot ' + marker);
   }
   await writeFile(join(staging, 'card-renderer.json'), JSON.stringify(slots));
-  const [navigation, client, organizer, viewer, composer, panel] = await Promise.all(
-    ['replay.html', 'replay-client.js', 'replay-organizer.js', 'viewer.html', 'composer.html', 'session-panel.html']
+  const [navigation, client, organizer, pane, viewer, composer, panel] = await Promise.all(
+    ['replay.html', 'replay-client.js', 'replay-organizer.js', 'replay-pane.js', 'viewer.html', 'composer.html', 'session-panel.html']
       .map(file => readFile(join(root, 'src', file), 'utf8')));
   const bootstrap = await readFile(join(root, 'src/card-locale.js'), 'utf8');
   const live = injectGrace(card);
@@ -140,7 +140,8 @@ try {
   const withNavigation = (template,script) => template.replace('<!-- replay-navigation -->', () => navigation)
     .replace('/* replay-client */', () => safeInlineScript(script));
   const history = withNavigation(live.replace(/\/\* live-permissions \*\/[\s\S]*?\/\* end-permissions \*\//g, ''),reader);
-  const cards = [['card',live],['replay',history]];
+  const sidebar = withNavigation(live, reader.replace('/* replay-pane */',()=>pane));
+  const cards = [['card',live],['replay',history],['pane',sidebar]];
   await Promise.all(cards.map(([name, html]) =>
     writeFile(join(staging, name + '.auto.html'), automaticCard(html, bootstrap))));
   for (const locale of ['zh-CN', 'en']) {

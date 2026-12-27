@@ -143,6 +143,7 @@ replay=(()=>{
     });
   }
   /* replay-organizer */
+  /* replay-pane */
   const items=new Map(),collapsed=new Set(), favorites=$('#favorites'), projectBar=$('#project-bar');
   const collapseAll=$('#collapse-projects'), create=$('#new-project');
   const dates=new Intl.DateTimeFormat(ui('zh-CN','en-US'),{month:'short',day:'numeric'});
@@ -313,7 +314,7 @@ replay=(()=>{
       $('#library-title').append(palette,tones);
       $('#editor').inert=true;
       $('#card').append(note);
-      submit.onclick=withdraw.onclick=null;
+      if(!pane)submit.onclick=withdraw.onclick=null;
       reload.onclick=()=>load(()=>catalog(section));
       for(const b of folders.children)b.onclick=()=>{
         const target=b.dataset.section;
@@ -327,6 +328,7 @@ replay=(()=>{
       const header=$('#card header'),back=node(header,'button',ui('目录','History'));
       back.id='back-list';glyph(back,'back');header.prepend(back);
       back.onclick=()=>{delete document.body.dataset.reading};
+      pane?.start(back);
       refresh.onclick=()=>chooseConversation(selected);
       glyph(favorites,'star');glyph(create,'plus');
       favorites.onclick=()=>{

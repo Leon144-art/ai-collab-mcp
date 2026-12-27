@@ -759,7 +759,7 @@ npm run history -- <会话ID> --archive <confirmation>
 | --- | --- |
 | Codex 桌面端 | 如果左侧栏没有单独显示「协作回看」，打开 **More → 协作回看**。这里可查各平台的本地协作记录。侧栏中的「协作」[原生线程分组](#codex-原生协作)只收纳符合条件的 Codex 线程。 |
 | Antigravity App | 在 [Plugins → 协作回看](antigravity-replay.md) 打开同一页面。 |
-| 没有全局入口的客户端 | 已知任务 ID 时，可使用内嵌卡片或[单页查看](#单页查看)。CLI 本身没有侧栏。 |
+| 没有全局入口的客户端 | Antigravity 可单独提供[右侧入口](antigravity-replay.md)。也可使用内嵌卡片或[单页查看](#单页查看)。CLI 本身没有侧栏。 |
 
 - **跨客户端查看**　只要两个服务使用相同的状态目录、可读副本目录和[历史空间](#历史空间与单会话清理)，就能回看任一方发起的公开协作，包括后台任务。各客户端中未通过本服务发起的普通聊天不会被导入。
 - **切换分类**　在「最近」「项目」「已归档」「回收站」之间切换时，搜索框始终可见，已输入的内容会保留。打开其他会话时列表保持原位。点侧栏齿轮调整[显示设置](#内嵌协作卡片)。
@@ -821,7 +821,8 @@ npm run history -- <会话ID> --archive <confirmation>
 | 页面 | 工具 | 注册条件 |
 | --- | --- | --- |
 | 内嵌卡片 | `inline_event` 同步进度和读取详情，`inline_message` 发送或撤回插话 | 服务注册卡片时提供，宿主可能隐藏 |
-| 侧栏回看 | `replay_collaboration` 打开全局页面，`replay_event` 查询记录和位置，`replay_manage` 处理项目、标注、归档和回收站操作 | 支持全局入口的 Codex 或 Antigravity 客户端 |
+| 侧栏回看 | `replay_collaboration` 打开全局页面，`replay_event` 查询记录和位置，`replay_manage` 处理项目、标注、归档和回收站操作 | 支持全局入口的 Codex 或 Antigravity 客户端。右侧面板也使用后两个工具 |
+| 右侧协作面板 | `pane_collaboration` 打开目录，`pane_connection` 接入或断开一张实时卡片 | 声明 `aux_pane` 的 Antigravity 客户端 |
 | 文件引用 | `open_file_reference` 在编辑器中打开已引用的位置 | 支持侧栏入口且用户配置了 `AI_COLLAB_VSCODE_ROOT`，仅由用户点击触发 |
 
 ## 用户交互入口

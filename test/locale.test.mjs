@@ -41,11 +41,11 @@ test('client config emits a per-server language without changing its launch path
 test('localized templates resolve before user input and retain valid JavaScript', async () => {
   assert.throws(() => localize('const x = ui("only one")'), /two UI string/);
   for (const suffix of ['', '.en']) {
-    for (const view of ['card', 'replay', 'viewer', 'composer', 'session-panel']) {
+    for (const view of ['card', 'replay', 'pane', 'viewer', 'composer', 'session-panel']) {
       const source = await readFile(new URL('../dist/' + view + suffix + '.html', import.meta.url), 'utf8');
       assert.doesNotMatch(source, /\{\{[^{}|]+\|[^{}|]+\}\}|\bui\(/);
       if (suffix) assert.doesNotMatch(source, /\p{Script=Han}/u);
-      if (view === 'viewer' || view === 'card' || view === 'replay') assert.ok(source.includes('<html lang="' + (suffix ? 'en' : 'zh-CN') + '">'));
+      if (view === 'viewer' || view === 'card' || view === 'replay' || view === 'pane') assert.ok(source.includes('<html lang="' + (suffix ? 'en' : 'zh-CN') + '">'));
       const script = source.match(/<script>([\s\S]*?)<\/script>/);
       assert.ok(script);
       new Script(script[1]);

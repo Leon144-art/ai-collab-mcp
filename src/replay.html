@@ -104,6 +104,17 @@ body:not([data-reading]) #card,body[data-reading] #reader-empty,#editor{display:
 #history{min-height:0;flex:1;margin-top:22px}
 #stream{height:100%;margin:0}
 #card>#note:not(:empty){color:var(--muted);overflow-wrap:anywhere;margin-top:12px}
+.pane-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:12px}
+.pane-nav button{padding:5px 8px;border-radius:7px}
+.pane-nav button:hover{background:var(--hair)}
+#connect-live{margin-left:auto;font-weight:540;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+#connect-live:hover{background:color-mix(in srgb,var(--accent) 15%,transparent)}
+body[data-live]{display:block}
+body[data-live] #library{display:none}
+body[data-live] #card{height:100dvh;margin:auto}
+body[data-live] #back-list{display:flex;align-items:center;gap:4px;color:var(--muted)}
+body[data-live] #editor{display:block;margin:14px calc(-1 * var(--gap)) calc(-1 * var(--gap));padding:14px var(--gap);border-radius:0;overflow:auto;max-height:50dvh;flex:none}
+body[data-live] #history{min-height:5em}
 @media(prefers-reduced-motion:no-preference){
   @keyframes refresh-list{to{transform:rotate(360deg)}}
   #library[aria-busy=true] #reload svg{animation:refresh-list .9s linear .2s infinite}

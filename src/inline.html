@@ -553,12 +553,14 @@ function participants(model) {
   }
 }
 let card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer, resize;
-let replay;
+let replay,pane;
 /* replay-client */
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
   const name=['send','withdraw','clear','allow','deny','stop'].includes(action)?'inline_message':'inline_event';
+  const binding=card;
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
+  if(binding!==card)throw Error('Disconnected');
   const text=r.content?.[0]?.text;
   if(r.isError || !text) throw Error(text||ui('客户端未返回数据。','The client returned no data.'));
   const data=JSON.parse(text);
@@ -1218,7 +1220,8 @@ function wake(){
   idleAt=0;urgent=true;clearTimeout(timer);void sync();
 }
 async function sync(){
-  if(!card||syncing||closed||document.hidden)return;
+  if(replay||!card||syncing||closed||document.hidden)return;
+  const binding=card;
   syncing=true;
   let again=true;
   try{
@@ -1229,7 +1232,7 @@ async function sync(){
       pages:Math.max(1,Math.min(8,Math.ceil(visibleLimit(row)/replyPage)-Math.floor(row.raw.length/replyPage))),
       folded:row.raw.length>=visibleLimit(row)&&row.raw.length%replyPage===0}:undefined;
     const t=await eventCall('sync',{revision,...cursor});
-    if(closed)return;
+    if(closed||binding!==card)return;
     if(t.waiting){
       state.textContent=t.error?ui('未启动','Not started'):ui('等待确认','Awaiting approval');
       note.textContent=t.error||(approval?'':ui('请打开交互卡片确认。','Open an interactive card to review.'));
@@ -1243,10 +1246,11 @@ async function sync(){
       if(!latest&&t.previous===undefined&&requestedId&&requestedId!==t.id){
         try{
           const prior=await eventCall('sync',{task:requestedId});
-          if(closed)return;
+          if(closed||binding!==card)return;
           if(prior.next===t.id&&prior.round+1===t.round)put(prior,true,true);
         }catch{ /* the current turn is still usable */ }
       }
+      if(binding!==card)return;
       current=t;render(t);
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
@@ -1257,8 +1261,8 @@ async function sync(){
       refresh.title=ui('刷新会话并恢复同步','Refresh conversation and resume sync');
       refresh.setAttribute('aria-label',refresh.title);
     }
-  }catch(e){again=false;if(closed)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
-  finally{syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}
+  }catch(e){again=false;if(closed||binding!==card)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
+  finally{if(binding===card){syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}}
 }
 const choices=$('#choices');
 let permissionChange;
@@ -1518,7 +1522,7 @@ async function post(action) {
     updateRoute();if(b)wake();
   }
 }
-const grace=replay?undefined:createSendGrace({
+const grace=replay&&!pane?undefined:createSendGrace({
   input,submit,refresh:updateRoute,send:()=>post('send'),
   target:()=>!closed&&!replay&&current?.canSend&&!current.next&&!form.hidden&&
     JSON.stringify([current.id,current.round,current.status,!!current.canSteer,to.value,reply.value,permissions.hidden?null:permissionChange?.()]),
@@ -1637,6 +1641,7 @@ onTeardown=()=>{
 };
 onNotice=(method,params)=>{
   if(method==='ui/notifications/host-context-changed')applyHostContext(params);
+  else if(pane)pane.notice(method,params);
   else if(replay)return; // A standalone reader never accepts a live card binding.
   else if(method==='ui/notifications/tool-input')requestedId=params?.arguments?.task_id;
   else if(method==='ui/notifications/tool-cancelled'&&!card){

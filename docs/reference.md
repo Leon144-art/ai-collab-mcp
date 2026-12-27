@@ -659,7 +659,7 @@ Choose a recent public session or enter a full conversation or task ID. The read
 | --- | --- |
 | Codex Desktop | **More → Collaboration history** (if not pinned in the left sidebar). Shows local collaborations across all platforms. The native [sidebar thread group](#codex-native-collaboration) shows qualifying Codex threads only. |
 | Antigravity App | [Plugins → Collaboration history](antigravity-replay.md) opens the same view. |
-| Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
+| Hosts without global entrypoints | Antigravity can offer a [side pane](antigravity-replay.md) independently. Other options include inline cards and the [Single-Page Viewer](#single-page-viewer). CLIs have no sidebar. |
 
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
 - **Navigation** keeps the search field and its draft visible across Recent, Projects, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
@@ -710,7 +710,8 @@ These tools serve MCP Apps and the host. A model requests an inline card through
 | Surface | Tools | Availability |
 | --- | --- | --- |
 | Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
-| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records and locations. `replay_manage` handles projects, labels, archive and trash. | Global view in Codex and Antigravity. |
+| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records and locations. `replay_manage` handles projects, labels, archive and trash. | Global view in Codex and Antigravity. The pane also uses the two history controls. |
+| Side pane | `pane_collaboration` opens the picker. `pane_connection` connects or disconnects one live card. | Antigravity with `aux_pane`. |
 | File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
 
 ## User Interaction Entry
