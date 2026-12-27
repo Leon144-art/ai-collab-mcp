@@ -1,54 +1,16 @@
 import { ui } from './locale.js';
 import { randomUUID } from 'node:crypto';
-import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Manager } from './manager.js';
 import type { InlineEvent } from './inline-server.js';
 import { HistoryBin, trashedRoots, type Change } from './history-bin.js';
 import { listItem, location, organize, readProjects } from './replay-projects.js';
-import { archiveMarker } from './history.js';
+import { maxRoots, recentRoots } from './recent.js';
 import { InlineCards } from './inline.js';
 
 type Navigation = Exclude<Extract<InlineEvent, { revision?: string }>['action'], 'sync'>;
 type Section = 'recent' | 'archived' | 'trash';
 type ReplayEvent = { section?: Section; action: 'list' | 'open' | 'location' | Navigation; key?: string; task?: string; index?: number; offset?: number; pages?: number };
-
-// The Markdown directory is just a source of candidate IDs. Never render its
-// labels or links, use it as a path, or enumerate the raw history on failure.
-const windowBytes = 32 * 1024;
-const maxRoots = 20;
-async function recentRoots(path: string, archived: boolean, offset?: number) {
-  const file = await open(path, 'r');
-  try {
-    const info = await file.stat();
-    if (!info.isFile()) throw new Error(ui('无效的会话索引。', 'Invalid conversation index.'));
-    const end = Math.min(offset ?? info.size, info.size);
-    const buffer = Buffer.alloc(Math.min(end, windowBytes));
-    const start = end - buffer.length;
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
-    const roots = new Set<string>();
-    // Byte offsets keep multibyte titles intact across "Load more" requests.
-    let pos = bytesRead;
-    while (pos > 0) {
-      const to = buffer[pos - 1] === 10 ? pos - 1 : pos;
-      const from = to ? buffer.lastIndexOf(10, to - 1) + 1 : 0;
-      if (!from && start) {
-        if (pos === bytesRead) pos = 0; // skip a malformed overlong line
-        break;
-      }
-      const line = buffer.toString('utf8', from, to).trimEnd();
-      if (line.endsWith(archiveMarker) === archived) {
-        const id = /^- \[.*\]\(([a-f0-9-]{36})\/README\.md\)/.exec(line)?.[1];
-        if (id) {
-          if (roots.size >= maxRoots) break;
-          roots.add(id);
-        }
-      }
-      pos = from;
-    }
-    return { roots, next: start + pos || undefined };
-  } finally { await file.close(); }
-}
 
 export class Replay {
   // Separate bindings keep replay traffic out of the live cards' LRU and
@@ -84,7 +46,11 @@ export class Replay {
         const start = offset ?? 0;
         roots = ids.slice(start, start + maxRoots);
         if (ids.length > start + maxRoots) next = start + maxRoots;
-      } else ({ roots, next } = await recentRoots(join(store.records.dir, 'README.md'), section === 'archived', offset));
+      } else {
+        const page = await recentRoots(join(store.records.dir, 'README.md'), section === 'archived', offset);
+        roots = page.roots.keys();
+        next = page.next;
+      }
     }
     catch (error) {
       return { key: this.listKey, projects, items: [], notice: (error as NodeJS.ErrnoException).code === 'ENOENT'

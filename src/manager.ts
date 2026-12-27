@@ -25,6 +25,7 @@ import { cliEnvironment } from './cli-environment.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
 import { checkDraft, consumeDraft, readDraft, writeDraft } from './permission-draft.js';
+import { cardDefaults, defaultTools, readDefaults, saveDefaults, type Defaults } from './permission-defaults.js';
 import { viewDefaults } from './view-defaults.js';
 
 const webOverride = z.boolean().optional()
@@ -48,7 +49,7 @@ export const startSchema = z.object({
   access: z.enum(['read-only', 'workspace-write']).default('read-only')
     .describe('Initial workspace sandbox. Native Auto may approve additional writes. Claude read-only shell retains temp/runtime writes.'),
   web: webOverride,
-  capabilities: permissionFields.capabilities.describe('Omit for default web tools. Exact list replaces defaults. [] clears extras. agy shell + web_fetch enables command networking.'),
+  capabilities: permissionFields.capabilities.describe('Omit for model tool defaults. Exact list replaces defaults. [] clears extras. agy shell + web_fetch enables command networking.'),
   shell_network_domains: permissionFields.shell_network_domains.describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
     .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads. New resumable native Codex sessions use App Server (sidebar + live input).'),
@@ -208,8 +209,9 @@ export class Manager {
     return tasks;
   }
 
-  private async launch(task: Task, parent?: Task): Promise<Task> {
+  private async launch(task: Task, running: Task[], parent?: Task): Promise<Task> {
     await this.store.write(task, 'create');
+    await this.store.recordActive(task.id, running);
     let log: FileHandle | undefined;
     try {
       if (parent) {
@@ -300,6 +302,7 @@ export class Manager {
     assertSessionPolicy(data.provider, data.session_policy);
     const appServer = data.provider === 'codex' && data.context_mode === 'native' && data.session_policy === 'resumable';
     let taskCapabilities: Launch | undefined;
+    let modelTools: Task['capabilities'];
     if (!isAbsolute(data.cwd)) throw new Error('cwd must be an absolute path.');
     const cwd = await realpath(data.cwd);
     if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be an existing directory.');
@@ -314,7 +317,10 @@ export class Manager {
       // Keep fixed transports and clients without a review channel on their existing path.
       const defaultMode = data.provider === 'dsh' || attach || mode === 'native' ? 'deny'
         : policy.approval_defaults?.[data.provider] ?? (this.approvals?.enabled === false ? 'deny' : undefined);
-      taskCapabilities = launchPermissions(data.provider, data, undefined, limitsFor(policy, data.provider, model), appServer, defaultMode);
+      const limits = limitsFor(policy, data.provider, model);
+      const saved = !attach && !from ? await readDefaults(this.store, data.provider, model) : undefined;
+      if (saved) modelTools = defaultTools(data.provider, saved.request, limits);
+      taskCapabilities = launchPermissions(data.provider, data, undefined, limits, appServer, defaultMode, modelTools);
     });
     const permissions = taskCapabilities;
     if (!permissions) throw new Error('Model permissions were not resolved.');
@@ -322,7 +328,7 @@ export class Manager {
     if (from && permissions.approvalMode === 'auto') throw Error('Request automatic approval through start_task.');
     if (data.read_paths) permissions.readPaths = await readTargets(data.read_paths);
     const identity = { provider: data.provider, model: modelParameters.model ?? data.model, contextMode: data.context_mode, cwd };
-    const extra = !from && !attach && expansion(identity, permissions);
+    const extra = !from && !attach && expansion(identity, permissions, undefined, modelTools);
     let message: { text: string } | undefined;
     if (extra) {
       if (this.approvals) message = cardDetails(identity, extra, permissions, data.permission_scope);
@@ -384,7 +390,7 @@ export class Manager {
         requireVerifiedReadBoundary: data.require_verified_read_boundary,
         timeoutSeconds: data.timeout_seconds, round: 1,
         status: 'starting', createdAt: new Date().toISOString(),
-      }));
+      }, tasks));
     });
     if (data.request_id && this.approvals) {
       if (this.approvals.has(id)) throw Error('Request ID already used.');
@@ -429,17 +435,36 @@ export class Manager {
     const policy = await this.modelPolicy.assertAllowed(parent.provider, parent.model, {
       access: sessionAccess(parent), contextMode: parent.contextMode,
     });
-    return launchPermissions(parent.provider, {}, parent, limitsFor(policy, parent.provider, parent.model), parent.appServer);
+    const limits = limitsFor(policy, parent.provider, parent.model);
+    const launch = launchPermissions(parent.provider, {}, parent, limits, parent.appServer);
+    const defaults = parent.model && parent.provider !== 'dsh'
+      ? await cardDefaults(this.store, parent.provider, parent.model, limits).catch(() => null) : undefined;
+    return { ...launch, defaults };
+  }
+
+  private async editableTurn(target: Pick<TurnTarget, 'taskId' | 'conversationId'>) {
+    const t = await this.store.read(target.taskId, target.conversationId, false);
+    if (t.privateTurn || t.continuedBy || t.sessionPolicy === 'single-use' || t.provider === 'dsh' ||
+        (!active(t.status) && (!['completed','failed'].includes(t.status) || continuationBlock(t))))
+      throw Error(ui('请刷新到最新公开轮次。', 'Refresh to the latest public turn.'));
+    await this.store.checkControl(t.rootId);
+    return t;
+  }
+
+  async saveCardDefaults(target: Pick<TurnTarget, 'taskId' | 'conversationId'>, expected: string | undefined, changes: Defaults) {
+    this.checkChild();
+    return this.store.locked(async () => {
+      const t = await this.editableTurn(target);
+      if (!t.model) throw Error('No resolved model.');
+      const policy = await this.modelPolicy.assertAllowed(t.provider, t.model, t);
+      return saveDefaults(this.store, t.provider, t.model, limitsFor(policy,t.provider,t.model), expected, changes);
+    });
   }
 
   async saveCardPermissions(target: Pick<TurnTarget, 'taskId' | 'conversationId'>, expected?: string, request?: PermissionRequest) {
     this.checkChild();
     return this.store.locked(async () => {
-      const t = await this.store.read(target.taskId, target.conversationId, false);
-      if (t.privateTurn || t.continuedBy || t.sessionPolicy === 'single-use' || t.provider === 'dsh' ||
-          (!active(t.status) && (!['completed','failed'].includes(t.status) || continuationBlock(t))))
-        throw Error(ui('请刷新到最新公开轮次。', 'Refresh to the latest public turn.'));
-      await this.store.checkControl(t.rootId);
+      const t = await this.editableTurn(target);
       if (request) {
         if (!Object.keys(request).some(key => key !== 'permission_scope'))
           throw Error(ui('请选择要调整的权限。', 'Choose a permission to change.'));
@@ -663,7 +688,7 @@ export class Manager {
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
       };
-      const started = await this.launch(task, parent);
+      const started = await this.launch(task, tasks, parent);
       if (draft) await consumeDraft(this.store, parent.id);
       return summary(started, parent);
     });

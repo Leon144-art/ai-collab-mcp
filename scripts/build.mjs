@@ -1,5 +1,5 @@
 import { projectManifest } from './version.mjs';
-import { automaticCard, compactCard, localize } from './ui-templates.mjs';
+import { automaticCard, cardTemplate, compactCard, localize } from './ui-templates.mjs';
 import { build } from 'esbuild';
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
@@ -108,7 +108,7 @@ try {
   notices.push(await readFile(join(root, 'src/fonts/NOTICE.txt'), 'utf8'));
   await writeFile(join(staging, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n--------------------\n\n'));
   const safeInlineScript = text => text.replace(/<\/(script)/gi, '<\\/$1');
-  const card = (await readFile(join(root, 'src/inline.html'), 'utf8')).replace('__PROJECT_VERSION__', manifest.version);
+  const card = (await cardTemplate()).replace('__PROJECT_VERSION__', manifest.version);
   const grace = safeInlineScript(await readFile(join(root, 'src/send-grace.js'), 'utf8'));
   const injectGrace = html => {
     if (!html.includes('/* send-grace */')) throw new Error('Missing send confirmation placeholder.');

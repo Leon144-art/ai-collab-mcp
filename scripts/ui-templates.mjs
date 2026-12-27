@@ -1,7 +1,17 @@
 // Only process trusted source templates at build time. Never scan completed
 // pages, rendered Markdown, user data or third-party bundles for translations.
+import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { transformSync } from 'esbuild';
+
+// Assemble once before localization. The card makes no script requests at runtime.
+export async function cardTemplate() {
+  const names = ['inline.html', 'card-sync.js', 'card-defaults.js'];
+  const [html, sync, defaults] = await Promise.all(names.map(name => readFile(new URL('../src/' + name, import.meta.url), 'utf8')));
+  if (!html.includes('/* card-sync */') || !html.includes('/* card-defaults */')) throw Error('Missing card controls.');
+  const script = text => text.replace(/<\/script/gi, '<\\/script');
+  return html.replace('/* card-sync */', () => script(sync)).replace('/* card-defaults */', () => script(defaults));
+}
 
 function scriptFor(code, index) {
   const file = ts.createSourceFile('ui.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);

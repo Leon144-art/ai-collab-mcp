@@ -18,7 +18,9 @@
 | 改动 | 先查实现 | 优先验证 |
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
-| 卡片申请、一次性确认与运行中审批 | `permission-draft.ts`、`card-approvals.ts`、`providers/agy-acp.ts`、`providers/claude-review.ts`、`providers/codex-app.ts`、`inline-server.ts`、`inline.ts`、`inline.html` | `card-approvals`、`permissions`、`inline` |
+| 精简查询与候选上限 | `task-query.ts`、`recent.ts`、`Store.activeCandidates`、`Store.recordActive` | `task-query`、`mcp`、`agy-replay` |
+| 模型工具偏好与预选范围 | `permission-defaults.ts`、`card-defaults.js`、`Manager.startNew`、`Manager.previewCardTurn`、`inline.ts` | `card-approvals`、`permissions`、`inline` |
+| 卡片申请、一次性确认与运行中审批 | `permission-draft.ts`、`card-approvals.ts`、`providers/agy-acp.ts`、`providers/claude-review.ts`、`providers/codex-app.ts`、`inline-server.ts`、`inline.ts`、`card-sync.js`、`inline.html` | `card-approvals`、`permissions`、`inline` |
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
@@ -63,6 +65,12 @@
 
 `scripts/ui-templates.mjs` 编译固定语言模板和自动选择模板。`src/card-locale.js` 复用 `ui/initialize` 响应，在创建控件前选定语言，只处理静态标签和属性。页面通过已有的应用调用传回语言。每次读取资源只加载一个模板和共享离线渲染器。构建回看页时合入导航并去掉权限编辑器。语言判断不增加轮询、文件探测或模型调用。运行 `locale`、`agy-replay` 和受影响页面的测试，验证中英文固定模式及自动模式下实时卡片和回看页都能加载。页面体积用作性能排查参考。只有客户端文档明确要求或能复现加载上限时，才据此设置硬限制。
 
+### 元数据查询开销
+
+保留旧版无参数列表。精简查询跳过完整任务盘点、模型发现和提问材料加载。启动时复用已有并发检查的结果，加入新 ID，在原锁内原子替换 `.active-v1`。查活跃状态最多核对八份任务快照。缺少提示文件时最多检查 16 个目录项、八个候选，超过上限标记为不完整。进度更新不写提示文件。并发准入和写入冲突检查仍走原有盘点流程。
+
+检索最近会话复用回看索引，每次只取 32 KiB，最多核对 20 个会话。只需要首轮字段时跳过尾轮定位，否则从已验证的定位点最多前进八轮。仅在需要标题时读本地改名记录。任务快照可能包含回答，字段选择器只回传指定的元数据。索引缺失时不扫描历史，不把未知数量报成零。
+
 ### 权限面板验收标准
 
 - **布局**　名称左对齐，当前值右对齐。工作区、审批、工具与生效范围分开呈现，每项设置只显示一次。实时审批不可用时，可以展开查看原因。对话和发送控件始终可达。
@@ -70,6 +78,8 @@
 - **菜单**　检查每行高亮底色左右留白，尤其注意展开动画的裁切。实测重复点击、点外部、Esc、Tab、方向键和选中。菜单不出视口，不遮挡触发按钮。
 - **行为**　展开面板不发请求。编辑时取消发送倒计时，只保存变更项。验证不发消息由 AI 续聊、重新挂载、单轮恢复、会话沿用、旧版本写入冲突和审批期间撤销。回看不能发送消息或批准申请。
 - **存储**　`permission-draft.ts` 在任务锁内原子替换当前轮次的 `.next-permissions.json`，只保存修订标识和申请的设置（可能包含路径）。撤销后只保留标识。可输入卡片在挂载、刷新或同一进程内另一张卡片修改时读取。续聊在审批前和申请启动的锁内各核对一次，启动后清除。不遍历历史、不调用模型、不新增订阅。文本框会合并 350 毫秒以内的连续输入。
+- **模型偏好**　新协作启动和可交互权限预览各按平台和解析后的模型 ID 读取 `.model-defaults-v1/` 下的单个文件。保存时复用原锁和版本校验。普通续聊及无变化等待不读。覆盖过期卡片、平台能力、策略变化、显式覆盖和扩权确认。
+- **同步开关**　检查点击、双向拖动、方向键和设置页联动。空闲数字只用一次分步动画，最后一次等待按剩余时间缩短，不增加计时器、订阅或逐秒 RPC。
 - **空闲开销**　检查每张可见实时卡最多一个等待请求，覆盖侧栏识别、手动开关、35 秒空闲暂停、隐藏与卸载。文件监听正常时，空闲常驻卡等待上限从 12 秒延至 20 秒。无变化时不读取正文或权限。参见 [MCP Apps 显示模式](https://github.com/modelcontextprotocol/ext-apps/blob/main/src/generated/schema.ts)和[卡片默认行为](reference.md#内嵌协作卡片)。
 - **停止与同步**　在同一轮打开两张卡片，一张排队，另一张停止。确认只发一次停止请求，两张卡片最终状态一致，排队消息未启动，未新增轮询。旧轮次点击和只读入口不能停止当前轮次。核对中英文的回答方和静默同步提示。
 

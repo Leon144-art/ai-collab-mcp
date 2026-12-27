@@ -18,7 +18,9 @@ Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/
 | Change Area | Start In | Prioritize Tests |
 | --- | --- | --- |
 | MCP schemas, parameters, responses | `server.ts` registrations, `manager.ts` schemas, `types.ts`, `responses.ts` | `mcp`, `manager` |
-| Card requests, one-time decisions and worker review | `permission-draft.ts`, `card-approvals.ts`, `worker-approval.ts`, `providers/agy-acp.ts`, `providers/claude-review.ts`, `providers/codex-app.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
+| Compact metadata queries and candidate bounds | `task-query.ts`, `recent.ts`, `Store.activeCandidates`, `Store.recordActive` | `task-query`, `mcp`, `agy-replay` |
+| Model tool preferences and scope | `permission-defaults.ts`, `card-defaults.js`, `Manager.startNew`, `Manager.previewCardTurn`, `inline.ts` | `card-approvals`, `permissions`, `inline` |
+| Card requests, one-time decisions and worker review | `permission-draft.ts`, `card-approvals.ts`, `worker-approval.ts`, `providers/agy-acp.ts`, `providers/claude-review.ts`, `providers/codex-app.ts`, `inline-server.ts`, `inline.ts`, `card-sync.js`, `inline.html` | `card-approvals`, `permissions`, `inline` |
 | User permission limits, pre-launch & runtime checks | `model-policy.ts`, `task-capabilities.ts`, `manager.ts`, `worker.ts`, native drivers | `model-policy`, `task-capabilities`, `native-view` |
 | History scopes, archiving, cleanup | `settings.ts`, `history.ts`, `store.ts`, `scripts/history.mjs` | `history`, `records`, `portable` (temp state only) |
 | Codex App Server, native sidebar, live steering | `providers/codex-app.ts`, `providers/codex-sidebar.ts`, `steer.ts`, `worker.ts` | `codex-app`, `session-controls` |
@@ -63,6 +65,12 @@ Keep both languages together in first-party UI code. Use `ui('Chinese label', 'E
 
 `scripts/ui-templates.mjs` compiles fixed-language templates and an automatic variant. `src/card-locale.js` uses the existing `ui/initialize` response to select the language before controls are created. Only static labels and attributes are processed. The page passes the locale in existing app calls. Each resource read loads one template and the shared offline renderer. History bundles navigation at build time and omits the permission editor. Language selection adds no polling, file probes or model calls. Run `locale`, `agy-replay` and the affected surface tests. Verify that live and replay pages load in both fixed languages and in automatic mode. Track page size when investigating performance. Base any hard cap on a documented or reproduced host constraint.
 
+### Metadata query cost
+
+Keep the legacy no-argument list compatible. Metadata queries bypass inventory, model discovery and saved prompt loading. A launch atomically replaces `.active-v1` under the existing lock using the current admission list plus the new ID. Check at most eight task snapshots. With no hint, stop after 16 entries or eight candidates and flag overflow. Workers never write this hint on progress. Scheduling and conflict detection still use authoritative inventory.
+
+Reuse the history index reader for recent queries. Read one 32 KiB window, check up to 20 roots, skip tail resolution for root-only fields and stop after eight links from a verified checkpoint. Read a local title override only when needed. Task snapshots can contain answers. Never return them through the field selector. Missing data must not cause a directory scan or an uncertain zero.
+
 ### Permission panel acceptance criteria
 
 - **Layout.** Keep labels left and values right. Separate scope from workspace, approvals and tools. Show each setting once, with an explanation on demand when live approvals are unavailable. Keep the conversation and send controls reachable.
@@ -70,6 +78,8 @@ Keep both languages together in first-party UI code. Use `ui('Chinese label', 'E
 - **Menus.** Check the highlight on both sides of each row, including inside animated disclosure panels. Verify repeat-click, outside click, Escape, Tab, arrow keys and selection. The menu must stay inside the viewport and clear its trigger.
 - **Behavior.** Opening controls sends nothing. An edit cancels the send countdown and saves only the requested changes. Test an AI continuation without a card message, a reopened card, one-turn reset, persistent settings, stale edits and undo during approval. Replay cannot send or approve.
 - **Storage.** `permission-draft.ts` atomically replaces the current turn’s local `.next-permissions.json` under the task lock. It contains a revision and optional settings, including requested paths. Undo retains only the revision. Writable live cards read it on attach, refresh or a sibling update. A continuation checks it before approval and again under lock, then clears it after launch. No history walk, model call or extra subscription. Text fields coalesce edits for 350 ms.
+- **Model defaults.** `permission-defaults.ts` reads one file keyed by provider and resolved model in `.model-defaults-v1/` for a new launch and an interactive permission preview. Save under the existing lock with a revision check. No read on ordinary continuations or unchanged waits. Test stale cards, platform support, policy changes, explicit overrides and consent.
+- **Sync control.** Check click, drag in both directions, arrow keys and the settings switch. Use a single stepped animation for the idle digits. Shorten the final wait to the remaining time. No extra timer, subscription or per-second RPC.
 - **Idle cost.** Check one outstanding wait per visible live card. Test recognized panels, manual override, 35-second idle pause, hiding and teardown. A healthy watcher lets idle pinned cards wait 20 seconds instead of 12. Check that an unchanged wait reads no body or permission data. See [MCP Apps display modes](https://github.com/modelcontextprotocol/ext-apps/blob/main/src/generated/schema.ts) and the [card defaults](reference.md#inline-collaboration-cards).
 - **Stop and sync.** Bind two cards to the same live turn. Queue a reply on one and stop from the other. Verify a single request, a shared final state, no follow-up and no added polling. Stale clicks and read-only views cannot stop a turn. Check the responder and silent delivery hints in both languages.
 

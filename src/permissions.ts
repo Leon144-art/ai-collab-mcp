@@ -28,7 +28,8 @@ export function approvalOptions(provider: Provider, app?: boolean, acp?: boolean
 }
 
 export function launchPermissions(provider: Provider, data: Input, parent: Task | undefined,
-  limits: (Parameters<typeof turnPermissions>[3] & { workspace_write?: boolean }) | undefined, app?: boolean, defaultMode: 'review' | 'deny' = 'review'): Launch {
+  limits: (Parameters<typeof turnPermissions>[3] & { workspace_write?: boolean }) | undefined, app?: boolean, defaultMode: 'review' | 'deny' = 'review',
+  defaults?: Parameters<typeof turnPermissions>[4]): Launch {
   const priorAccess: Access = parent ? sessionAccess(parent) : 'read-only';
   const access = data.access ?? priorAccess;
   const options = approvalOptions(provider, app, !parent || parent.agyAcp);
@@ -42,14 +43,14 @@ export function launchPermissions(provider: Provider, data: Input, parent: Task 
     : 'Live review is unavailable on this transport.');
   if (approvalMode === 'auto' && !options?.auto) throw Error('Native auto-review is unavailable on this transport.');
   if (data.read_paths && !platformDescription(provider).approvals?.preflight_read_paths) throw Error('read_paths requires Antigravity.');
-  const tools = turnPermissions(provider, data, parent, limits);
+  const tools = turnPermissions(provider, data, parent, limits, defaults);
   if (limits && reviewsOutsideSandbox(provider, approvalMode, tools.capabilities)) {
     if (limits.workspace_write === false) throw Error('Native Auto may grant writes. Use review under this workspace_write policy.');
     if (limits.web_tools === false) throw Error('Native Auto may grant network access. Use review under this web_tools policy.');
   }
   const launch: Launch = { ...tools, access, ...(approvalMode !== 'deny' ? { approvalMode } : {}) };
   if (data.permission_scope === 'turn') {
-    const baseline = turnPermissions(provider, {}, parent, limits);
+    const baseline = turnPermissions(provider, {}, parent, limits, defaults);
     launch.resumePermissions = { capabilities: baseline.capabilities, shellNetworkDomains: baseline.shellNetworkDomains,
       access: priorAccess, approvalMode: mode };
   }
@@ -59,9 +60,11 @@ export function launchPermissions(provider: Provider, data: Input, parent: Task 
   return launch;
 }
 
-export function expansion(target: Identity, next: Launch, parent?: Task) {
+export function expansion(target: Identity, next: Launch, parent?: Task, modelTools?: Task['capabilities']) {
   const baseline = parent?.resumePermissions ?? parent;
-  const before = baseline?.capabilities ?? (parent ? [] : turnPermissions(target.provider, {}).capabilities);
+  // A model preference can narrow the automatic web baseline, never grant Shell.
+  const before = baseline?.capabilities ?? (parent ? [] : turnPermissions(target.provider, {}).capabilities
+    .filter(id => !modelTools || modelTools.includes(id)));
   const extra = new Set<string>();
   if (!parent && target.contextMode === 'native') extra.add('native_context');
   if (next.access === 'workspace-write' && (!parent || sessionAccess(parent) !== next.access)) extra.add('workspace-write');
@@ -91,7 +94,7 @@ export function permissionMessage(extra: string[], next: Launch, scope: Permissi
       continue;
     }
     const later = next.resumePermissions;
-    const temporary = scope === 'turn' || (later && (
+    const temporary = (scope === 'turn' && !later?.capabilities.some(id => id === label)) || (later && (
       label === 'workspace-write' ? later.access === 'read-only' :
       label === 'auto_review' ? later.approvalMode !== undefined && later.approvalMode !== 'auto' :
       label === 'direct_edits' || label === 'direct_tools' ? canPrompt(later.approvalMode) :
@@ -114,8 +117,8 @@ export function permissionMessage(extra: string[], next: Launch, scope: Permissi
 function warningFor(target: Identity, extra: string[], next: Launch) {
   const auto = extra.includes('auto_review');
   const delegated = reviewsOutsideSandbox(target.provider, next.approvalMode, next.capabilities);
-  const onlineShell = target.provider === 'antigravity' && next.capabilities.includes('shell') &&
-    next.capabilities.includes('web_fetch') && (extra.includes('shell') || extra.includes('web_fetch'));
+  const onlineShell = target.provider === 'antigravity' && (extra.includes('shell') || extra.includes('web_fetch')) &&
+    [next, next.resumePermissions].some(tools => tools?.capabilities.includes('shell') && tools.capabilities.includes('web_fetch'));
   const network = extra.some(item => item.startsWith('shell → '));
   const writable = next.access === 'workspace-write';
   const direct = extra.includes('direct_edits') || extra.includes('direct_tools');

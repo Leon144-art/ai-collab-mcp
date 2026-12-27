@@ -424,6 +424,8 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   host.document.getElementById('palette').click();
   assert.equal(tones.hidden, false);
   clientTone.click();
+  assert.equal(tones.hidden, false);
+  host.document.getElementById('settings-close').click();
   assert.equal(tones.hidden, true);
   assert.equal(root.dataset.tone, 'host');
   assert.equal(rootStyle.getPropertyValue('--host-paper'), 'rgb(248,246,241)');
@@ -499,8 +501,13 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(state.textContent, '已完成');
   tick();
   await respond({ ...done, revision: 'r2' });
+  const track = idle.document.getElementById('sync-toggle');
+  assert.equal(track.hidden,false);
+  assert.equal(track.getAttribute('aria-checked'),'false');
+  assert.ok(track.querySelector('#sync-digits').textContent.startsWith('35s'));
   now += 34999;
   tick();
+  assert.equal(idle.sent.at(-1).params.arguments.wait_ms,1);
   await respond({ unchanged: true });
   assert.equal(state.textContent, '已完成');
   now++;
@@ -516,6 +523,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   placement({containerDimensions:{width:390}});
   assert.ok(!stay.checked); // A narrow inline card is not necessarily pinned.
   placement({placement:'panel'});
+  assert.equal(track.getAttribute('aria-checked'),'true');
   assert.ok(stay.checked);
   assert.equal(state.textContent,'同步中');
   await respond(done);
@@ -536,7 +544,12 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   tick();
   await respond({unchanged:true});
   assert.equal(state.className,'paused');
-  stay.checked=true;stay.onchange();
+  assert.equal(track.getAttribute('aria-checked'),'false');
+  track.click();
+  assert.ok(stay.checked);
+  const pendingCalls=idle.sent.length;
+  for (const key of ['ArrowLeft','ArrowRight']) track.onkeydown({key,preventDefault(){}});
+  assert.equal(idle.sent.length,pendingCalls);
   await respond(done);
   tick();
   idle.document.hidden=true;
@@ -654,6 +667,23 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   const details = edit.document.querySelector('#permissions');
   const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],
     nextDomains:[],domains:[],context:'clean'};
+  const pref=boot({});
+  pref.context.showPermissions({id:'p1',permissions:{...scope,defaults:{
+    model:'fixture',available:['web_fetch'],tools:[],scope:'session'
+  }}});
+  const section=pref.document.querySelector('#model-settings');
+  assert.equal(section.childElementCount,0);
+  pref.document.querySelector('#model-tab').click();
+  assert.equal(section.hidden,false);
+  assert.equal(section.querySelector('[name=default-shell]'),null);
+  assert.equal(section.querySelector('[name=default-web_fetch]').checked,false);
+  const editor=pref.document.querySelector('#permissions');
+  editor.open=true;editor.ontoggle();
+  assert.equal(editor.querySelector('[name=permission_scope]').value,'session');
+  assert.ok(editor.querySelector('[name=web_fetch]').checked);
+  pref.context.showPermissions({id:'p2',permissions:{...scope,defaults:undefined}});
+  assert.ok(pref.document.querySelector('#model-tab').hidden);
+  assert.equal(section.childElementCount,0);
   edit.context.showPermissions({id:'t1',permissions:scope});
   assert.equal(details.querySelector('input,select'),null);
   details.open=true;

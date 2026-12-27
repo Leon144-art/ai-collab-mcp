@@ -12,6 +12,7 @@ import { settingsFromEnv } from './settings.js';
 import { PlanningGuidance } from './guidance.js';
 import { providerIds } from './platforms.js';
 import { canPrompt } from './types.js';
+import { queryFields, queryTasks } from './task-query.js';
 import { taskResponse } from './responses.js';
 import { registerInline } from './inline-server.js';
 import { showTask } from './view-client.js';
@@ -123,10 +124,11 @@ const startTool = server.registerTool('start_task', {
 }));
 
 const getTool = server.registerTool('get_task', {
-  description: 'Task ID alone waits for the answer once. Omit ID for 20 recent statuses. Explicit selectors or details return immediately unless asked to wait. '
+  description: 'Task ID alone waits for the answer once. Omit ID for 20 statuses. Use status:active + count_only:true to check activity. Filter recent conversations by title/model substring, provider or status. fields selects metadata only. Follow next_cursor on demand. '
     + 'Short replies return whole, large replies as an index. Use include_result:false for status only. For full saved errors add details:true.',
   inputSchema: z.object({
     task_id: z.string().optional(), conversation_id: conversationId,
+    ...queryFields,
     view,
     ...waitFields,
     wait_until_done: waitUntilDone.optional(),
@@ -140,6 +142,11 @@ const getTool = server.registerTool('get_task', {
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 }, (input, extra) => call(extra._meta, async () => {
   const selector = input.sections !== undefined || input.output_offset !== undefined || input.output_limit !== undefined;
+  if (Object.keys(queryFields).some(key => input[key as keyof typeof input] !== undefined)) {
+    if (input.view || input.wait_seconds || input.wait_until_done || input.details || input.include_result || selector || input.index_offset !== undefined)
+      throw Error('Metadata queries cannot wait, open views, or return details or results.');
+    return queryTasks(manager.store, input, extra.signal);
+  }
   const untilDone = input.wait_until_done ?? (input.task_id !== undefined && input.wait_seconds === undefined && input.include_result === undefined
     && !selector && input.index_offset === undefined && !input.details && !input.view);
   const viewOnly = input.view && !untilDone && !input.wait_seconds && !selector && input.index_offset === undefined;

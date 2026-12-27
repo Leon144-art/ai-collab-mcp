@@ -119,7 +119,7 @@ export class InlineCards {
       ]);
       c.preview = next && { id, permissions: { ...next, draftId: draft?.id } };
       permissions = next ? {
-        draft: draft ?? {}, provider: t.provider, access: next.access, currentAccess: t.access,
+        draft: draft ?? {}, defaults: next.defaults, provider: t.provider, access: next.access, currentAccess: t.access,
         available: platformDescription(t.provider).optional_task_capabilities,
         approval: approvalOptions(t.provider, t.appServer, t.agyAcp),
         mode: next.approvalMode ?? 'deny', currentMode: t.approvalMode ?? 'deny',
@@ -230,6 +230,13 @@ export class InlineCards {
     const c = this.cards.get(e.key);
     if (!c) throw new Error(ui('卡片已断开，请重新打开协作卡片。', 'Card disconnected. Reopen the collaboration card.'));
     signal.throwIfAborted();
+    if ('defaults' in e && e.action !== 'defaults') throw Error('Invalid defaults action.');
+    if (e.action === 'defaults') {
+      if (!e.defaults || !c.input || !c.preview?.permissions.defaults || c.preview.id !== e.task ||
+          Object.keys(e).some(k => !['key','task','action','draft_id','defaults'].includes(k)))
+        throw Error(ui('请打开当前实时卡片修改模型偏好。','Use the current interactive card to change model defaults.'));
+      return { defaults: await this.manager.saveCardDefaults({taskId:e.task,conversationId:c.root},e.draft_id,e.defaults) };
+    }
     if (e.action === 'configure') {
       if (!c.input || c.busy || c.configuring || c.pending || c.stopping === e.task || c.preview?.id !== e.task ||
           Object.keys(e).some(k => !['key','task','action','draft_id','permissions'].includes(k)))
@@ -325,7 +332,7 @@ export class InlineCards {
         // watcher still wakes immediately on a new turn, even in idle mode.
         const waiting = AbortSignal.any([signal, controller.signal]);
         const started = performance.now();
-        const budget = () => e.idle && watcher.watching ? 20_000 : 12_000;
+        const budget = () => e.idle && watcher.watching ? 20_000 : Math.min(e.wait_ms ?? 12_000, 12_000);
         let remaining = budget();
         do {
           await watcher.wait(remaining, waiting).catch(error => {

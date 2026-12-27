@@ -62,11 +62,13 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
 | Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
 
+To check whether work is running, use [`get_task`](docs/reference.md#get_task) with `{"status":"active","count_only":true}`. For a single ID, filter by title or model and request `fields:["task_id"]`.
+
 **New sessions default to manual review** (`review`) on supported connections. Antigravity uses ACP, Claude Code uses interactive tool prompts and Codex uses review on App Server. In a trusted client, open the live card with `view: "inline"` to handle requests. Unanswered card requests expire after 90 seconds. Existing sessions keep their approval mode and connection.
 
 On a live card, changes to **Next turn permissions** save automatically. They take priority when either you or the initiating AI continues the conversation. Use **Undo** before the next turn starts. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
 
-New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
+On an interactive card, open **Settings → Model defaults** to choose web and Shell tools for new collaborations and the initial scope of card edits. Preferences follow the platform and model. Existing conversations keep their permissions. [Tool defaults and limits](docs/reference.md#context-and-permissions)
 
 Example prompt when asking **Codex** for a review from **Antigravity** (see [Starting a Codex Collaboration from Antigravity](docs/reference.md#starting-a-codex-collaboration-from-antigravity); replace `<model>` with an allowed model ID):
 
@@ -95,7 +97,7 @@ In [Collaboration history](docs/reference.md#collaboration-history), open **Proj
 
 **Stop a turn.** Click **Stop turn** at the top right of a live, interactive card. Completed actions remain in effect. If you send to **Both** and ask the recipient to reply, the initiator gets context for a later exchange. It won’t wake up to supervise or stop the turn.
 
-**Keep syncing.** Recognized side panels follow new turns while visible. On an inline card, choose **Display settings → Keep syncing** to stay connected past the 35-second idle pause. [Card behavior](docs/reference.md#inline-collaboration-cards)
+**Keep syncing.** Drag the top-right switch toward the lock or click the countdown. Drag back to pause after 35 idle seconds. The arrow refreshes or resumes the card. Recognized side panels stay connected by default. [Card behavior](docs/reference.md#inline-collaboration-cards)
 
 **Card interjections.** Live cards accept input by default on eligible turns. Sidebar history has no message composer. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 

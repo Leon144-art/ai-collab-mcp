@@ -26,6 +26,7 @@ pane=(()=>{
         connect.hidden=true;
         back.textContent=ui('返回目录','Back to history');glyph(back,'back');
         state.textContent=ui('同步中','Syncing');state.className='';
+        syncUI.before(palette);$('#history').prepend(tones);
         syncSetting(true);
         refresh.onclick=liveRefresh;
         wake();
@@ -42,6 +43,8 @@ pane=(()=>{
     }
     const key=card.key;
     clearTimeout(timer);grace.reset();showApproval(undefined);
+    closePopup(tones);$('#library-title').append(palette,tones);
+    modelSettings(undefined);
     reset();replay=reader;syncing=urgent=false;syncSetting(true);
     void connection({disconnect:key}).catch(()=>{});
     delete document.body.dataset.live;

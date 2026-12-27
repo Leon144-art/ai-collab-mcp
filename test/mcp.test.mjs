@@ -145,6 +145,22 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     assert.equal(statusOnly.result, undefined);
     const nextWaited = JSON.parse((await client.callTool({ name: 'continue_task', arguments: { task_id: waited.task_id, conversation_id: launchId, prompt: 'waited follow-up', effort: 'high', wait_until_done: true } })).content[0].text);
     assert.equal(nextWaited.result, 'fixture:waited follow-up');
+    const metadata = async args => {
+      const result = await client.callTool({ name: 'get_task', arguments: args });
+      assert.ok(!result.isError, result.content[0].text);
+      return JSON.parse(result.content[0].text);
+    };
+    assert.deepEqual(await metadata({ status:'active', count_only:true }), { count:0 });
+    assert.deepEqual(await metadata({ task_id:launchId, fields:['status'] }), { status:'completed' });
+    const recent = await metadata({ provider:'claude', model:'FIXTURE', status:'completed', fields:['task_id'], limit:1 });
+    assert.deepEqual(recent.tasks, [{task_id:nextWaited.task_id}]);
+    assert.ok(recent.next_cursor > 0);
+    assert.deepEqual((await metadata({ cursor:recent.next_cursor, fields:['task_id'] })).tasks,
+      [{ task_id:JSON.parse(override.content[0].text).task_id }]);
+    for (const args of [{fields:['prompt']}, {fields:['status'], ...wrong}, {fields:['task_id'], wait_until_done:true},
+      {fields:['task_id'], include_result:true}, {count_only:true,fields:['status']}, {limit:21}]) {
+      assert.equal((await client.callTool({name:'get_task',arguments:args})).isError,true);
+    }
     const continuedDetails = await client.callTool({ name: 'get_task', arguments: { task_id: nextWaited.task_id, details: true, conversation_id: launchId } });
     const route = JSON.parse(continuedDetails.content[0].text).route;
     assert.equal(route.conversation_id, launchId);

@@ -1,6 +1,6 @@
 import { ui } from './locale.js';
 import { diagnostic } from './diagnostics.js';
-import { appendFile, mkdir, mkdtemp, open, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, open, opendir, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -73,7 +73,7 @@ export class Store {
     } catch { await rm(temp, { force: true }).catch(() => {}); }
   }
 
-  async displayTail(anchor: Task, saveHint = true) {
+  async displayTail(anchor: Task, saveHint = true, maxSteps = Infinity) {
     if (!anchor.continuedBy) return anchor;
     const root = anchor.rootId;
     const read = async (id: string) => {
@@ -93,6 +93,7 @@ export class Store {
     } catch { /* Missing, stale or foreign hints fall back to the selected chain. */ }
     const start = cursor.round;
     while (cursor.continuedBy) {
+      if (cursor.round - start >= maxSteps) throw new Error('Conversation checkpoint too old.');
       const next = await read(cursor.continuedBy);
       if (next.parentId !== cursor.id || next.round !== cursor.round + 1) throw new Error('Invalid conversation link.');
       cursor = next;
@@ -204,6 +205,47 @@ export class Store {
       if (acquired) await this.clearLock(lock, owner);
       else await rm(candidate, { force: true, recursive: true });
     }
+  }
+
+  // A disposable hint, never used for admission. Publish once under the launch
+  // lock from the inventory already obtained there. No per-event/exit writes.
+  async recordActive(id: string, running: Task[]) {
+    const file = join(this.dir, '.active-v1');
+    const temp = file + '.' + randomUUID();
+    try {
+      await writeFile(temp, [id, ...running.map(t => t.id)].join('\n'), { flag: 'wx', mode: 0o600 });
+      await rename(temp, file);
+    } catch {
+      await Promise.all([temp, file].map(path => unlink(path).catch(() => {})));
+    }
+  }
+
+  async activeCandidates(): Promise<string[] | undefined> {
+    const file = await open(join(this.dir, '.active-v1'), 'r').catch(error => {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    });
+    if (file) {
+      try {
+        // Eight slots, 36 bytes per ID plus separators. Reject oversized hints.
+        const { buffer, bytesRead } = await file.read(Buffer.alloc(8 * 37));
+        const ids = buffer.toString('utf8', 0, bytesRead).split('\n');
+        return ids.length <= 8 && ids.every(id => taskIdPattern.test(id)) ? [...new Set(ids)] : undefined;
+      } finally { await file.close(); }
+    }
+    // New / pre-upgrade stores only. Never bootstrap by scanning old history.
+    const dir = await opendir(this.dir, { bufferSize: 16 }).catch(error => {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    });
+    const ids: string[] = [];
+    if (dir) {
+      let seen = 0;
+      for await (const entry of dir) {
+        if (++seen > 16) return;
+        if (entry.isDirectory() && taskIdPattern.test(entry.name)) ids.push(entry.name);
+        if (ids.length > 8) return;
+      }
+    }
+    return ids;
   }
 
   private async taskIds() {

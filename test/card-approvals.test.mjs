@@ -229,6 +229,64 @@ test('Codex Auto combines all risks in one card decision and restores read-only 
   assert.equal(trace.filter(e=>e.method==='turn/start').length,2);
 });
 
+test('model defaults bind to the live card, affect only new starts and never grant Shell',async t=>{
+  const {call,ok,show,start,state,policy}=await fixture(t);
+  const launch=opts=>ok('start_task',{...start,approval_mode:'deny',wait_until_done:true,...opts});
+  const read=async id=>JSON.parse(await readFile(join(state,id,'task.json'),'utf8'));
+  const first=await launch({});
+  const card=await show(first.task_id), ro=await show(first.task_id,false);
+  const sync=()=>ok('inline_event',{...card,action:'sync'});
+  const save=(defaults,draft_id)=>ok('inline_message',{...card,action:'defaults',defaults,draft_id});
+  const initial=(await sync()).permissions.defaults;
+  assert.deepEqual(initial.tools,['web_fetch']);
+  const defaults={web_fetch:false,permission_scope:'session'};
+  for(const invalid of [ro,{...card,task:randomUUID()},{...card,model:'other'},{...card,defaults:{approval_mode:'auto'}},
+    {...card,defaults:{web_search:true}}]){
+    assert.ok((await call('inline_message',{action:'defaults',defaults,...invalid})).isError);
+  }
+  const saved=(await save(defaults)).defaults;
+  assert.ok((await call('inline_message',{...card,action:'defaults',defaults})).isError);
+  const after=(await sync()).permissions;
+  assert.equal(after.defaults.scope,'session');
+  assert.deepEqual(after.tools,['web_fetch']);
+  assert.deepEqual(after.draft,{});
+  const next=await ok('continue_task',{task_id:first.task_id,prompt:'normal follow-up',wait_until_done:true});
+  assert.deepEqual((await read(next.task_id)).capabilities,['web_fetch']);
+  const second=await launch({});
+  assert.deepEqual((await read(second.task_id)).capabilities,[]);
+  const explicit=await launch({web:true});
+  assert.equal(explicit.status,'awaiting_approval');
+  const confirmation=await show(explicit.task_id);
+  const webTicket=await call('inline_event',{...confirmation,action:'sync'});
+  await ok('inline_message',{...confirmation,action:'allow',token:webTicket._meta.approval.token});
+  await ok('get_task',{task_id:explicit.task_id});
+  const turn=await read(explicit.task_id);
+  assert.deepEqual(turn.capabilities,['web_fetch']);
+  assert.deepEqual(turn.resumePermissions.capabilities,[]);
+  const other=await launch({model:'gemini-4-hydrogen-low'});
+  assert.deepEqual((await read(other.task_id)).capabilities,['web_fetch']);
+  const sibling=await show(second.task_id);
+  const change=(defaults)=>({...sibling,action:'defaults',defaults,draft_id:saved.id});
+  await ok('inline_event',{...sibling,action:'sync'});
+  await ok('inline_message',change({shell:true}));
+  const pending=await launch({});
+  assert.equal(pending.status,'awaiting_approval');
+  assert.ok(!(await readdir(state)).includes(pending.task_id));
+  const blocked=await show(pending.task_id);
+  const ticket=await call('inline_event',{...blocked,action:'sync'});
+  await ok('inline_message',{...blocked,action:'deny',token:ticket._meta.approval.token});
+  const exact=await launch({capabilities:[]});
+  assert.deepEqual((await read(exact.task_id)).capabilities,[]);
+  const current=JSON.parse(await readFile(policy,'utf8'));
+  current.limits={models:{antigravity:{'fixture-model':{shell:false}}}};
+  await writeFile(policy,JSON.stringify(current));
+  const limited=await launch({});
+  assert.deepEqual((await read(limited.task_id)).capabilities,[]);
+  const preview=(await ok('inline_event',{...sibling,action:'sync'})).permissions.defaults;
+  assert.deepEqual(preview.available,['web_fetch']);
+  assert.ok((await call('inline_message',{...change({shell:true}),draft_id:preview.id})).isError);
+});
+
 test('saved card settings apply to AI continuations without sending and respect scope and revision', async t=>{
   const {call,ok,show,start,state}=await fixture(t);
   const first=await ok('start_task',{...start,approval_mode:'deny',wait_until_done:true});

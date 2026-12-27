@@ -299,6 +299,19 @@ With `get_task(..., details: true)`, `model_parameters` reports resolved inputs,
 
 ### get_task
 
+Use metadata queries for checks and lookups. They return immediately, without answers, prompts or diagnostics.
+
+| Goal | Arguments |
+| --- | --- |
+| Count started work across clients sharing this state directory | `{"status":"active","count_only":true}` |
+| Find up to three matching task IDs | `{"title":"coupon","model":"gemini","status":"completed","limit":3,"fields":["task_id"]}` |
+| Check one known task | `{"task_id":"<task-id>","fields":["status"]}` |
+
+- `active` includes `starting` and `running`. These three filters check launch candidates directly, including older conversations. Preflight requests waiting for approval have no worker yet. Check those by ID with `include_result:false`.
+- Other filters search **Recent** in reverse index order, one latest turn per conversation. Each request checks up to 20 candidates within 32 KiB. `title` and `model` match substrings ignoring case. `provider` and terminal `status` match exactly. Filters combine. `limit` caps results at 1–20. Use `next_cursor` as `cursor` with the same filters to request another page, even after an empty page. History counts cover only that page.
+- Select `task_id`, `conversation_id`, `status`, `round`, `provider`, `model`, `title` or `created_at`. With a known ID, use `fields` alone or add the expected `conversation_id`. Do not combine these queries with waits, views, result selectors or `details`.
+- `incomplete:true` indicates missing or unreliable metadata. An uncertain count returns `null`. This can happen before the first launch after upgrading a large store, or with a missing checkpoint. Keep clients on the same server version. A count alone cannot establish that it is safe to replace a running service.
+
 `start_task`, `continue_task`, and `control_session` return `task_id` immediately by default. Add `wait_until_done: true` to wait until completion in the same call, or `wait_seconds` (0–45) for a short wait (mutually exclusive). Waiting runs after releasing the launch lock so other clients stay responsive.
 
 Once you have a `task_id`, fetch the answer with a single call:
@@ -419,9 +432,11 @@ The table shows workspace access with `approval_mode: "deny"`. Supported new ses
 | `read-only` (default) | Official read-only sandbox, auto-approval off | `Read`, `Glob`, `Grep` (`restricted` / `dontAsk`) | Denies `write_file(*)`; no file-read allowlist | Native read-only profile, approvals disabled |
 | `workspace-write` | Official workspace-write sandbox, Auto off by default | Adds `Edit`, `Write` (`restricted` / `acceptEdits`) | `accept-edits`, keeping task tool limits | Unsupported |
 
-New tasks enable each adapter's integrated web tools by default without instructing the model to browse:
+The gear on an interactive live card opens **Model defaults** for the current platform and resolved model ID. Choose supported web tools, optional Shell and the initial scope for **Next turn permissions**. Click **Save**. An existing conversation keeps its tools and saved changes. Refresh a second open card to pick up a new scope. History and read-only cards only show display settings.
 
-- Omit `web` and `capabilities` on `start_task` for default web tools; pass `web: false` or `web: true` for a single-turn override (restoring session defaults on the next turn).
+Defaults apply to new collaborations sharing the local MCP state directory. Native session attachments and continuations keep their own settings. Saving a preference never approves an action or edits model policy. Shell requests and enabling a web tool disabled in preferences still require confirmation. Provider and model restrictions always apply. Native Shell appears as built in where the client supplies it. Web switches control the tools listed below. They do not guarantee network isolation.
+
+- Omit `web` and `capabilities` to use saved model defaults. Without a preference, the adapter enables its web tools and leaves optional Shell off. Set `web` for one turn or supply the exact `capabilities` list.
 - On `continue_task`, omitting both options restores the session settings even after repeated overrides. For Claude, `web: false` also suspends inherited shell network domains for that turn. Supplying a nonempty domain list with `web: false` is rejected.
 - Pass explicit `capabilities` for persistent settings. `capabilities: []` clears optional tools and leaves Codex's built-in shell available. `["shell"]` alone enables no web tools. Do not pass `web` alongside explicit web capabilities.
 - On `agy`, `read_url` controls both URL reads and sandboxed command networking. Turning it off does not guarantee that standalone `search_web` or commands approved outside the sandbox are offline.
@@ -446,7 +461,7 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 On a writable live card, expand **Next turn permissions** to change workspace access, live approvals and tools. Select **Unavailable** to check connection limits. Changes save locally for the next public turn in this conversation. You can leave the message box empty. The current turn keeps its permissions.
 
-- **Next turn only** is the card default. Choose **Rest of session** to keep changes from the next turn onward. Changing the duration by itself has no effect. **Undo** clears the saved request before launch.
+- **Next turn only** is initially selected unless you saved **Rest of session** for this model. Changing only the scope leaves permissions unchanged. Use **Undo** to clear a saved change before launch.
 - The next public continuation picks up the saved changes even when the initiating AI calls `continue_task`. Card choices take priority for the settings you changed. An explicit tool selection replaces the tool list, including web tools. Extra reads stay temporary.
 - Saving never grants access. Expanded access still needs confirmation at launch. A stale confirmation cannot start a turn after you edit or undo the request. Refresh a stale card before editing again. The request survives a restart and stays pending if launch is declined. To switch to private chat or compact the session first, undo the request. Browsing history, syncing a note or steering the current turn leaves it untouched.
 
@@ -597,7 +612,7 @@ Query `get_collaboration_guidance({"topic":"permissions","recipient":"…"})` fo
 
 For live updates, start without waiting for completion. Follow the returned display mode, attach with [show_collaboration](#show_collaboration), then wait with `get_task`. If the start call already waited for completion, the card opens on the recorded result.
 
-Open the **Display settings** gear at the top right of a live card or in the **Collaboration history** sidebar, even before selecting a conversation. Press Esc or click outside to close. Settings apply locally and persist when the client allows `localStorage`. They make no requests to the model.
+Open the gear on a live card or in the **Collaboration history** sidebar. **Display** is available even before you select a conversation. Esc or × closes settings. Display preferences stay local to the client when it allows `localStorage`. [Model defaults](#context-and-permissions) are stored separately by the MCP server. Opening settings makes no model request.
 
 - **Appearance** defaults to **Follow client**. If client colors are missing or hard to read, the view uses light or dark grayscale until a usable pair arrives. Manual choices, including **Grayscale**, take precedence. White, Mist, Slate and Black stay fixed. Moss, Blue, Amber and Iris adapt to light and dark mode.
 - **Reading → Expand prompts by default** starts off. Changing it updates loaded public prompts and future turns. A prompt you collapse manually stays collapsed during live updates. Open **Request details** for the full text of a long prompt. Private content stays hidden.
@@ -629,9 +644,9 @@ Enabling the tool authorizes clients connected to that server to request file op
 
 #### Pause and Resume
 
-Each live card is bound to one conversation by a per-process key. With no activity, approval or queued delivery, an ordinary card pauses on the first sync response after 35 seconds. **Resume** refreshes it. Pausing or closing a card leaves tasks and queues intact.
+Each live card is bound to one conversation by a per-process key. The top-right control counts down from 35 seconds once the turn ends and approvals, queues and deliveries are clear. At expiry, sync pauses when the outstanding wait returns. Click the circular arrow to refresh or resume. Pausing or closing a card leaves tasks and queues intact.
 
-**Display settings → Keep syncing** applies only to the open card. It defaults on for a connected Antigravity side pane and when the client explicitly identifies a panel or picture-in-picture view. If the client omits placement, switch it on manually. Turning it on also wakes a paused card. A new card starts with its own default.
+Click the countdown, drag the thumb right or use **Display → Keep syncing** to lock the card on. Click the lock or drag back to restore the idle timeout. The switch also accepts the left and right arrow keys. This setting applies to the current card. Recognized panels, picture-in-picture views and connected Antigravity side panes default to staying in sync. Other cards start with the idle timeout.
 
 Each visible card keeps at most one outstanding wait. File changes wake it immediately. The normal timeout is 12 seconds, extended to 20 seconds for an idle card with **Keep syncing** and a local file watcher. When the document is hidden, the current wait can finish but no new wait starts. Returning refreshes the card. Sync never calls a model.
 

@@ -3,10 +3,10 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { parseHTML } from 'linkedom/worker';
-import { localize } from '../scripts/ui-templates.mjs';
+import { cardTemplate, localize } from '../scripts/ui-templates.mjs';
 
 const source = async name => localize(await readFile(new URL('../src/' + name, import.meta.url), 'utf8'));
-const [inline, composer, helper] = await Promise.all(['inline.html','composer.html','send-grace.js'].map(source));
+const [inline, composer, helper] = await Promise.all([cardTemplate().then(html=>localize(html)),source('composer.html'),source('send-grace.js')]);
 const turn = { root:'one', id:'t1', round:1, status:'completed', meta:{}, provider:'codex', canSend:true };
 const trusted = { isTrusted:true };
 
@@ -35,7 +35,7 @@ function editor(kind, patch = {}) {
   const ctx = createContext({
     document, el, key:'key', current:'one', names:{}, sessions:document.createElement('select'),
     stream:{readyState:1,addEventListener(){}}, node:tag => document.createElement(tag),
-    presentation:{modelLabel:x => x}, parent:{postMessage:m => sent.push(structuredClone(m))},
+    presentation:{modelLabel:x => x,inlineIdleMs:35000}, parent:{postMessage:m => sent.push(structuredClone(m))},
     matchMedia:() => ({matches:true,addEventListener(){}}), ResizeObserver:class { observe(){} },
     addEventListener:(name, fn) => { events[name] = fn; },
     performance:{now:() => now},
