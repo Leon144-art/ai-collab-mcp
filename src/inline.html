@@ -530,7 +530,7 @@ readingChoice('reduce-motion',ui('减少动态效果','Reduce motion'),[
   ['system',ui('跟随系统','Follow system')],['always',ui('始终减少','Always')]
 ],(mode,changed)=>{
   document.documentElement.toggleAttribute('data-reduce-motion',mode==='always');
-  if(changed&&mode==='always')stopMotion();
+  if(changed&&mode==='always')finishMotion();
 });
 input.oninput=()=>{
   input.style.height='34px';
@@ -651,9 +651,66 @@ function node(parent,tag,text,cls) {
 }
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const motionOK=()=>!document.hidden&&!reducedMotion.matches&&!document.documentElement.hasAttribute('data-reduce-motion');
+const transitions=new Map();
+function cancelTransition(el){
+  const running=transitions.get(el);
+  if(!running)return;
+  transitions.delete(el);
+  running.cancel();
+}
+function tween(el,frames,duration=190,done){
+  cancelTransition(el);
+  if(!motionOK()||!el.animate){done?.();return}
+  const animation=el.animate(frames,{duration,easing:'cubic-bezier(.22,.75,.18,1)'});
+  transitions.set(el,animation);
+  animation.onfinish=()=>{
+    if(transitions.get(el)!==animation)return;
+    transitions.delete(el);done?.();
+  };
+}
+function finishMotion(){
+  stopMotion();
+  for(const animation of [...transitions.values()]){
+    animation.cancel();
+    animation.onfinish();
+  }
+  // An already-running CSS transition can outlive a media query change.
+  if(!motionOK())for(const a of document.getAnimations?.()||[])if(a.transitionProperty)a.cancel();
+}
 function appear(el,from='translateY(3px)'){
-  if(motionOK())el.animate?.([{opacity:.65,transform:from},{opacity:1,transform:'none'}],
-    {duration:160,easing:'ease-out'});
+  if(!motionOK()||!el.animate)return;
+  const style=transitions.has(el)&&getComputedStyle(el);
+  tween(el,[{opacity:style?style.opacity:.78,transform:style?style.transform:from},
+    {opacity:1,transform:'none'}],170);
+}
+// Sample in-flight sizes first so even "expand all" needs only two layouts.
+function disclose(el,open,update,done){
+  discloseTogether([{el,open,update,done}]);
+}
+function discloseTogether(changes){
+  const zero={height:'0px',marginBlockStart:'0px',marginBlockEnd:'0px',opacity:0};
+  function measure(el){
+    if(el.hidden)return zero;
+    const {height,marginBlockStart,marginBlockEnd,opacity}=getComputedStyle(el);
+    return {height,marginBlockStart,marginBlockEnd,opacity};
+  }
+  if(motionOK())for(const change of changes){
+    if(change.el.animate)change.from=measure(change.el);
+  }
+  for(const {el,open,update} of changes){
+    cancelTransition(el);
+    el.inert=!open;
+    if(open)el.hidden=false;
+    update?.();
+  }
+  for(const change of changes){
+    if(change.from)change.to=change.open?measure(change.el):zero;
+  }
+  for(const {el,open,from,to,done} of changes){
+    const finish=()=>{el.hidden=!open;done?.()};
+    if(!from||from.height===to.height&&from.opacity===to.opacity)finish();
+    else tween(el,[from,to],open?205:165,finish);
+  }
 }
 function openExternalLink(url){
   void request('ui/open-link',{url}).then(r=>{
@@ -799,7 +856,7 @@ function block(parent,label,text){
 // Scroll inside the transcript only. Keep the control and start of its
 // expanded content together even when the host also scrolls the entire card.
 function revealSection(el){
-  if(!el.isConnected||!el.getClientRects().length)return;
+  if(!el.isConnected||!el.getClientRects?.().length)return;
   const offset=el.getBoundingClientRect().top-stream.getBoundingClientRect().top;
   if(offset>stream.clientHeight/2&&offset<stream.clientHeight)moveTo(stream.scrollTop+offset-18);
   controls();
@@ -936,36 +993,24 @@ function inspector(row){
   const bar=node(row.article,'div','','inspect'), panel=node(row.article,'div','','panel');
   panel.hidden=true;
   panel.id='panel-'+row.id;
-  let selected,version=0,slide;
-  function expand(from,to){
-    slide?.cancel();
-    if(!motionOK()||!panel.animate)return;
-    // Only the part inside the transcript is visible during a large reveal.
-    const limit=stream.clientHeight;
-    from=Math.min(from,limit);to=Math.min(to,limit);
-    if(from===to)return;
-    slide=panel.animate([{height:from+'px',opacity:from?1:.25},{height:to+'px',opacity:to?1:0}],
-      {duration:175,easing:'ease-out'});
-    slide.onfinish=controls;
-  }
+  let selected,version=0,loading;
   async function load(button){
     const seq=++version, part=button.value;
-    if(panel.hidden){
-      panel.hidden=false;
-      panel.textContent=ui('读取中…','Loading…');
-    }
+    clearTimeout(loading);
+    if(panel.hidden)loading=setTimeout(()=>{
+      if(seq===version&&panel.isConnected&&!closed)disclose(panel,true,()=>{panel.textContent=ui('读取中…','Loading…')});
+    },120);
     panel.setAttribute('aria-busy','true');
     try{
       const data=await eventCall(part,{task:row.id});
-      if(seq!==version)return;
-      const from=panel.offsetHeight;
-      slide?.cancel();
-      if(panel.dataset.part!==part)panel.replaceChildren();
-      panel.dataset.part=part;
-      paint(panel,part,data,row);
-      expand(from,panel.offsetHeight);
-    }catch(e){if(seq===version)panel.textContent=e.message}
-    finally{if(seq===version)panel.removeAttribute('aria-busy')}
+      if(seq!==version||closed||!panel.isConnected)return;
+      disclose(panel,true,()=>{
+        if(panel.dataset.part!==part)panel.replaceChildren();
+        panel.dataset.part=part;
+        paint(panel,part,data,row);
+      },controls);
+    }catch(e){if(seq===version&&!closed&&panel.isConnected)disclose(panel,true,()=>{panel.textContent=e.message},controls)}
+    finally{if(seq===version){clearTimeout(loading);panel.removeAttribute('aria-busy')}}
   }
   let toolButton;
   for(const [key,label] of Object.entries(sections)){
@@ -976,17 +1021,13 @@ function inspector(row){
       selected?.setAttribute('aria-expanded','false');
       const close=selected===b;
       selected=close?null:b;
-      const seq=++version;
-      panel.inert=close;
       if(close){
-        const finish=()=>{if(seq===version){panel.hidden=true;panel.replaceChildren();controls()}};
-        expand(panel.offsetHeight,0);
-        if(slide?.playState==='running')slide.onfinish=finish;
-        else finish();
+        ++version;clearTimeout(loading);panel.removeAttribute('aria-busy');
+        disclose(panel,false,null,()=>{panel.replaceChildren();controls()});
       }else{
         b.setAttribute('aria-expanded','true');
-        slide?.cancel();
-        void load(b).then(()=>{if(selected===b)revealSection(bar)});
+        if(panel.inert&&!panel.hidden)disclose(panel,true);
+        void load(b).then(()=>{if(selected===b&&bar.isConnected)revealSection(bar)});
       }
     };
   }
@@ -1089,7 +1130,7 @@ function bottom(animate=false){
 }
 for(const event of ['wheel','touchstart','pointerdown','keydown'])
   stream.addEventListener(event,stopMotion,{passive:true});
-reducedMotion.addEventListener('change',stopMotion);
+reducedMotion.addEventListener('change',finishMotion);
 async function pageHistory(backwards,initial=false){
   const anchor=edge(backwards);
   if(paging||!anchor||(backwards?earlier:later).hidden)return;

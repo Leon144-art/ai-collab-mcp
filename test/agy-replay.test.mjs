@@ -286,6 +286,21 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   assert.equal(document.querySelector('#turns .body code').textContent, '$x$');
   assert.match(document.querySelector('#turns').textContent, lang === 'en' ? /Card interjection.*补充要求/ : /卡片插话.*补充要求/);
   assert.equal(document.querySelector('#editor').inert, true);
+  // Closing a pending inspector must cancel the loading hint and ignore late data.
+  const requestButton=document.querySelector('#turns .inspect button');
+  const panel=document.querySelector('#turns .panel');
+  requestButton.click();
+  assert.equal(panel.hidden,true);
+  requestButton.click();
+  await answer('request');
+  assert.equal(panel.hidden,true);
+  assert.equal(panel.hasAttribute('aria-busy'),false);
+  requestButton.click();
+  await answer('request');
+  assert.equal(panel.hidden,false);
+  assert.equal(panel.inert,false);
+  requestButton.click();
+  assert.equal(panel.hidden,true);
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(sent.length, 0);
   assert.equal(timers.size, 0);
