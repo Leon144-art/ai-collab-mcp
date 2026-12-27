@@ -176,7 +176,7 @@ test('a card saves changes without a message, serializes clicks and can undo whi
   assert.deepEqual(log()[1],{task:'t1',action:'configure',draft_id:'v1',permissions:{access:'workspace-write',permission_scope:'session'}});
   await ack('v2');
   page.el('#permissions').open=false;
-  assert.match(page.el('#saved-permissions span').textContent,/已为下轮保存/);
+  assert.match(page.el('#saved-permissions span').textContent,/已保存.*从下一轮起沿用/);
   page.el('#saved-permissions button').click();
   assert.deepEqual(log()[2],{task:'t1',action:'configure',draft_id:'v2'});
   await ack('v3');
