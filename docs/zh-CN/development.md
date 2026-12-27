@@ -174,7 +174,7 @@ Node.js 22+。工作树各有自己的 `node_modules/`、`.test-dist/` 和 `dist
 
 - **复用已有结果**　核对测试覆盖的代码、构建产物和环境。相关输入未变时，复用本轮、子代理或同一提交的 CI 结果。修复后先重跑失败用例及受影响的相邻路径。新增改动只补验证缺口。
 - **扩大范围**　定向测试暴露跨模块异常时，沿调用链补测。只有关键风险难以通过定向测试覆盖，或用户、发布流程明确要求全量验证时，才在本地执行 `npm test`。执行前简要说明原因。
-- **与 CI 分工**　[GitHub Actions](../../.github/workflows/ci.yml) 在推送到 `main` 或提交 PR 时用 Ubuntu 和 Node.js 22 执行 `npm test`，也可手动启动。普通 Markdown 和 Issue 表单改动通常跳过，`docs/portable.md` 会随独立包分发，仍触发 CI。计划推送时优先让 CI 承担通用全量回归，待运行的检查标为待验证。macOS 专属行为和桌面显示另做对应的定向验证。
+- **与 CI 分工**　[GitHub Actions](../../.github/workflows/ci.yml) 在推送到 `main` 或提交 PR 时用 Ubuntu 和 Node.js 22 执行 `npm test`。只改 Markdown、`docs/` 下的文档和演示素材或 Issue 表单时跳过 CI。独立运行包用 `docs/portable.md` 和 `docs/zh-CN/portable.md` 作为中英文 README，修改任一份仍会触发 CI。文档与代码一起改时照常运行。随时可以手动启动工作流。通用回归交给 CI，尚未完成的检查标为待验证。macOS 专属行为和桌面显示在本地做定向验证。
 
 ### 定向测试命令
 

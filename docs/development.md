@@ -172,7 +172,7 @@ Default to the smallest test set from the [Change Map](#change-map) that covers 
 
 - **Reuse valid results**: Verify covered code, build artifacts, and environment; reuse results from the current turn, subagents, or CI on the same commit when inputs have not changed. After fixes, re-run failed cases and adjacent paths first.
 - **Expand when needed**: Follow the call chain if targeted tests expose cross-module issues. Run full `npm test` locally only when key risks cannot be covered selectively or when full verification is explicitly requested, noting the reason.
-- **Division with CI**: [GitHub Actions](../.github/workflows/ci.yml) runs `npm test` on Ubuntu + Node.js 22 on pushes to `main`, PRs, and manual dispatch. Plain Markdown and issue-form changes skip CI, while `docs/portable.md` still triggers CI because it ships in portable bundles. Let CI carry general full regression when pushing; run targeted local verification for macOS-specific and desktop UI behavior.
+- **CI coverage** — [GitHub Actions](../.github/workflows/ci.yml) runs `npm test` on Ubuntu with Node.js 22 for pushes to `main` and pull requests. Changes limited to Markdown, `docs/` (including demo assets), or issue forms skip the run. The portable bundle ships `docs/portable.md` and `docs/zh-CN/portable.md` as its READMEs, so either guide triggers CI. Changes that also touch code still run CI. You can run the workflow manually at any time. Use CI for general regression, mark unfinished checks as pending and verify macOS-specific behavior and desktop UI locally.
 
 ### Targeted Test Commands
 

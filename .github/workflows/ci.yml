@@ -6,14 +6,19 @@ on:
     paths:
       - '**'
       - '!**/*.md'
-      - 'docs/portable.md'
+      - '!docs/**'
       - '!.github/ISSUE_TEMPLATE/**'
+      # Both guides ship as READMEs in the portable bundle.
+      - 'docs/portable.md'
+      - 'docs/zh-CN/portable.md'
   pull_request:
     paths:
       - '**'
       - '!**/*.md'
-      - 'docs/portable.md'
+      - '!docs/**'
       - '!.github/ISSUE_TEMPLATE/**'
+      - 'docs/portable.md'
+      - 'docs/zh-CN/portable.md'
   workflow_dispatch:
 
 permissions:
