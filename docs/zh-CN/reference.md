@@ -476,15 +476,15 @@ Codex 和 Claude Code 的压缩路径已核对官方协议与本机 CLI 格式�
 - `start_task` 省略 `web` 和 `capabilities` 时使用下表中已接入的搜索和网页读取工具。传 `web:false` 只关闭本轮，传 `web:true` 只开启本轮。
 - `continue_task` 两项都省略时按会话设置执行。比如默认开启时，第二轮传 `web:false`，第三轮省略即可恢复开启。连续临时覆盖也不会改变会话设置。Claude 继承的命令联网域名在临时关闭时暂停，下一轮恢复。`web:false` 不能与非空的 `shell_network_domains` 同时传入。
 - 要持续设置会话工具，单独给出 `capabilities` 列表（包括空列表）。例如 `capabilities: []` 持续清空附加能力，某一轮临时传 `web:true` 后，下一轮仍为空。显式网页能力与 `web` 开关不要同时传。仅指定 `["shell"]` 不会额外打开网页工具。
-- 开关只管本桥接已接入的网页工具。agy 的 `read_url` 控制网页读取，未验证其能阻止独立的 `search_web`。需要严格禁止任何外部查询时，不能依靠这个设置保证 agy 断网。
+- agy 的 `read_url` 同时控制网页读取和沙箱命令联网。关闭后仍不能保证拦截独立的 `search_web` 或已获准在沙箱外执行的命令联网。
 
 工具与文件写权限分别设置：
 
 | 能力 | Codex | Claude Code | Antigravity | DeepSeek Harness |
 | --- | --- | --- | --- | --- |
 | `web_search` | 启用原生 `--search`，关闭时用 `web_search="disabled"` 禁用搜索 | 开放并预授权原生 WebSearch | 独立搜索开关未接入 | 不支持 |
-| `web_fetch` | 当前未接入，显式请求会报错 | 开放并预授权原生 WebFetch | 放行 `read_url(*)`，禁止与 `shell` 同时开启 | 不支持 |
-| `shell` | 原生 exec 已有命令工具，保留原 sandbox | 开放 Bash，强制原生 sandbox | 开启终端 sandbox，默认拒绝命令联网，不支持 `shell_network_domains` | 不支持 |
+| `web_fetch` | 当前未接入，显式请求会报错 | 开放并预授权原生 WebFetch | 放行 `read_url(*)`，同时开启 Shell 时沙箱命令也能联网 | 不支持 |
+| `shell` | 原生 exec 已有命令工具，保留原 sandbox | 开放 Bash，强制原生 sandbox | 从终端沙箱启动，未启用 `web_fetch` 时沙箱命令不联网，不支持 `shell_network_domains` | 不支持 |
 
 例如只允许 Claude 搜索，关闭网页直接读取：
 
@@ -502,7 +502,7 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 本机 Claude CLI 2.1.332 的工具开放、sandbox 写入限制和命令网络白名单已用本地模拟 API 驱动验证；网络测试访问公开示例站点，未调用真实模型。WebSearch／WebFetch 的真实服务调用尚未实测。显式编辑授权由发起客户端根据用户请求判断，MCP 服务不充当用户授权系统。
 
-同一历史空间内，本服务拒绝两个写任务同时操作相同或上下级目录；不同 Git worktree 可以并行。目录规则无法发现两个不相邻目录通过硬链接等方式共享同一文件，外部编辑也不受本服务调度。只读任务可以与写任务并行，但读取过程中内容可能变化；需要稳定审查材料时使用独立副本。
+同一历史空间内，本服务拒绝两个写任务同时操作相同或上下级目录。Codex App Server 的 Auto 和启用 Shell 的 Antigravity Auto 即使初始只读也按写任务调度。不同 Git worktree 可以并行。目录规则无法发现两个不相邻目录通过硬链接等方式共享同一文件，外部编辑也不受本服务调度。只读任务可以与写任务并行，但读取过程中内容可能变化；需要稳定审查材料时使用独立副本。
 
 子会话继承 `AI_COLLAB_CHILD` 标记。该标记存在时，MCP 拒绝所有工具调用，包括查询历史、准备信息和取消。这层检查只覆盖本 MCP 接口。同一系统账号下的文件访问仍取决于原生工具和系统权限。
 
@@ -526,10 +526,10 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 | 接收方与通道 | 可选方式 | 运行中可处理的请求 |
 | --- | --- | --- |
-| Antigravity [ACP](https://antigravity.google/docs/ide/extensions/acp/) | `deny`、`review`，关闭 Shell 后还可选 `auto` | 单次读取文件，已允许写入时可确认单次工作区编辑。拒绝脱离沙箱和持久授权。 |
+| Antigravity [ACP](https://antigravity.google/docs/ide/extensions/acp/) | `deny`、`review`、`auto` | 可确认单次文件读取、已允许写入时的工作区编辑，以及开启 Shell 后 Auto 上交的单次命令。不授予持久权限。 |
 | Antigravity [后台模式](https://antigravity.google/docs/cli/headless/)或终端 | `deny` | 启动前申请额外路径。运行中无法等待审批，拒绝后不自动重试。 |
 | Claude Code [标准输入输出](https://code.claude.com/docs/en/permission-modes) | `deny`、`review`、`auto` | 一次确认一个已启用的工具调用，保留 `--restricted`、沙箱与 MCP 限制。原生分类器是否可用取决于账号与模型。 |
-| Codex [App Server](https://learn.chatgpt.com/docs/app-server#approvals) | `deny`、`review`，允许工作区写入后还可选 `auto` | 手动审查只接受本轮明确列出的本地读取路径。自动审查由 Codex 原生审查器决策。 |
+| Codex [App Server](https://learn.chatgpt.com/docs/app-server#approvals) | `deny`、`review`、`auto` | 手动审查只接受本轮明确列出的本地读取路径。自动审查由 Codex 原生审查器决策。 |
 | Codex exec 与 DeepSeek Harness | `deny` | 不支持运行中审批。DSH 保留只读配置。 |
 
 **选择顺序**　新会话优先采用调用时明确指定的 `approval_mode`，其次是用户在 `approval_defaults` 中为该平台指定的值，最后采用项目默认值。若要让 Antigravity 默认走后台通道，可由本人在 `model-policy.json` 顶层加入 `"approval_defaults": {"antigravity":"deny"}`。`antigravity`、`claude`、`codex` 三项均可省略，只接受 `review` 或 `deny`。添加该字段前请先更新共用配置的所有客户端。明确指定不支持的模式会在启动前报错。用户设定的权限上限始终生效。
@@ -538,14 +538,16 @@ Claude 命令联网默认关闭；需要时通过 `shell_network_domains` 指定
 
 #### Codex 自动审查
 
-在 Codex 原生可续聊会话（`context_mode:"native"`、`session_policy:"resumable"`）的「下轮权限」中把「工作区」设为「可读写」，再把「实时审批」设为「原生自动审查」。发起方也可传 `access:"workspace-write"` 和 `approval_mode:"auto"` 申请。只想调整下一轮时，选择「仅下一轮」，或传 `permission_scope:"turn"`。
+在 Codex 原生可续聊会话（`context_mode:"native"`、`session_policy:"resumable"`）中，选择「下轮权限 → 实时审批 → 原生自动审查」，或传 `approval_mode:"auto"`。可将「工作区」保留为「只读」，从只读沙箱启动。只想调整下一轮时，选择「仅下一轮」，或传 `permission_scope:"turn"`。
 
-Codex 从工作区可写沙箱启动。原生审查器可能批准额外写入、在沙箱外执行命令或通过网络发送数据，无需你逐项确认。关闭网页搜索仍可能允许命令联网。本人配置的 `web_tools:false` 会阻止启用此模式。插件发送提问前会核对实际沙箱、审批策略与 `auto_review` 审查器。若服务返回审查事件，卡片会在工具详情中显示。要恢复只读，先选择「手动审查」或「拒绝待审批操作」，再把「工作区」设为「只读」。
+原生审查器可能批准额外写入、在沙箱外执行命令或通过网络发送数据，无需你逐项确认。关闭网页搜索仍可能允许命令联网。本人配置的 `workspace_write:false` 或 `web_tools:false` 会阻止启用此模式。插件发送提问前会核对实际沙箱、审批策略与 `auto_review` 审查器。若服务返回审查事件，卡片会在工具详情中显示。要恢复只读，先选择「手动审查」或「拒绝待审批操作」，再把「工作区」设为「只读」。
 
 #### Antigravity 会话
 
 - 在支持实时审批的客户端里，Antigravity 新会话默认走 ACP。首轮为整个会话指定 `deny` 会选择后台通道。若只在首轮使用 `deny`，且下轮要恢复 `review`，首轮就会使用 ACP。ACP 会话切回 `deny` 时仍沿用原通道。已有后台会话、接入的外部会话和 `view: "native"` 保持原通道。要使用 ACP 需新建会话，历史不会自动导入。
-- `review` 配合 `capabilities:["shell"]` 可在沙箱内搜索目录。命令默认不联网，插件拒绝脱离沙箱的请求。[原生 Auto](https://antigravity.google/docs/sandbox/) 可能批准在沙箱外执行命令，因此本插件禁止 Auto 与 Shell 同时开启。在 macOS 的 agy 1.6.3 实测中，后台沙箱读取成功，工作区写入被拒绝。另一次 ACP 验证中，禁用的命令和文件写入均被拒绝，经批准的外部文件读取成功。
+- 使用 `approval_mode:"review"` 和 `capabilities:["shell"]` 时，命令在沙箱内运行，默认不联网，插件拒绝脱离沙箱的申请。再开启 `web_fetch` 会同时允许沙箱命令联网。单独开启网页读取不会启用 Shell。
+- 要在本轮同时使用[原生 Auto](https://antigravity.google/docs/sandbox/)、Shell 和联网，传 `approval_mode:"auto"`、`capabilities:["shell","web_fetch"]` 和 `permission_scope:"turn"`。即使工作区初始只读或关闭了网页工具，Auto 仍可能批准在沙箱外执行命令、写入和联网。本人设置的 `workspace_write:false`、`shell:false` 或 `web_tools:false` 均会阻止 Auto 与 Shell 组合。
+- 当 ACP 上交支持的 `run_command` 申请时，实时卡片显示实际命令，供你本次允许或拒绝。原生审查器已决定的操作不会再弹窗。缺少明确的一次性授权选项时，插件拒绝申请。在 macOS 的 agy 1.6.3 上，之前已验证后台沙箱读取成功、工作区写入被拒绝，以及经批准的 ACP 外部读取成功。Auto 下已实测沙箱命令访问公开网页及强制询问规则触发 ACP 申请。卡片的确认和拒绝通过回放该申请验证。
 - 两种通道都可通过 `read_paths` 申请本轮额外读取，最多 8 个已存在的绝对路径。卡片里每行填一个，确认前核对真实路径。目录授权包含所有子目录，接收模型会收到路径，授权本身不会列出文件。关闭 Shell 时尽量给出准确文件名。这些[规则](https://antigravity.google/docs/permissions/)增加可读范围，不限制平台原本就能读到的文件。外部会话需先完成接入再申请额外路径。
 - 仅 ACP 在 `<状态目录>/.agy-acp/<会话 ID>/` 保存原生数据。ACP 使用独立配置目录，忽略 `AGY_CONFIG_DIR`。每轮启动前重写权限配置，续接时核对原会话，发送前核实模型、档位和审批模式。插件不复制登录凭据。原生历史与日志独立保留，MCP 的归档和删除命令不处理这些文件。续聊需要保留此目录。客户端不支持或续聊目录缺失时直接失败，不另开会话。
 
@@ -687,6 +689,7 @@ npm run history -- <会话ID> --archive <confirmation>
 
 - **外观**默认选择「跟随客户端」。配色缺失或文字难以辨认时，暂用明暗灰阶，收到可用配色后自动恢复。手动选择的配色优先，包括「明暗灰阶」。纯白、浅灰、深灰、墨黑固定不变，松绿、靛蓝、琥珀、鸢尾随明暗变化。
 - **阅读 → 默认展开提问**初始关闭。切换时立即更新已加载的普通提问，之后打开的轮次也沿用该选择。单独收起某轮后，实时刷新不会重新展开它。长提问全文可在「请求详情」里查看。私聊内容始终隐藏。
+- **阅读 → 长回复折叠**默认显示 8,192 字符，可选 4,096、8,192、16,384、32,768 或「不自动折叠」。点「继续展开」只展开这一条，随后继续显示新内容。百分比表示已显示的内容占当前已生成正文的比例。此本地设置也适用于回看，独立于提问折叠，不影响模型的输出限制。
 - **阅读 → 正文字号**默认使用客户端的 `--font-text-md-size`，缺失时用 14 px。可手动选择 12、14、16 或 18 px，按钮和侧栏字号保持不变。正文和代码优先采用客户端提供的无衬线和等宽字体。
 - **阅读 → 减少动态效果**默认跟随系统。选择「始终减少」可关闭当前视图的动画和平滑滚动。
 
@@ -696,7 +699,7 @@ npm run history -- <会话ID> --archive <confirmation>
 
 每轮可展开请求详情（包括桥接注入）、工具、文件活动、用量和运行信息。新发起或续接的内嵌任务沿用只读页的工具详情存储与脱敏规则。工具列表优先用已记录的简短参数显示动作和对象，长参数在展开后补充。点开单项才取回留存的参数和输出。默认给出结果摘要，展开「原始记录」可核对留存原文。摘要只使用本地规则，不调用模型。旧任务不会补录。工具数量为 0 表示没有收到工具事件，不能据此断言平台没有调用过工具。私聊详情不能从卡片读取。
 
-生成中的回答片段直接按 Markdown 排版。预览取决于接收平台，目前支持 Antigravity 的 `agent_response.text_delta` 和 Codex App Server 的 `item/agentMessage/delta`，最多显示 8192 个 UTF-16 代码单元，约每半秒合并写入一次。旧 `codex exec` 路径仍只在结束时展示完整回答。
+卡片将生成中的回答按 Markdown 排版，支持 Antigravity ACP（`agent_message_chunk`）、agy 后台模式（`agent_response.text_delta`）和 Codex App Server（`item/agentMessage/delta`），约每半秒合并更新一次。生成结束后以平台返回的最终正文为准。`codex exec` 只显示最终回答。
 
 卡片支持标题、列表、表格、引用、代码块和脚注。点「继续展开」后，卡片会把新旧片段合在一起重新排版，跨页的表格或代码块可能到下一页才显示完整。宽表格和代码块可横向滚动，代码不做语法高亮。进度和错误提示按纯文本显示。
 

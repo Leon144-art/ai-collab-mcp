@@ -125,6 +125,16 @@ test('operation ceilings only narrow authorizations, including renewed and card 
   await setup(async (manager, root, path) => {
     const config = JSON.parse(await readFile(path, 'utf8'));
     const set = limits => writeFile(path, JSON.stringify({...config, limits}));
+    for (const provider of ['antigravity','codex']) {
+      for (const ceiling of ['workspace_write','web_tools']) {
+        const restricted = {...config,limits:{global:{[ceiling]:false}}};
+        const check = (approvalMode,capabilities) => manager.modelPolicy.check(restricted,provider,'fixture-model',
+          {approvalMode,access:'read-only',capabilities});
+        assert.throws(()=>check('auto',['shell']),new RegExp(ceiling));
+        assert.doesNotThrow(()=>check('review',['shell']));
+        if (provider==='antigravity') assert.doesNotThrow(()=>check('auto',[]));
+      }
+    }
     for (const bad of [null, {all:{}}, {global:{shell:0}}, {global:{web:false}},
       {providers:{unknown:{}}}, {models:{claude:{opus:{shell:false}}}}]) {
       await set(bad);

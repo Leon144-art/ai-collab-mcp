@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { canPrompt, type Provider, type Task, type Access } from './types.js';
-import { hasBaselineShell, taskCapabilityIds, turnPermissions } from './task-capabilities.js';
+import { hasBaselineShell, reviewsOutsideSandbox, taskCapabilityIds, turnPermissions } from './task-capabilities.js';
 import { platformDescription } from './platforms.js';
 import { approveAction, type Identity } from './local-dialog.js';
 import { ui } from './locale.js';
@@ -13,7 +13,7 @@ export const permissionFields = {
   read_paths: z.array(z.string().min(1).max(1024)).min(1).max(8).optional()
     .describe('agy only. Existing absolute files or recursive directories for this turn. With shell off, supply verified file paths for the recipient.'),
   approval_mode: z.enum(['review','auto','deny']).optional()
-    .describe('New supported sessions default to review (agy via ACP), unless configured otherwise. Other connections use deny. Resumes inherit. auto requires consent and Codex Auto needs native resumable workspace-write.'),
+    .describe('New supported sessions default to review (agy via ACP). Resumes inherit. Auto needs consent. Codex App Server and agy Auto with Shell may approve writes and network outside the sandbox.'),
 };
 export const permissionSchema = z.strictObject(permissionFields);
 export type PermissionRequest = z.infer<typeof permissionSchema>;
@@ -28,7 +28,7 @@ export function approvalOptions(provider: Provider, app?: boolean, acp?: boolean
 }
 
 export function launchPermissions(provider: Provider, data: Input, parent: Task | undefined,
-  limits: Parameters<typeof turnPermissions>[3], app?: boolean, defaultMode: 'review' | 'deny' = 'review'): Launch {
+  limits: (Parameters<typeof turnPermissions>[3] & { workspace_write?: boolean }) | undefined, app?: boolean, defaultMode: 'review' | 'deny' = 'review'): Launch {
   const priorAccess: Access = parent ? sessionAccess(parent) : 'read-only';
   const access = data.access ?? priorAccess;
   const options = approvalOptions(provider, app, !parent || parent.agyAcp);
@@ -41,14 +41,12 @@ export function launchPermissions(provider: Provider, data: Input, parent: Task 
     ? 'Live review is unavailable on an existing headless session. Start a new agy task with review or auto for ACP.'
     : 'Live review is unavailable on this transport.');
   if (approvalMode === 'auto' && !options?.auto) throw Error('Native auto-review is unavailable on this transport.');
-  if (approvalMode === 'auto' && options?.auto === 'auto_review') {
-    if (access !== 'workspace-write') throw Error('Codex Auto requires explicit workspace write access. Use review for read-only tasks.');
-    if (limits?.web_tools === false) throw Error('Codex Auto may grant network access. Use review under this policy.');
-  }
   if (data.read_paths && !platformDescription(provider).approvals?.preflight_read_paths) throw Error('read_paths requires Antigravity.');
   const tools = turnPermissions(provider, data, parent, limits);
-  if (approvalMode === 'auto' && options?.auto === 'acp' && tools.capabilities.includes('shell'))
-    throw Error('agy Auto may run commands outside the sandbox. Use review for sandboxed shell.');
+  if (limits && reviewsOutsideSandbox(provider, approvalMode, tools.capabilities)) {
+    if (limits.workspace_write === false) throw Error('Native Auto may grant writes. Use review under this workspace_write policy.');
+    if (limits.web_tools === false) throw Error('Native Auto may grant network access. Use review under this web_tools policy.');
+  }
   const launch: Launch = { ...tools, access, ...(approvalMode !== 'deny' ? { approvalMode } : {}) };
   if (data.permission_scope === 'turn') {
     const baseline = turnPermissions(provider, {}, parent, limits);
@@ -110,39 +108,45 @@ export function permissionMessage(extra: string[], next: Launch, scope: Permissi
 // stays compact, even if the session already has write access.
 function warningFor(target: Identity, extra: string[], next: Launch) {
   const auto = extra.includes('auto_review');
-  const codex = target.provider === 'codex' && next.approvalMode === 'auto';
+  const delegated = reviewsOutsideSandbox(target.provider, next.approvalMode, next.capabilities);
+  const onlineShell = target.provider === 'antigravity' && next.capabilities.includes('shell') &&
+    next.capabilities.includes('web_fetch') && (extra.includes('shell') || extra.includes('web_fetch'));
   const network = extra.some(item => item.startsWith('shell → '));
   const writable = next.access === 'workspace-write';
   const direct = extra.includes('direct_edits') || extra.includes('direct_tools');
   const write = extra.includes('workspace-write') || (writable && direct);
   const shell = writable && (extra.includes('shell') || (write && (hasBaselineShell(target.provider) || next.capabilities.includes('shell'))));
-  if (!auto && !write && !shell && !network) return;
+  if (!auto && !write && !shell && !network && !onlineShell && !(delegated && extra.includes('shell'))) return;
   const items: { icon: 'files' | 'terminal' | 'globe' | 'review'; name: string; detail: string }[] = [];
-  if (codex || write) items.push({
+  if (delegated || write) items.push({
     icon: 'files', name: ui('文件与目录', 'Files and folders'),
-    detail: codex ? ui('可修改或删除工作区文件，也可能获准访问其他目录。',
+    detail: delegated && !writable ? ui('以只读沙箱启动，审查器仍可批准额外写入。需要严格只读时请选择手动审查。',
+      'Starts in a read-only sandbox. The reviewer may grant writes. Choose manual review for strict read-only access.')
+      : delegated ? ui('可修改或删除工作区文件，也可能获准访问其他目录。',
       'Can change or delete workspace files. The reviewer can grant access to other folders.')
       : direct ? ui('允许的工作区编辑会直接执行，无需你逐项确认。', 'Permitted workspace edits can run without asking you again.')
       : ui('可在工作区创建、修改或删除文件。', 'Can create, edit or delete workspace files.'),
   });
-  if (codex || shell) items.push({
+  if (delegated || shell) items.push({
     icon: 'terminal', name: ui('终端命令', 'Terminal commands'),
-    detail: codex ? ui('审查通过的命令可能在沙箱外执行，无需你逐项确认。',
+    detail: delegated ? ui('审查通过的命令可能在沙箱外执行，无需你逐项确认。',
       'Approved commands can run outside the sandbox without asking you again.')
       : ui('命令可在沙箱允许的范围内修改工作区。', 'Sandboxed commands can change workspace files.'),
   });
-  if (codex || network) items.push({
+  if (delegated || network || onlineShell) items.push({
     icon: 'globe', name: ui('网络访问', 'Network access'),
-    detail: codex ? ui('审查器可能批准命令联网并发送数据，网页搜索开关不限制这类请求。',
-      'The reviewer can allow commands to send data online, even with web search off.')
+    detail: onlineShell ? ui('网页读取也会允许沙箱内的命令联网并发送数据。',
+      'Web fetch also allows sandboxed commands to access the internet and send data.')
+      : delegated ? ui('审查器可能批准命令联网并发送数据，关闭网页工具也不限制这类请求。',
+      'The reviewer can allow commands to send data online even with web tools off.')
       : ui('命令可以向获准的域名发送数据。', 'Commands can send data to the approved domains.'),
   });
-  if (auto && !codex) items.push({
+  if (auto && !delegated) items.push({
     icon: 'review', name: ui('自动授权', 'Automatic approvals'),
     detail: ui('平台可以批准额外读取和已启用的工具调用，部分操作不会再询问你。',
       'The provider may approve extra reads and enabled tool calls without asking you.'),
   });
-  const title = auto ? (codex ? ui('启用 Codex 自动审查？', 'Enable Codex auto-review?') : ui('启用原生自动审查？', 'Enable native auto-review?'))
+  const title = auto ? (target.provider === 'codex' ? ui('启用 Codex 自动审查？', 'Enable Codex auto-review?') : ui('启用原生自动审查？', 'Enable native auto-review?'))
     : write && direct ? ui('允许直接编辑工作区？', 'Allow direct workspace edits?')
     : write ? ui('允许写入工作区？', 'Allow workspace writes?') : ui('扩展命令权限？', 'Expand command access?');
   const note = auto ? ui('自动审查可能误判并消耗额外额度。请确认你信任此任务和工作区。',

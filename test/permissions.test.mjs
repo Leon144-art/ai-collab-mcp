@@ -273,7 +273,7 @@ test('native approval modes respect transport, scope and explicit auto consent',
   const launched=[];
   m.launch=async task=>{launched.push(task);return task};
   await assert.rejects(m.start({...args,approval_mode:'auto'}),/unexpected expansion/);
-  await assert.rejects(m.start({...args,approval_mode:'auto',capabilities:['shell']}),/outside the sandbox/);
+  await assert.rejects(m.start({...args,approval_mode:'auto',capabilities:['shell']}),/unexpected expansion/);
   assert.equal(launched.length,0);
   const identity={provider:'antigravity',contextMode:'clean'};
   const launch=(data,parent)=>launchPermissions('antigravity',data,parent);
@@ -288,11 +288,15 @@ test('native approval modes respect transport, scope and explicit auto consent',
   assert.throws(()=>launch({approval_mode:'review'},legacy),/headless/);
   for(const [provider,app] of [['codex',false],['dsh',false],['dsh',true]])
     assert.throws(()=>launchPermissions(provider,{approval_mode:'auto'},undefined,undefined,app),/unavailable/);
-  const claude=launchPermissions('claude',{approval_mode:'auto'});
+  const claude=launchPermissions('claude',{approval_mode:'auto',capabilities:['shell','web_fetch']});
   const cli=invocation({...claude,provider:'claude',cwd:'/tmp',contextMode:'clean',prompt:'x'},{claudeBin:'claude'});
   assert.equal(cli.args[cli.args.indexOf('--permission-mode')+1],'auto');
   assert.ok(cli.args.includes('--restricted') && cli.args.includes('stdio'));
   assert.ok(!cli.args.includes('--allowedTools'));
+  const sandbox=JSON.parse(cli.args[cli.args.indexOf('--settings')+1]).sandbox;
+  assert.equal(sandbox.allowUnsandboxedCommands,false);
+  assert.deepEqual(sandbox.network.deniedDomains,['*']);
+  assert.match(cli.args[cli.args.indexOf('--tools')+1],/Bash,WebFetch/);
   await writeFile(path,JSON.stringify({...cfg,approval_defaults:{antigravity:'review'}}));
   const fresh=await m.start(args);
   assert.equal(fresh.transport,'acp');
@@ -306,10 +310,12 @@ test('ACP validates negotiated mode before sending and accepts only one-shot pro
   const {root,path}=await setup(t);
   let asks=0;
   const sessionId=randomUUID(),model='fixture-model-medium';
-  async function init(mode='review') {
+  const prompts=[];
+  let approve=true;
+  async function init(mode='review',capabilities=[]) {
     const id=randomUUID();
-    const task={id,rootId:id,provider:'antigravity',model,agyAcp:true,approvalMode:mode,access:'read-only',cwd:root};
-    const d=await createAcpDriver(task,{command:'agy',input:'payload',env:{},args:[]},root,async()=>{asks++;return true});
+    const task={id,rootId:id,provider:'antigravity',model,agyAcp:true,capabilities,approvalMode:mode,access:'read-only',cwd:root};
+    const d=await createAcpDriver(task,{command:'agy',input:'payload',env:{},args:[]},root,async(_,text)=>{asks++;prompts.push(text);return approve});
     const send=input=>d.handle(JSON.stringify(input));
     assert.ok(!d.invocation.input.includes('payload'));
     send({id:1,result:{protocolVersion:1}});
@@ -338,6 +344,36 @@ test('ACP validates negotiated mode before sending and accepts only one-shot pro
   d.close();
   assert.equal(await pending.prepare(),'');
   assert.equal(asks,1);
+
+  const command={toolCallId:'cmd',name:'run_command',kind:'execute',status:'pending'};
+  const once=[...options,{kind:'reject_once',optionId:'no'}];
+  async function commandSession(mode,tools) {
+    const driver=await init(mode,tools);
+    await ready(driver.send,mode==='auto'?'auto':'default').prepare();
+    return async (args,opts=once,patch={})=>{
+      const update=driver.send({method:'session/request_permission',id:7,params:{sessionId,options:opts,
+        toolCall:{...command,args,rawInput:args,...patch}}});
+      return JSON.parse(update.send??await update.prepare()).result.outcome;
+    };
+  }
+  const args={CommandLine:'wc -c probe.txt',toolSummary:'untrusted summary',WaitMsBeforeAsync:5000};
+  const run=await commandSession('auto',['shell','web_fetch']);
+  for (const bypass of [undefined,false,true]) {
+    const input=bypass===undefined?args:{...args,BypassSandbox:bypass};
+    assert.equal((await run(input)).optionId,'one');
+    assert.match(prompts.at(-1),/wc -c probe.txt/);
+    assert.doesNotMatch(prompts.at(-1),/untrusted summary|WaitMs/);
+  }
+  approve=false;
+  assert.equal((await run(args)).optionId,'no');
+  const count=asks;
+  for (const [mode,tools] of [['review',['shell']],['auto',['web_fetch']]])
+    assert.equal((await (await commandSession(mode,tools))(args)).optionId,'no');
+  assert.equal((await run({...args,BypassSandbox:'false'})).optionId,'no');
+  assert.equal((await run(args,once,{kind:'edit'})).optionId,'no');
+  assert.equal((await run(args,[...once,options[0]])).optionId,'no');
+  assert.equal((await run(args,[...once,{kind:'allow_always',optionId:'no'}],{kind:'edit'})).outcome,'cancelled');
+  assert.equal(asks,count);
 });
 
 test('permission warnings cover switching from manual review to direct workspace edits across providers',()=>{
@@ -351,9 +387,22 @@ test('permission warnings cover switching from manual review to direct workspace
   }
 });
 
-test('Codex Auto needs a writable native session and respects the owner network limit',()=>{
+test('Native Auto accepts a read-only starting sandbox and respects owner limits',async t=>{
   const launch=(data,app=true,limits)=>launchPermissions('codex',{approval_mode:'auto',...data},undefined,limits,app);
-  assert.throws(()=>launch({}),/workspace write/);
+  assert.equal(launch({}).access,'read-only');
+  assert.throws(()=>launch({},true,{workspace_write:false}),/workspace_write/);
+  const agy=(data,limits)=>launchPermissions('antigravity',{approval_mode:'auto',capabilities:['shell'],...data},undefined,limits);
+  assert.throws(()=>agy({},{workspace_write:false}),/workspace_write/);
+  assert.throws(()=>agy({},{web_tools:false}),/web_tools/);
+  const online=agy({web:true});
+  const {m:manager} = await setup(t);
+  const active={...online,provider:'antigravity',status:'running',cwd:'/project'};
+  assert.throws(()=>manager.checkWriter([active],'/project/sub','codex',launch({})),/overlapping directory/);
+  assert.doesNotThrow(()=>manager.checkWriter([active],'/project','antigravity',agy({approval_mode:'review'})));
+  assert.doesNotThrow(()=>manager.checkWriter([active],'/other','codex',launch({})));
+  const identity={provider:'antigravity',contextMode:'clean'};
+  assert.deepEqual(cardDetails(identity,expansion(identity,online),online,'turn').warning.items.map(x=>x.icon),
+    ['files','terminal','globe']);
   assert.throws(()=>launch({access:'workspace-write'},false),/unavailable/);
   assert.throws(()=>launch({access:'workspace-write',web:false},true,{web_tools:false}),/network/);
   const grants=launch({access:'workspace-write'});
@@ -367,12 +416,14 @@ test('Codex Auto checks the effective reviewer and sandbox before sending a turn
   const task={provider:'codex',appServer:true,approvalMode:'auto',access:'workspace-write',contextMode:'native',
     sessionPolicy:'resumable',cwd:'/tmp',model:'fixture-model',resumeSessionId:'thread',prompt:'example'};
   const cli=invocation(task,{codexBin:'codex'});
-  function resume(overrides){
-    const driver=createAppDriver(task,cli,task.cwd);
+  function resume(overrides,access=task.access){
+    const session={...task,access};
+    const driver=createAppDriver(session,cli,task.cwd);
     const send=obj=>driver.handle(JSON.stringify(obj));
     const open=JSON.parse(send({id:'init',result:{}}).send.trim().split('\n')[1]).params;
     assert.equal(open.approvalPolicy,'on-request');
     assert.equal(open.approvalsReviewer,'auto_review');
+    assert.equal(open.sandbox,access);
     const reply=send({id:'open',result:{thread:{id:'thread'},model:task.model,approvalPolicy:'on-request',
       approvalsReviewer:'auto_review',sandbox:{type:'workspaceWrite',networkAccess:false},...overrides}});
     return {reply,send};
@@ -383,6 +434,9 @@ test('Codex Auto checks the effective reviewer and sandbox before sending a turn
     assert.ok(reply.finish);
     assert.equal(reply.send,undefined);
   }
+  const readOnly=resume({sandbox:{type:'readOnly',networkAccess:false}},'read-only');
+  assert.equal(JSON.parse(readOnly.reply.send).method,'turn/start');
+  assert.ok(resume({},'read-only').reply.finish);
   const {reply,send}=resume({});
   assert.equal(JSON.parse(reply.send).method,'turn/start');
   assert.ok(send({id:'start',result:{turn:{id:'turn'}}}).ready);

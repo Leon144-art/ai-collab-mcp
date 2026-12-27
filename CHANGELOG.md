@@ -12,7 +12,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests.
 - New sessions default to manual review on Antigravity ACP, Claude Code and Codex App Server when live approvals are supported. Explicit requests and per-provider `approval_defaults` take precedence. To keep the earlier behavior for a provider, [set its default to `deny`](docs/reference.md#native-approval-modes). Reload the MCP and open a fresh card. Existing sessions keep their settings and connection. No migration is required.
-- Native Auto remains opt-in for Antigravity ACP without Shell, Claude Code and writable Codex App Server sessions. Codex manual prompts remain limited to reads. DSH stays read-only.
+- Native Auto remains opt-in. Antigravity ACP can combine Shell and web access and forwards supported one-time command requests to the card. Codex App Server accepts Auto with a read-only starting sandbox. Both reviewers may allow additional writes and network access. Claude Code keeps its sandbox and domain rules. DSH stays read-only.
 - The live card separates workspace access, approvals, tool switches and duration. Expand unavailable approvals for details. History skips the permission editor.
 - Review high-impact permission changes in one dialog, including the recipient, duration and applicable file, command and network risks. The card shows native Codex auto-review events when available.
 - Show missing paths, directory reads and permission denials separately in tool details. Pass approved paths to Antigravity and ask for a precise filename when shell discovery is unavailable.
@@ -40,7 +40,8 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 - Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
 - **0.3.2** Cards and history now follow client colors by default, falling back to grayscale when necessary. Support dark themes with translucent text or modern CSS colors. Keep manual palette choices.
-- Open the gear in the card header or history sidebar to set colors, prompt expansion, text size and reduced motion. Text size follows the client and motion follows the system by default. Private content stays hidden.
+- Long replies keep streaming past 8,192 characters. Choose a folding threshold or **Never** independently of prompt expansion. The percentage tracks the visible share of the reply so far.
+- Open the gear in the card header or history sidebar to set colors, prompt expansion, text size, reply folding and reduced motion. Text size follows the client and motion follows the system by default. Private content stays hidden.
 - Keep the history list stable when opening conversations. Preserve the ID field and drafts across Recent, Archived and Trash. Rapid switches show the last selection.
 
 - Show a **Resume** control when an inline card pauses after idle timeout, and allow reattaching an existing `task_id` without resending tasks.

@@ -10,7 +10,7 @@ import { InlineCards } from './inline.js';
 
 type Navigation = Exclude<Extract<InlineEvent, { revision?: string }>['action'], 'sync'>;
 type Section = 'recent' | 'archived' | 'trash';
-type ReplayEvent = { section?: Section; action: 'list' | 'open' | Navigation; key?: string; task?: string; index?: number; offset?: number };
+type ReplayEvent = { section?: Section; action: 'list' | 'open' | Navigation; key?: string; task?: string; index?: number; offset?: number; pages?: number };
 
 // The Markdown directory is just a source of candidate IDs. Never render its
 // labels or links, use it as a path, or enumerate the raw history on failure.
@@ -113,6 +113,6 @@ export class Replay {
       return { card: { key: binding, task: tail.id, initiator: tail.initiatorModel,
         editor: this.editor ? 'vscode' : undefined }, root: tail.rootId, turn };
     }
-    return this.cards.handle({ action, task, key, index, offset }, signal);
+    return this.cards.handle({ action, task, key, index, offset, pages: input.pages }, signal);
   }
 }

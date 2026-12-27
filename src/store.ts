@@ -315,7 +315,11 @@ export class Store {
       task.status = 'failed';
       task.error = 'Worker exited before reporting a result. The task was not retried automatically.';
       task.finishedAt = new Date().toISOString();
+      delete task.preview;
+      const hasTail = task.previewLength !== undefined;
+      delete task.previewLength;
       await this.write(task);
+      if (hasTail) await unlink(join(this.path(task.id), 'preview.bin')).catch(() => {});
     }
     return task;
   }

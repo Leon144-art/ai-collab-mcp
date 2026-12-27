@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { providerIds, type Provider } from './platforms.js';
 import type { Task } from './types.js';
-import { hasBaselineShell } from './task-capabilities.js';
+import { hasBaselineShell, reviewsOutsideSandbox } from './task-capabilities.js';
 
 const operations = ['workspace_write', 'shell', 'web_tools', 'native_context'] as const;
 type Limits = Partial<Record<typeof operations[number], boolean>>;
@@ -106,10 +106,11 @@ export class ModelPolicy {
     if (reason) throw new Error(`Model access denied: ${reason}. Only the user may edit ${this.path}; do not change the policy or choose another model to bypass this refusal.`);
     if (!task || !policy.limits) return;
     const limits = limitsFor(policy, provider, model)!;
-    const denied = limits.workspace_write === false && task.access === 'workspace-write' ? 'workspace_write'
+    const delegated = reviewsOutsideSandbox(provider, task.approvalMode, task.capabilities);
+    const denied = limits.workspace_write === false && (task.access === 'workspace-write' || delegated) ? 'workspace_write'
       : limits.native_context === false && task.contextMode === 'native' ? 'native_context'
       : limits.shell === false && (hasBaselineShell(provider) || task.capabilities?.includes('shell')) ? 'shell'
-      : limits.web_tools === false && ((provider === 'codex' && task.approvalMode === 'auto') ||
+      : limits.web_tools === false && (delegated ||
           task.capabilities?.some(c => c === 'web_search' || c === 'web_fetch')) ? 'web_tools' : null;
     if (denied) throw new Error(`Permission denied by user policy: ${provider}/${model} cannot use ${denied}.`);
   }

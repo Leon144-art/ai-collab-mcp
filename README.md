@@ -64,7 +64,7 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 
 **New sessions default to manual review** (`review`) on supported connections. Antigravity uses ACP, Claude Code uses interactive tool prompts and Codex uses review on App Server. In a trusted client, open the live card with `view: "inline"` to handle requests. Unanswered card requests expire after 90 seconds. Existing sessions keep their approval mode and connection.
 
-Expand **Next turn permissions** or ask the initiating AI to request changes. Native `auto` requires confirmation. Antigravity Auto requires Shell off. Codex Auto requires workspace writes. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
+Expand **Next turn permissions** or ask the initiating AI to request changes. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 
@@ -78,7 +78,7 @@ Omitting `view` uses your [display defaults](docs/reference.md#choosing-a-displa
 
 | Need | Entry Point |
 | --- | --- |
-| Watch live progress, tool traces, and history inline in chat | Select `view: "inline"` in an MCP Apps client, then call [`show_collaboration`](docs/reference.md#inline-collaboration-cards) with `task_id`. Use the gear in the card header or history sidebar to adjust colors, prompt expansion, text size and motion. |
+| Watch live progress, tool traces, and history inline in chat | Select `view: "inline"` in an MCP Apps client, then call [`show_collaboration`](docs/reference.md#inline-collaboration-cards) with `task_id`. Use the gear in the card header or history sidebar to adjust colors, prompt expansion, text size, reply folding and motion. |
 | Browse collaborations across platforms in Codex or Antigravity | Open [Collaboration history](docs/reference.md#collaboration-history) under **More** in Codex Desktop or **Plugins** in Antigravity App. Pick a recent session or enter a full ID, with manual refresh. |
 | Keep a native thread in the Codex Desktop sidebar | When native context is permitted, start a resumable Codex task with `context_mode: "native"`. [Codex App Server](docs/reference.md#codex-native-collaboration) titles the thread and attempts to place it in the native collaboration group; works alongside inline cards. |
 | Open a local read-only web page | Use `view: true` to reuse the shared dashboard, or pass [`view: "conversation"`](docs/reference.md#single-page-viewer) to `get_task` for a single-thread read-only link. |
