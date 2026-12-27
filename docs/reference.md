@@ -389,7 +389,7 @@ Attach a live card to an existing `task_id` in a client with MCP Apps support. S
 
 `allow_input` defaults to `true`. Input is available on the latest public turn of a resumable session while it starts or runs, or after a successful or failed turn with a resumable session ID. A single-use session has no input box. Set `allow_input: false` to make just this card read-only. To change modes, attach a new card to the same task. Existing cards keep their setting. Sidebar history has no composer or approval controls.
 
-The card previews next-turn permissions on initial load, turn changes and full refreshes. Streaming updates, history pages and read-only cards skip this check. Sending still requires authorization. See [Card Interjections and Undo](#card-interjections-and-undo) for steering and queued messages.
+A writable card previews permissions on initial load, turn changes, full refreshes and updates from another live card on the same server. Normal streaming updates, history pages and read-only cards skip this check. The server rechecks permissions at launch. See [Card Interjections and Undo](#card-interjections-and-undo) for steering and queued messages.
 
 ```json
 {"task_id":"<task-id>"}
@@ -444,7 +444,11 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 ### Permission changes and live approval
 
-On a live card, choose the recipient as the responder and expand **Next turn permissions**. Choose **Workspace** access, **Live approvals** and individual tools separately. Select **Unavailable** to see why a connection cannot forward prompts. **Apply changes to** defaults to **Next turn only**. Choose **Rest of session** to keep the changes for subsequent turns. Changing the duration alone grants nothing. The initiating AI can request the same changes on `start_task` or `continue_task`. You decide in the interactive card. History, silent notes and mid-turn steering never change permissions.
+On a writable live card, expand **Next turn permissions** to change workspace access, live approvals and tools. Select **Unavailable** to check connection limits. Changes save locally for the next public turn in this conversation. You can leave the message box empty. The current turn keeps its permissions.
+
+- **Next turn only** is the card default. Choose **Rest of session** to keep changes from the next turn onward. Changing the duration by itself has no effect. **Undo** clears the saved request before launch.
+- The next public continuation picks up the saved changes even when the initiating AI calls `continue_task`. Card choices take priority for the settings you changed. An explicit tool selection replaces the tool list, including web tools. Extra reads stay temporary.
+- Saving never grants access. Expanded access still needs confirmation at launch. A stale confirmation cannot start a turn after you edit or undo the request. Refresh a stale card before editing again. The request survives a restart and stays pending if launch is declined. To switch to private chat or compact the session first, undo the request. Browsing history, syncing a note or steering the current turn leaves it untouched.
 
 - `access`, `capabilities`, `shell_network_domains` and `approval_mode` use `permission_scope`. For tool calls the default is `session`. Pass `"turn"` to restore the previous settings on the following turn. `web` and `read_paths` always last one turn. A session's context mode stays fixed.
 - The initial scope is a clean, read-only workspace with the provider's default tools, subject to the owner’s policy. Confirm native context, workspace writes, additional tools, shell domains and extra read paths. Check the recipient, directory and scope, then choose **Allow** or **Decline**. Ordinary reads and narrower permissions need no extra click. The policy and native sandbox still apply. There is no automatic retry.
@@ -625,7 +629,11 @@ Enabling the tool authorizes clients connected to that server to request file op
 
 #### Pause and Resume
 
-Cards bind to a session via a per-process random key, holding at most one 12-second long-poll wait that returns immediately on file change. Hidden pages stop waiting and resume when visible. Idle completed cards with no active queue/delivery pause auto-sync after 35 seconds, showing **Sync paused** with a **Resume** button (pausing or closing never cancels tasks or withdraws queues).
+Each live card is bound to one conversation by a per-process key. With no activity, approval or queued delivery, an ordinary card pauses on the first sync response after 35 seconds. **Resume** refreshes it. Pausing or closing a card leaves tasks and queues intact.
+
+**Display settings → Keep syncing** applies only to the open card. It defaults on for a connected Antigravity side pane and when the client explicitly identifies a panel or picture-in-picture view. If the client omits placement, switch it on manually. Turning it on also wakes a paused card. A new card starts with its own default.
+
+Each visible card keeps at most one outstanding wait. File changes wake it immediately. The normal timeout is 12 seconds, extended to 20 seconds for an idle card with **Keep syncing** and a local file watcher. When the document is hidden, the current wait can finish but no new wait starts. Returning refreshes the card. Sync never calls a model.
 
 If an earlier card paused, scrolled out of view, or was evicted, call `show_collaboration` once with the new `task_id` returned by `continue_task` to attach the session at the current message (`view_hint` notes when the prior turn ended ≥ 35 s ago). Reattaching never resends tasks or closes older cards. Each server retains up to 32 cards (evicting idle entries); restarting MCP requires reattaching with an existing `task_id`.
 
@@ -643,7 +651,7 @@ Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-o
 
 **In-turn corrections (steering)**: When a writable card asks the recipient to reply (or user entry sends a targeted follow-up) during an active public Codex App Server turn, the UI offers **Steer current turn**, re-verifying control, policy, and turn ID before calling [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) under current permissions (≤ 4,000 chars, max 16 per turn). Acceptance shares the active turn's answer and may increase reasoning usage; failures or stale turns never auto-retry or convert into a next turn. Sync-only, initiator-reply, and private turns never steer.
 
-**Next turn**: Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. Use the controls to [request changes](#permission-changes-and-live-approval). If the underlying permissions widened since preview, refresh before sending.
+**Next turn.** Asking the recipient to reply after a turn ends starts a new turn using its quota. Expand **Next turn permissions** to inspect workspace access, context mode, tools (highlighting changes when per-turn overrides expire), and shell domains. Use the controls to [request changes](#permission-changes-and-live-approval). If the underlying permissions widened since preview, refresh before sending.
 
 - **Queued**: When steering is unavailable, each card can queue one message while a turn runs. The next turn starts only after the current turn succeeds and permissions and session state pass a fresh check. Click **Withdraw message** to cancel; closing the card keeps the queue while restarting MCP drops undelivered queues.
 - **Saved**: Silent recipient notices persist locally and can be withdrawn (**Withdraw note**) from any writable card on that session until attached to the next public request.

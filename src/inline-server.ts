@@ -10,17 +10,17 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v18' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v19' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['sync', 'more', 'earlier', 'later', 'request', 'tools', 'tool', 'files', 'usage', 'runtime']),
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
-  folded: z.boolean().optional(), pages: z.int().min(1).max(8).optional(),
+  idle: z.boolean().optional(), folded: z.boolean().optional(), pages: z.int().min(1).max(8).optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop']), token: uuid.optional(),
-  notice_id: uuid.optional(),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop', 'configure']), token: uuid.optional(),
+  notice_id: uuid.optional(), draft_id: uuid.optional(),
   permissions: permissionSchema.optional(),
   silent: z.boolean().optional(), steer: z.boolean().optional(),
   prompt: z.string().trim().min(1).max(4000).optional(),
@@ -81,7 +81,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, handle);
   server.registerTool('inline_message', {
-    description: 'Card input, approval or stop for the displayed turn. Never call from a model.',
+    description: 'Card input, next-turn settings, approval or stop. Never call from a model.',
     inputSchema: sendSchema, _meta: appOnly,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, handle);
@@ -126,7 +126,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     }
     if (pane) {
       // Antigravity treats entrypoint tools as non-inline. Never add one to show_collaboration.
-      const resourceUri = 'ui://ai-collab/pane-v1' + suffix + '.html';
+      const resourceUri = 'ui://ai-collab/pane-v2' + suffix + '.html';
       const title = ui('协作面板', 'Collaboration panel');
       const session = randomUUID();
       server.registerResource('collaboration-pane', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {

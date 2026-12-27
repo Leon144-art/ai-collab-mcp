@@ -10,6 +10,8 @@ Inline chat cards and the replay page share [answer formatting and display setti
 
 On a host advertising `aux_pane`, look for **Collaboration panel** in the side pane menu. Select a public conversation, then choose **Connect live**. Browsing alone starts no subscription. Once connected, the pane uses the live card’s sync, stop, approval and interjection rules. Messages can go only to that conversation’s recipient. A separate tab cannot reliably identify the original initiating chat.
 
+Once connected, **Display settings → Keep syncing** starts on for this side pane. Turn it off to use the [ordinary idle pause](reference.md#inline-collaboration-cards). A new live attachment resets the switch.
+
 **Back to history** disconnects the view and clears unsent input. The task continues. If an interjection is queued, withdraw it or wait for delivery before leaving. The left sidebar stays available for history and the in-chat card still works independently.
 
 ## Installation and language

@@ -13,12 +13,15 @@ import { failureLabel, inspectTurn, traceSummary } from './view-data.js';
 import { TaskChanges } from './task-wait.js';
 import { active, type Task } from './types.js';
 import { hasBaselineShell } from './task-capabilities.js';
+import { readDraft } from './permission-draft.js';
 import { page, readPreview } from './inline-preview.js';
 
-type Preview = Awaited<ReturnType<Manager['previewCardTurn']>> & { request?: PermissionRequest };
+type Preview = Awaited<ReturnType<Manager['previewCardTurn']>> & { request?: PermissionRequest; draftId?: string };
 interface Card {
   pane?: boolean;
   preview?: { id: string; permissions: Preview };
+  reloadPermissions?: boolean;
+  configuring?: boolean;
   root: string;
   input: boolean;
   waiting?: AbortController;
@@ -88,7 +91,7 @@ export class InlineCards {
 
   private bind(key: string, root: string, input: boolean, pane = false) {
     if (this.cards.size >= limit) {
-      const old = [...this.cards].find(([, c]) => !c.busy && !c.pending && !c.waiting);
+      const old = [...this.cards].find(([, c]) => !c.busy && !c.configuring && !c.pending && !c.waiting);
       if (!old) throw new Error(ui('打开的卡片过多。', 'Too many open cards.'));
       this.cards.delete(old[0]);
     }
@@ -106,13 +109,17 @@ export class InlineCards {
     const running = active(t.status);
     const canSend = c.input && !t.privateTurn && !t.continuedBy && t.sessionPolicy !== 'single-use'
       && (running || ((t.status === 'completed' || t.status === 'failed') && !continuationBlock(t)));
-    // Full attachment/refresh only. No policy reads on streaming deltas or history pages.
+    // Attach, manual refresh or a sibling's save. Never poll the policy or draft on deltas.
     let permissions;
-    if (canSend && withPrompt && revision) {
-      const next = await this.manager.previewCardTurn(t).catch(() => undefined);
-      c.preview = next && { id, permissions: next };
+    if (canSend && !offset && revision && (withPrompt || c.reloadPermissions)) {
+      c.reloadPermissions = false;
+      const [next, draft] = await Promise.all([
+        this.manager.previewCardTurn(t).catch(() => undefined),
+        readDraft(this.manager.store, id),
+      ]);
+      c.preview = next && { id, permissions: { ...next, draftId: draft?.id } };
       permissions = next ? {
-        provider: t.provider, access: next.access, currentAccess: t.access,
+        draft: draft ?? {}, provider: t.provider, access: next.access, currentAccess: t.access,
         available: platformDescription(t.provider).optional_task_capabilities,
         approval: approvalOptions(t.provider, t.appServer, t.agyAcp),
         mode: next.approvalMode ?? 'deny', currentMode: t.approvalMode ?? 'deny',
@@ -223,6 +230,23 @@ export class InlineCards {
     const c = this.cards.get(e.key);
     if (!c) throw new Error(ui('卡片已断开，请重新打开协作卡片。', 'Card disconnected. Reopen the collaboration card.'));
     signal.throwIfAborted();
+    if (e.action === 'configure') {
+      if (!c.input || c.busy || c.configuring || c.pending || c.stopping === e.task || c.preview?.id !== e.task ||
+          Object.keys(e).some(k => !['key','task','action','draft_id','permissions'].includes(k)))
+        throw Error(ui('请刷新当前实时卡片并核对下轮权限。', 'Refresh the live card and review next-turn permissions.'));
+      c.configuring = true;
+      try {
+        const saved = await this.manager.saveCardPermissions({ taskId: e.task, conversationId: c.root }, e.draft_id, e.permissions);
+        if (c.preview?.id === e.task) c.preview.permissions.draftId = saved.draft_id;
+        for (const other of this.cards.values()) {
+          if (other === c || !other.input || other.preview?.id !== e.task) continue;
+          other.reloadPermissions = true;
+          other.version++;
+          other.waiting?.abort();
+        }
+        return saved;
+      } finally { c.configuring = false; }
+    }
     if (e.action === 'stop') {
       if (!c.input || c.liveTask !== e.task || Object.keys(e).some(k => k !== 'key' && k !== 'task' && k !== 'action'))
         throw new Error(ui('只能停止当前卡片正在运行的公开轮次。', 'Only the active public turn on this card can be stopped.'));
@@ -247,7 +271,7 @@ export class InlineCards {
     }
     if (e.action === 'send' || e.action === 'withdraw' || e.action === 'clear') {
       if (e.permissions && (e.action !== 'send' || e.steer || e.silent)) throw Error('Only a new recipient turn can request permissions.');
-      if (!c.input || c.busy || c.stopping === e.task) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
+      if (!c.input || c.busy || c.configuring || c.stopping === e.task) throw new Error(ui('本卡片不可发送或正在投递。', 'Input is disabled or delivery is in progress.'));
       if (e.action === 'withdraw') {
         if (!c.pending) throw new Error(ui('没有待撤回的插话。', 'No message to withdraw.'));
         c.pending.abort();
@@ -297,10 +321,21 @@ export class InlineCards {
     try {
       let rev = await this.revision(e.task, c);
       if (watcher && rev === e.revision) {
-        await watcher.wait(12000, AbortSignal.any([signal, controller.signal])).catch(error => {
-          if (!controller.signal.aborted || signal.aborted) throw error;
-        });
-        rev = await this.revision(e.task, c);
+        // Keep headroom under the card's 25 s RPC timeout. A healthy native
+        // watcher still wakes immediately on a new turn, even in idle mode.
+        const waiting = AbortSignal.any([signal, controller.signal]);
+        const started = performance.now();
+        const budget = () => e.idle && watcher.watching ? 20_000 : 12_000;
+        let remaining = budget();
+        do {
+          await watcher.wait(remaining, waiting).catch(error => {
+            if (!controller.signal.aborted || signal.aborted) throw error;
+          });
+          rev = await this.revision(e.task, c);
+          // A delayed directory event may describe the revision already sent.
+          // Keep the original deadline instead of opening another host RPC.
+          remaining = Math.floor(started + budget() - performance.now());
+        } while (rev === e.revision && !waiting.aborted && remaining > 0);
         if (rev === e.revision) return { unchanged: true };
       }
       return await this.snapshot(c, e.task, rev, 0, !e.revision, e.revision, e);

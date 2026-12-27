@@ -6,7 +6,7 @@ AI Collab MCP connects [Codex](docs/reference.md#codex), [Claude Code](docs/refe
 
 Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model, roles and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
 
-**Beta · 0.4.0 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
+**Beta · 0.4.1 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
 
 <p align="center">
   <img src="docs/assets/inline-review.en.gif" width="690" alt="In a sample code review, Gemini spots a coupon threshold bug. Expanding Tools shows the comparison in coupons.ts.">
@@ -64,7 +64,7 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 
 **New sessions default to manual review** (`review`) on supported connections. Antigravity uses ACP, Claude Code uses interactive tool prompts and Codex uses review on App Server. In a trusted client, open the live card with `view: "inline"` to handle requests. Unanswered card requests expire after 90 seconds. Existing sessions keep their approval mode and connection.
 
-Expand **Next turn permissions** or ask the initiating AI to request changes. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
+On a live card, changes to **Next turn permissions** save automatically. They take priority when either you or the initiating AI continues the conversation. Use **Undo** before the next turn starts. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 
@@ -94,6 +94,8 @@ In [Collaboration history](docs/reference.md#collaboration-history), open **Proj
 ## User Intervention
 
 **Stop a turn.** Click **Stop turn** at the top right of a live, interactive card. Completed actions remain in effect. If you send to **Both** and ask the recipient to reply, the initiator gets context for a later exchange. It won’t wake up to supervise or stop the turn.
+
+**Keep syncing.** Recognized side panels follow new turns while visible. On an inline card, choose **Display settings → Keep syncing** to stay connected past the 35-second idle pause. [Card behavior](docs/reference.md#inline-collaboration-cards)
 
 **Card interjections.** Live cards accept input by default on eligible turns. Sidebar history has no message composer. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 

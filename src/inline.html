@@ -65,6 +65,7 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 .pref-heading{display:flex;align-items:center;gap:7px;color:var(--muted);font-weight:550;font-size:12px;padding:0 5px 5px}
 #reading-title{border-top:1px solid var(--hair);margin-top:8px;padding-top:12px}
 #reading label{white-space:normal;justify-content:space-between;gap:7px;padding:6px 5px;cursor:pointer}
+#reading .sync-setting{border-top:1px solid var(--hair);margin-top:6px;padding-top:11px}
 #reading select{flex:none;color:var(--muted);text-align:right;font-size:12px;max-width:52%;min-width:0}
 #reading select:hover{color:var(--accent)}
 #reading select:focus-visible{outline:none}
@@ -163,7 +164,8 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #editor{border-radius:0 0 15px 15px;margin:23px calc(-1 * var(--pad)) -26px;padding:17px var(--pad) 24px;background:color-mix(in srgb,var(--accent) 4.5%,var(--paper));border-top:1px solid var(--hair)}
 #editor:has(#route[hidden] ~ form[hidden]):has(#receipt:empty):has(#note:empty):has(#withdraw[hidden]){display:none}
 /* live-permissions */
-#permissions{margin:8px 0;overflow-wrap:anywhere;font-size:12.5px}
+#permissions{--inset:10px;margin:8px calc(-1 * var(--inset));overflow-wrap:anywhere;font-size:12.5px}
+#permissions>summary,#permissions>p{margin-inline:var(--inset)}
 #permissions>summary{min-height:30px;gap:9px}
 #permissions>summary span{margin-left:auto;text-align:right;white-space:normal;max-width:62%}
 #permissions.changed:not([open])>summary span{color:var(--accent)}
@@ -176,16 +178,20 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
   #permissions:is([open],.changed)>summary :is(small,span){grid-row:2;grid-column:1/-1;margin:0;max-width:none;text-align:left;font-weight:400;text-wrap:pretty}
 }
 #permissions small,#permissions p{color:var(--muted);font-size:12px;line-height:1.5}
-#permissions p{margin:3px 0 7px}
+#permissions p{margin-block:3px 7px}
 #permissions p:empty{display:none}
-#choices{margin:4px 0 0;max-height:min(50dvh,350px);overflow:auto;scrollbar-width:thin;scroll-padding:5px}
-#choices>label,#choices summary{min-height:36px;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;white-space:normal;cursor:pointer;color:var(--ink);font:inherit}
+#saved-permissions{display:flex;align-items:baseline;gap:10px;justify-content:space-between;margin:2px 0 7px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#saved-permissions button{flex:none;color:var(--accent);font-weight:520}
+#saved-permissions button:hover{text-decoration:underline;text-underline-offset:3px}
+#choices{margin:4px 0 0;padding-inline:var(--inset);max-height:min(50dvh,350px);overflow:auto;scrollbar-width:thin;scroll-padding:5px}
+#choices>label,#choices .pick,#choices summary{margin-inline:calc(-1 * var(--inset));padding-inline:var(--inset);min-height:36px;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;white-space:normal;cursor:pointer;color:var(--ink);font:inherit}
 #choices svg{width:16px;height:16px;color:var(--muted)}
 #choices label:focus-within{outline:none}
-#choices label:has(:focus-visible),#choices summary:focus-visible,#choices textarea:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:6px}
+#choices .pick:focus-visible,#choices label:has(:focus-visible),#choices summary:focus-visible,#choices textarea:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:6px}
 #choices .choice{justify-self:end;max-width:47vw;font-weight:450;text-align:right;line-height:1.4}
-#choices label:hover,#choices summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:6px}
-#choices select:disabled{cursor:default}
+#choices label:hover,#choices .pick:is(:hover,[aria-expanded=true]),#choices summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:6px}
+#choices .pick{width:calc(100% + 2 * var(--inset));text-align:left;border-radius:6px}
+#choices .pick[aria-expanded=true] .choice{color:var(--accent)}
 #choices label:has(>:disabled),#choices[inert]{opacity:.55;cursor:default}
 #choices .scope{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);min-height:41px}
 #choices .why summary:after{display:none}
@@ -208,7 +214,22 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
 .choice span{white-space:normal;overflow-wrap:anywhere}
-#editor select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#route>div{min-width:0}
+#route button{display:flex;align-items:baseline;gap:7px;max-width:100%;text-align:left}
+#route .choice{align-items:center}
+.pick[aria-expanded=true] .choice:after{transform:translateY(1px) rotate(225deg)}
+#pick-menu{position:fixed;z-index:12;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;width:max-content;min-width:min(192px,calc(100vw - 20px));max-width:min(310px,calc(100vw - 20px));
+  background:color-mix(in srgb,var(--paper) 97%,var(--ink));color:var(--ink);border-radius:11px;padding:5px;
+  box-shadow:0 0 0 1px var(--hair),0 3px 8px #0001,0 10px 28px #0002;font-size:12.5px;line-height:1.4}
+#pick-menu button{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;min-height:33px;
+  text-align:left;padding:7px 11px;border-radius:7px;overflow-wrap:anywhere}
+#pick-menu button[aria-checked=true]{font-weight:550;color:var(--accent)}
+#pick-menu button[aria-checked=true]:after{content:"";flex:none;width:5px;height:9px;margin:-3px 3px 0 1px;
+  transform:rotate(45deg);border:solid currentColor;border-width:0 1.7px 1.7px 0}
+#pick-menu button:is(:enabled:hover,:focus-visible){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+#pick-menu button:focus-visible{outline:1px solid var(--hair);outline-offset:-1px}
+@media(prefers-reduced-motion:no-preference){.pick .choice:after{transition:transform .16s ease}}
 form{gap:12px;margin-top:12px;align-items:flex-end}
 textarea{font-size:14px;line-height:22px;flex:1;min-width:0;resize:none;height:34px;max-height:118px;padding:6px 0}
 textarea:focus-visible{outline:none}textarea::placeholder{color:var(--muted)}
@@ -321,10 +342,11 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 </div>
 <section id="editor">
   <div id="route" hidden>
-    <label>{{发给|To}}<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">{{双方|Both}}</option><option value="a">{{发起方|Initiator}}</option><option value="b">{{接收方|Recipient}}</option></select></label>
-    <label>{{回答|Reply}}<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></label>
+    <div><button class="pick">{{发给|To}}<span class="choice"><span></span></span></button><select hidden id="to"><option value="ab">{{双方|Both}}</option><option value="a">{{发起方|Initiator}}</option><option value="b">{{接收方|Recipient}}</option></select></div>
+    <div><button class="pick">{{回答|Reply}}<span class="choice"><span></span></span></button><select hidden id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></div>
   </div>
   <details id="permissions" hidden><summary>{{下轮权限|Next turn permissions}}<span></span><small></small></summary><p></p><div id="choices"></div></details>
+  <div id="saved-permissions" hidden><span role="status"></span><button type="button">{{撤销|Undo}}</button></div>
   <form hidden>
     <textarea rows="1" maxlength="4000" aria-label="{{插话内容|Interjection}}" placeholder="{{补充或纠正本次讨论|Add a note or correction}}"></textarea>
     <button type="button"><span class="sr">{{发送|Send}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
@@ -349,7 +371,7 @@ function request(method,params) {
   if(closed)return Promise.reject(Error(ui('卡片已关闭','Card closed')));
   return new Promise((resolve,reject)=>{
     const id=++n;
-    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},params?.arguments?.permissions?100000:25000);
+    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},params?.arguments?.action==='send'&&params.arguments.permissions?100000:25000);
     rpc.set(id,{resolve,reject,timeout});
     if(appLocale&&method==='tools/call')params._meta={locale:appLocale};
     parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
@@ -440,8 +462,9 @@ function choose(value,save=false){
 let popup;
 function closePopup(panel,restore=false){
   if(!popup||popup.panel!==panel)return;
-  const {button}=popup;
+  const {button,cleanup}=popup;
   popup=undefined;
+  cleanup?.();
   panel.hidden=true;
   button.setAttribute('aria-expanded','false');
   if(restore)button.focus({preventScroll:true});
@@ -454,7 +477,7 @@ function togglePopup(panel,button,place){
   panel.hidden=false;
   button.setAttribute('aria-expanded','true');
   place?.();
-  (panel.querySelector('[aria-pressed=true]')||panel.firstElementChild).focus({preventScroll:true});
+  (panel.querySelector('[aria-pressed=true],[aria-checked=true]:not(:disabled)')||panel.querySelector('button:not(:disabled)')||panel.firstElementChild).focus({preventScroll:true});
 }
 function dismissPopup(e){
   if(popup&&!popup.panel.contains(e.target)&&!popup.button.contains(e.target))closePopup(popup.panel);
@@ -464,6 +487,64 @@ document.addEventListener('focusin',dismissPopup);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&popup)closePopup(popup.panel,true);
 });
+// Keep the native value and disable rules. Render the choices outside the scrolling editor.
+function closePicker(){
+  if(popup?.panel.id==='pick-menu')closePopup(popup.panel);
+}
+function bindPicker(control,label,change){
+  const button=control.previousElementSibling;
+  button.classList.add('pick');
+  button.setAttribute('aria-haspopup','menu');
+  button.setAttribute('aria-expanded','false');
+  button.onclick=()=>{
+    if(popup?.button===button){closePopup(popup.panel,true);return}
+    if(control.disabled||closed||button.closest('[inert]'))return;
+    const panel=node(document.body,'div');
+    panel.id='pick-menu';panel.hidden=true;
+    panel.setAttribute('role','menu');panel.setAttribute('aria-label',label);
+    button.setAttribute('aria-controls',panel.id);
+    for(const option of control.options){
+      const item=node(panel,'button',option.textContent);
+      item.type='button';item.disabled=option.disabled;item.tabIndex=-1;
+      item.setAttribute('role','menuitemradio');
+      item.setAttribute('aria-checked',String(option.value===control.value));
+      item.onclick=()=>{
+        if(popup?.panel!==panel||!button.isConnected||control.disabled||option.disabled)return;
+        closePopup(panel,true);
+        if(option.value!==control.value){control.value=option.value;change()}
+      };
+    }
+    panel.onkeydown=e=>{
+      if(e.key==='Tab'){closePopup(panel,true);return}
+      const options=[...panel.children].filter(o=>!o.disabled);
+      const i=options.indexOf(e.target),n=options.length;
+      const next={ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,Home:0,End:n-1}[e.key];
+      if(next===undefined)return;
+      e.preventDefault();options[next]?.focus({preventScroll:true});
+      options[next]?.scrollIntoView?.({block:'nearest'});
+    };
+    togglePopup(panel,button,()=>{
+      const r=button.getBoundingClientRect(),pad=10,gap=5;
+      const below=innerHeight-r.bottom-gap-pad,above=r.top-gap-pad;
+      const up=panel.offsetHeight>below&&above>below;
+      panel.style.maxHeight=Math.max(0,up?above:below)+'px';
+      panel.style.left=Math.max(pad,Math.min(r.right,innerWidth-pad)-panel.offsetWidth)+'px';
+      panel.style.top=(up?r.top-gap-panel.offsetHeight:r.bottom+gap)+'px';
+      appear(panel,up?'translateY(4px)':'translateY(-4px)');
+    });
+    const dismiss=e=>{if(e.type!=='scroll'||e.target===document||e.target.contains?.(button))closePopup(panel)};
+    popup.cleanup=()=>{
+      panel.remove();button.removeAttribute('aria-controls');
+      document.removeEventListener('scroll',dismiss,true);
+      removeEventListener('blur',dismiss);removeEventListener('resize',dismiss);
+    };
+    document.addEventListener('scroll',dismiss,true);
+    addEventListener('blur',dismiss);addEventListener('resize',dismiss);
+  };
+  button.onkeydown=e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();button.click()}
+  };
+}
 palette.onclick=()=>togglePopup(tones,palette);
 for(const [id,label,color] of colors){
   const button=node(swatches,'button',label);
@@ -536,7 +617,7 @@ input.oninput=()=>{
   input.style.height='34px';
   input.style.height=Math.min(118,input.scrollHeight)+'px';
 };
-const permissions=$('#permissions');
+const permissions=$('#permissions'),savedStatus=$('#saved-permissions'),savedLabel=savedStatus.querySelector('span');
 let caps={}, context=[], preview;
 let senderName=ui('发起方','Initiator'), receiverName=ui('接收方','Recipient');
 const modelLabel = presentation.modelLabel;
@@ -556,9 +637,24 @@ function participants(model) {
 let card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer, resize;
 let replay,pane;
 /* replay-client */
+// Scope this to the mounted card only. A host may change placement without remounting.
+const syncRow=node(reading,'label',ui('保持同步','Keep syncing'),'sync-setting');
+const keepSync=node(syncRow,'input');
+keepSync.id='keep-sync';keepSync.type='checkbox';keepSync.setAttribute('role','switch');
+syncRow.hidden=true;
+let pinned=false, syncOverride;
+function syncSetting(reset=false){
+  if(reset)syncOverride=undefined;
+  syncRow.hidden=!card||!!replay;
+  const keep=syncOverride??(!!pane||pinned);
+  keepSync.checked=keep;
+  if(keep&&state.className==='paused'&&!syncRow.hidden)wake();
+  if(!keep&&idleAt)idleAt=Date.now();
+}
+keepSync.onchange=()=>{syncOverride=keepSync.checked;syncSetting()};
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
-  const name=['send','withdraw','clear','allow','deny','stop'].includes(action)?'inline_message':'inline_event';
+  const name=['send','withdraw','clear','allow','deny','stop','configure'].includes(action)?'inline_message':'inline_event';
   const binding=card;
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   if(binding!==card)throw Error('Disconnected');
@@ -627,6 +723,7 @@ function showApproval(next,task){
   const time=until.getHours()+':'+String(until.getMinutes()).padStart(2,'0')+':'+String(until.getSeconds()).padStart(2,'0');
   dialog.querySelector('time').textContent=ui(`${time} 前确认`,`Until ${time}`);
   deny.disabled=allow.disabled=false;
+  closePicker();
   if(!dialog.open)dialog.showModal();
   deny.focus({preventScroll:true});
   expiry=setTimeout(()=>{showApproval();wake()},Math.max(0,next.expires-Date.now()));
@@ -1273,7 +1370,8 @@ async function sync(){
     const cursor=row?.live&&row.raw.length?{offset:row.raw.length,
       pages:Math.max(1,Math.min(8,Math.ceil(visibleLimit(row)/replyPage)-Math.floor(row.raw.length/replyPage))),
       folded:row.raw.length>=visibleLimit(row)&&row.raw.length%replyPage===0}:undefined;
-    const t=await eventCall('sync',{revision,...cursor});
+    const idle=!!revision&&keepSync.checked&&!!idleAt&&!approval;
+    const t=await eventCall('sync',{revision,...cursor,...(idle?{idle:true}:null)});
     if(closed||binding!==card)return;
     if(t.waiting){
       state.textContent=t.error?ui('未启动','Not started'):ui('等待确认','Awaiting approval');
@@ -1297,7 +1395,7 @@ async function sync(){
       current=t;render(t);
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
-    if(!approval&&idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
+    if(!keepSync.checked&&!approval&&idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
       again=false;
       state.textContent+=ui(' · 已暂停同步',' · Sync paused');
       state.className='paused';
@@ -1305,13 +1403,60 @@ async function sync(){
       refresh.setAttribute('aria-label',refresh.title);
     }
   }catch(e){again=false;if(closed||binding!==card)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
-  finally{if(binding===card){syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}}
+  finally{if(binding===card){syncing=false;if(!closed&&!document.hidden&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}}
 }
 const choices=$('#choices');
 let permissionChange;
 /* live-permissions */
 const policyNames={deny:ui('拒绝待审批操作','Deny requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 const workspaces={'read-only':ui('只读','Read-only'),'workspace-write':ui('可读写','Read & write')};
+// A saved request is for the next public turn. It never sends a prompt or authorizes a launch.
+function draftEditor(p,summary){
+  const session=preview,draft=p.draft;
+  const undo=savedStatus.querySelector('button');
+  let desired=draft.request,writing=false;
+  function status(text=''){
+    savedLabel.textContent=text||(desired?ui('已为下轮保存，扩权仍需确认','Saved for next turn · Extra access needs approval'):'');
+    savedStatus.hidden=!savedLabel.textContent;
+    undo.hidden=!desired&&!draft.request;
+    if(current?.id===session.id)updateRoute();
+  }
+  async function flush(){
+    if(writing||closed||preview!==session)return;
+    session.delay=undefined;
+    session.writing=writing=true;
+    try{
+      while(preview===session&&!closed&&!session.delay){
+        const request=desired;
+        if(JSON.stringify(request)===JSON.stringify(draft.request))break;
+        const result=await eventCall('configure',{task:session.id,draft_id:draft.id,permissions:request});
+        if(preview!==session||closed)return;
+        if(!result.draft_id)throw Error(ui('请刷新后重试。','Refresh and try again.'));
+        draft.id=result.draft_id;draft.request=request;
+        if(request===desired)break;
+      }
+      if(preview===session&&!session.delay){session.unsaved=false;status()}
+    }catch(e){
+      if(preview===session)status(ui('未保存 · ','Not saved · ')+e.message);
+    }finally{session.writing=writing=false}
+  }
+  session.save=(request,typing=false)=>{
+    desired=request;
+    session.unsaved=true;
+    clearTimeout(session.delay);session.delay=undefined;
+    status(ui('正在保存…','Saving…'));
+    if(typing)session.delay=setTimeout(()=>{session.delay=undefined;void flush()},350);
+    else void flush();
+  };
+  undo.onclick=()=>{
+    if(preview!==session||choices.inert)return;
+    grace?.cancel();
+    session.restore?.();
+    summary();
+    session.save(undefined);
+  };
+  status();
+}
 function permissionEditor(p,names,summary){
   if(!p.available||p.provider==='dsh'){
     node(choices,'p',ui('此连接仅支持只读，无法调整权限或实时审批。','This connection is read-only. Permission changes and live approvals are unavailable.'));
@@ -1323,13 +1468,15 @@ function permissionEditor(p,names,summary){
   }
   const menus=[];
   function menu(key,label,name,values,selected){
-    const line=row(choices,'label',key,label);
+    const container=node(choices,'div');
+    const line=row(container,'button',key,label);
     const value=node(line,'span','','choice');
-    value.setAttribute('aria-hidden','true');
-    const control=node(line,'select');
+    const control=node(container,'select');
+    control.hidden=true;
     control.name=name;
     for(const [id,text] of Object.entries(values))node(control,'option',text).value=id;
     control.value=selected;
+    bindPicker(control,label,()=>choices.oninput({target:control}));
     menus.push(()=>value.textContent=values[control.value]);
     return control;
   }
@@ -1397,17 +1544,31 @@ function permissionEditor(p,names,summary){
     for(const update of menus)update();
     summary(permissionChange());
   }
-  refresh();
+  function restore(change={}){
+    access.value=change.access??p.access;
+    if(policy)policy.value=change.approval_mode??p.mode;
+    scope.value=change.permission_scope??'turn';
+    for(const [id,box] of Object.entries(boxes))box.checked=(change.capabilities??p.tools).includes(id);
+    if(paths){paths.value=(change.read_paths||[]).join('\n');paths.parentElement.open=!!paths.value}
+    if(domains)domains.value=(change.shell_network_domains??p.nextDomains).join('\n');
+    refresh();
+  }
+  preview.restore=restore;
+  restore(preview.unsaved?undefined:p.draft?.request);
   choices.oninput=e=>{
     grace?.cancel();
-    if(e.target.tagName==='TEXTAREA'){
-      summary(permissionChange());
-      return;
-    }
-    refresh();
+    const typing=e.target.tagName==='TEXTAREA';
+    if(typing)summary(permissionChange());
+    else refresh();
+    preview.save?.(permissionChange(),typing);
   };
 }
 function showPermissions(t) {
+  if(preview?.id===t.id&&(preview.writing||preview.delay))return;
+  clearTimeout(preview?.delay);
+  closePicker();
+  savedStatus.hidden=true;
+  savedLabel.textContent='';
   choices.replaceChildren();choices.oninput=permissions.ontoggle=permissionChange=undefined;
   const p=t.permissions;
   preview={id:t.id,blocked:!p||p.blocked};
@@ -1444,7 +1605,8 @@ function showPermissions(t) {
     const text=changes.join('\u00a0· ');
     if(title.textContent!==text)title.textContent=text;
   }
-  summary();
+  summary(p.draft?.request);
+  if(p.draft)draftEditor(p,summary);
   if(permissions.open)permissionEditor(p,names,summary);
   else permissions.ontoggle=()=>{if(permissions.open){permissions.ontoggle=null;permissionEditor(p,names,summary)}};
 }
@@ -1459,12 +1621,14 @@ function updateRoute() {
   const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
   const steer=live&&current?.canSteer&&respond==='b';
   choices.inert=halting||sending||!!current?.pending||!!current?.busy;
-  permissions.hidden=form.hidden||respond!=='b'||!!steer;
+  permissions.hidden=form.hidden||(!preview?.save&&(respond!=='b'||!!steer));
+  savedStatus.hidden=permissions.hidden||!savedLabel.textContent;
+  if(choices.inert||permissions.hidden&&choices.contains(popup?.button||null))closePicker();
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=halting||sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
-    (respond==='b'&&!steer&&preview?.blocked);
+    (respond==='b'&&!steer&&(preview?.blocked||!!preview?.unsaved));
   for(const select of [to,reply]){
-    const label=select.previousElementSibling.firstElementChild;
+    const label=select.previousElementSibling.querySelector('.choice span');
     const text=select.selectedOptions[0].textContent;
     if(label.textContent!==text)label.textContent=text;
   }
@@ -1506,6 +1670,8 @@ function updateRoute() {
   if(note.textContent!==status)note.textContent=status;
   grace?.update();
 }
+bindPicker(to,ui('发给','To'),()=>to.onchange());
+bindPicker(reply,ui('回答','Reply'),()=>reply.onchange());
 to.onchange=()=>{reply.value=to.value==='a'?'a':'b';updateRoute()};
 reply.onchange=updateRoute;
 async function tellHost(prompt,answer) {
@@ -1533,7 +1699,7 @@ async function post(action) {
   try{
     if(b){
       const fields=action==='send'?{prompt,silent:responder!=='b',...(responder==='b'&&current.canSteer?{steer:true}:{})}:action==='clear'?{notice_id:current.noticeId}:{};
-      if(action==='send'&&!fields.silent&&!fields.steer&&permissionChange){
+      if(action==='send'&&!fields.silent&&!fields.steer&&!preview?.save&&permissionChange){
         const changes=permissionChange();
         if(changes)fields.permissions=changes;
       }
@@ -1574,7 +1740,7 @@ const grace=replay&&!pane?undefined:createSendGrace({
 submit.onclick=e=>{if(e.isTrusted)grace?.start()};
 withdraw.onclick=e=>{if(e.isTrusted){grace?.cancel();void post(current?.pending?'withdraw':'clear')}};
 refresh.onclick=()=>{grace?.cancel();wake()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else wake()});
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
 const hostColors={};
 function luminance(rgb){
@@ -1652,6 +1818,10 @@ function updateClientColors(){
 systemDark.addEventListener('change',updateClientColors);
 function applyHostContext(ctx) {
   if(!ctx||typeof ctx!=='object')return;
+  if(typeof ctx.displayMode==='string'||typeof ctx.placement==='string'){
+    const detached=ctx.displayMode==='pip'||['panel','sidebar','aux_pane'].includes(ctx.placement??ctx.displayMode);
+    if(pinned!==detached){pinned=detached;syncSetting()}
+  }
   const style=document.documentElement.style, vars=ctx.styles?.variables;
   let recolor=false;
   if((ctx.theme==='dark'||ctx.theme==='light')&&ctx.theme!==style.getPropertyValue('--scheme')){
@@ -1675,6 +1845,8 @@ function applyHostContext(ctx) {
   }
 }
 onTeardown=()=>{
+  clearTimeout(preview?.delay);
+  closePicker();
   clearTimeout(expiry);
   grace?.reset();
   clearTimeout(timer);
@@ -1696,7 +1868,7 @@ onNotice=(method,params)=>{
       state.textContent=ui('未能绑定会话','Could not attach to conversation');
       note.textContent=params?.content?.[0]?.text||ui('客户端未传递卡片信息。','The client did not provide card data.');return
     }
-    card={...binding};refresh.disabled=false;wake();
+    card={...binding};syncSetting(true);refresh.disabled=false;wake();
   }
 };
 initialized.then(result=>{

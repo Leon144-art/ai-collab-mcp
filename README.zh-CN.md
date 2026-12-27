@@ -6,7 +6,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 你可以从任意兼容的 MCP 客户端委派任务、征求第二意见或续接原生 CLI 会话。接收平台、模型、分工和权限由你选择。服务转发任务和选定的材料，续接的会话还可以利用自己的历史记录。
 
-**Beta · 0.4.0 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
+**Beta · 0.4.1 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
 
 <p align="center">
   <img src="docs/assets/inline-review.zh-CN.gif" width="690" alt="模拟代码审查中，Gemini 找到了优惠券门槛判断的问题。展开「工具」即可看到 coupons.ts 中的比较条件。">
@@ -64,7 +64,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 **支持实时审批的新会话默认启用手动审查**（`review`）。Antigravity 使用 ACP，Claude Code 使用交互式工具审批，Codex 在 App Server 通道上启用审查。在可信客户端用 `view: "inline"` 打开实时卡片即可处理申请。90 秒内未确认的卡片申请自动失效。已有会话沿用原审批方式和通道。
 
-展开「下轮权限」或让发起方 AI 申请调整。原生自动审查（`auto`）需要确认后才会启用。Antigravity ACP 可同时启用 Auto、Shell 和网页读取。Codex App Server 和启用 Shell 的 Antigravity 均可从只读沙箱开始，Auto 仍可能批准额外写入和联网。详见[原生审批方式与平台默认值](docs/zh-CN/reference.md#原生审批方式)。
+在实时卡片里调整「下轮权限」会自动保存。无论你还是发起方 AI 续聊，都优先采用卡片设置。下一轮开始前可以点「撤销」。原生自动审查（`auto`）需要确认后才会启用。Antigravity ACP 可同时启用 Auto、Shell 和网页读取。Codex App Server 和启用 Shell 的 Antigravity 均可从只读沙箱开始，Auto 仍可能批准额外写入和联网。详见[原生审批方式与平台默认值](docs/zh-CN/reference.md#原生审批方式)。
 
 新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 
@@ -94,6 +94,8 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 ## 用户介入
 
 **停止本轮。** 在可操作的实时卡片右上角点「停止本轮」，已完成的操作不会回滚。发给「双方」并指定接收方回答时，发起方客户端只会保存上下文供后续对话使用，不会唤醒发起方来监督或叫停本轮。
+
+**保持同步。** 能识别位置的侧栏在可见时持续跟进新轮次。普通内嵌卡片空闲 35 秒会暂停，可在「显示设置 → 保持同步」里为当前卡片开启[持续同步](docs/zh-CN/reference.md#内嵌协作卡片)。
 
 **在卡片里插话。** 实时卡片默认允许在符合条件的轮次插话，侧栏「协作回看」不提供输入框。你可以分别选择「发给」和「回答」。发送前有 5 秒可以按 Esc 撤销，也可点「立即发送」。公开的 Codex App Server 轮次显示「本轮插话」时，可直接纠正正在生成的回答。若显示「排队插话」，本轮成功结束且复核通过后才会启动下一轮。详见[卡片插话与撤销](docs/zh-CN/reference.md#卡片插话与撤销)。
 

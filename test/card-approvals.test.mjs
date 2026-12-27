@@ -229,6 +229,96 @@ test('Codex Auto combines all risks in one card decision and restores read-only 
   assert.equal(trace.filter(e=>e.method==='turn/start').length,2);
 });
 
+test('saved card settings apply to AI continuations without sending and respect scope and revision', async t=>{
+  const {call,ok,show,start,state}=await fixture(t);
+  const first=await ok('start_task',{...start,approval_mode:'deny',wait_until_done:true});
+  const id=first.task_id;
+  const read=id=>readFile(join(state,id,'task.json'),'utf8').then(JSON.parse);
+  const before=await read(id);
+  assert.deepEqual(before.capabilities,['web_fetch']);
+  const [a,b,ro]=await Promise.all([show(id),show(id),show(id,false)]);
+  const sync=(card,revision)=>ok('inline_event',{...card,action:'sync',revision});
+  const save=(card,permissions,draft_id)=>ok('inline_message',{...card,action:'configure',permissions,draft_id});
+  const request={capabilities:[],permission_scope:'turn'};
+  const [,other,reader]=await Promise.all([sync(a),sync(b),sync(ro)]);
+  assert.equal(reader.permissions,undefined);
+  for(const invalid of [ro,{...a,task:randomUUID()},{...a,prompt:'unexpected'},{...a,silent:true}])
+    assert.ok((await call('inline_message',{...invalid,action:'configure',permissions:request})).isError);
+  for(const permissions of [{},{permission_scope:'session'},{read_paths:['relative']},{approval_mode:'auto'}])
+    assert.ok((await call('inline_message',{...a,action:'configure',permissions})).isError);
+  const saved=await save(a,request);
+  assert.deepEqual(await read(id),before);
+  const updated=await sync(b,other.revision);
+  assert.deepEqual(updated.permissions.draft,{id:saved.draft_id,request});
+  assert.ok((await call('inline_message',{...b,action:'configure'})).isError);
+  const undo=await save(b,undefined,saved.draft_id);
+  assert.ok((await call('inline_message',{...a,action:'configure',draft_id:saved.draft_id,permissions:request})).isError);
+  assert.deepEqual((await sync(a)).permissions.draft,{id:undo.draft_id});
+  await save(a,request,undo.draft_id);
+  const next=async (task_id,options={})=>{
+    const got=await ok('continue_task',{task_id,prompt:start.prompt,wait_until_done:true,...options});
+    assert.equal(got.status,'completed',got.error);
+    return read(got.task_id);
+  };
+  const second=await next(id,{web:true});
+  assert.deepEqual(second.capabilities,[]);
+  assert.deepEqual(second.resumePermissions.capabilities,before.capabilities);
+  assert.equal(second.source,'initiator');
+  assert.ok(!(await readdir(join(state,id))).includes('.next-permissions.json'));
+  const third=await next(second.id);
+  assert.deepEqual(third.capabilities,before.capabilities);
+  const live=await show(third.id);
+  await sync(live);
+  await save(live,{capabilities:[],permission_scope:'session'});
+  const pending=await ok('continue_task',{task_id:third.id,prompt:start.prompt,capabilities:['web_fetch'],
+    access:'workspace-write',permission_scope:'turn',wait_seconds:0});
+  assert.equal(pending.status,'awaiting_approval');
+  const approval=(await call('inline_event',{...live,action:'sync'}))._meta.approval;
+  assert.match(approval.text,/This turn .*Workspace writes/);
+  await ok('inline_message',{...live,action:'allow',token:approval.token});
+  const result=await ok('get_task',{task_id:pending.task_id,wait_until_done:true});
+  assert.equal(result.status,'completed',result.error);
+  const fourth=await read(pending.task_id);
+  assert.equal(fourth.access,'workspace-write');
+  assert.deepEqual(fourth.capabilities,[]);
+  const fifth=await next(fourth.id);
+  assert.deepEqual(fifth.capabilities,[]);
+  assert.equal(fifth.access,'read-only');
+});
+
+test('saving never grants expanded access and undo invalidates an outstanding approval',async t=>{
+  const {call,ok,show,start,policy,state}=await fixture(t);
+  const {task_id}=await ok('start_task',{...start,approval_mode:'deny',wait_until_done:true});
+  const card=await show(task_id);
+  const sync=()=>call('inline_event',{...card,action:'sync'});
+  await sync();
+  const {draft_id}=await ok('inline_message',{...card,action:'configure',permissions:{read_paths:[policy]}});
+  assert.equal((await sync())._meta?.approval,undefined);
+  const pending=await ok('continue_task',{task_id,prompt:start.prompt,wait_seconds:0});
+  assert.equal(pending.status,'awaiting_approval');
+  const {token,paths}=(await sync())._meta.approval;
+  assert.deepEqual(paths,[{path:policy,directory:false}]);
+  const undone=await ok('inline_message',{...card,action:'configure',draft_id});
+  await ok('inline_message',{...card,action:'allow',token});
+  const failed=await ok('get_task',{task_id:pending.task_id,wait_seconds:0});
+  assert.equal(failed.status,'failed');
+  assert.match(failed.error,/permissions changed/i);
+  assert.ok(!(await readdir(state)).includes(pending.task_id));
+  const saved=await ok('inline_message',{...card,action:'configure',draft_id:undone.draft_id,permissions:{capabilities:[]}});
+  const reopened=await show(task_id);
+  const draft=(await ok('inline_event',{...reopened,action:'sync'})).permissions.draft;
+  assert.equal(draft.id,saved.draft_id);
+  assert.equal(draft.request.permission_scope,'turn');
+  await ok('inline_message',{...reopened,action:'send',prompt:start.prompt});
+  const child=JSON.parse(await readFile(join(state,task_id,'task.json'),'utf8')).continuedBy;
+  const resumed=await ok('get_task',{task_id:child,wait_until_done:true});
+  assert.equal(resumed.status,'completed',resumed.error);
+  const record=JSON.parse(await readFile(join(state,child,'task.json'),'utf8'));
+  assert.equal(record.source,'card');
+  assert.deepEqual(record.capabilities,[]);
+  assert.deepEqual(record.resumePermissions.capabilities,['web_fetch']);
+});
+
 test('one-click stop is scoped to the live public turn and drops queued replies on sibling cards',async t=>{
   const {call,ok,show,start,state}=await fixture(t);
   const first=await ok('start_task',{...start,approval_mode:'deny',wait_until_done:true});
@@ -245,6 +335,12 @@ test('one-click stop is scoped to the live public turn and drops queued replies 
     const [live,other,readOnly]=await Promise.all([sync(a),sync(b),sync(ro)]);
     assert.ok(live.canStop&&other.canStop);
     assert.equal(readOnly.canStop,undefined);
+    const saved=await ok('inline_message',{...a,action:'configure',permissions:{capabilities:[]}});
+    const configured=await sync(b);
+    assert.ok(configured.canStop);
+    assert.deepEqual(configured.permissions.current,live.permissions.current);
+    assert.equal(configured.permissions.draft.id,saved.draft_id);
+    await ok('inline_message',{...a,action:'configure',draft_id:saved.draft_id});
     for(const invalid of [ro,old,{...a,task:first.task_id},{...a,task:randomUUID()},{...a,permissions:{}},{...a,steer:true}]){
       assert.ok((await stop(invalid)).isError);
     }

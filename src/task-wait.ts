@@ -17,6 +17,8 @@ export class TaskChanges {
     } catch { /* The heartbeat remains available when native watching cannot start. */ }
   }
 
+  get watching() { return !!this.watcher; }
+
   async wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (this.changed) { this.changed = false; return; }

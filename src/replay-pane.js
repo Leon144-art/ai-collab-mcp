@@ -26,6 +26,7 @@ pane=(()=>{
         connect.hidden=true;
         back.textContent=ui('返回目录','Back to history');glyph(back,'back');
         state.textContent=ui('同步中','Syncing');state.className='';
+        syncSetting(true);
         refresh.onclick=liveRefresh;
         wake();
       }catch(error){note.textContent=error.message}
@@ -41,13 +42,14 @@ pane=(()=>{
     }
     const key=card.key;
     clearTimeout(timer);grace.reset();showApproval(undefined);
-    reset();replay=reader;syncing=urgent=false;
+    reset();replay=reader;syncing=urgent=false;syncSetting(true);
     void connection({disconnect:key}).catch(()=>{});
     delete document.body.dataset.live;
     returnToList();
     editor.inert=true;
     $('#card').append(note);
     form.hidden=route.hidden=withdraw.hidden=stopTurn.hidden=true;
+    clearTimeout(preview?.delay);closePicker();
     preview=permissionChange=stopping=pressedTurn=undefined;
     permissions.open=false;choices.replaceChildren();
     receipt.textContent=input.value='';input.style.height='';
@@ -83,7 +85,7 @@ pane=(()=>{
       // into whichever unrelated conversation happens to be in the foreground.
       to.value='b';to.disabled=true;
       for(const o of to.options)if(o.value!=='b')o.disabled=true;
-      to.closest('label').hidden=true;
+      to.parentElement.hidden=true;
     }
   };
 })();
