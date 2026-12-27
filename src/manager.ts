@@ -37,7 +37,7 @@ export const startSchema = z.object({
   request_id: z.string().pipe(z.uuidv4().toLowerCase()).optional().describe('UUIDv4 for deduplication. Becomes task_id.'),
   provider: z.enum(providerIds).describe('Recipient CLI.'),
   initiator_model: z.string().trim().min(1).max(128).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u).optional()
-    .describe('Known sender model for attribution and automatic titles. Omit if unknown. Never a client name.'),
+    .describe('Fill automatically with your current model name when known, unless the user supplied a label. Never guess or use a client name.'),
   session_name: z.string().trim().min(1).max(80)
     .refine(value => !value.startsWith('-') && !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value), 'Use a single-line topic.')
     .optional().describe('Usually omit for automatic naming. Keep a user-supplied title. If a custom title helps, describe the task briefly and naturally. The recipient may see it.'),

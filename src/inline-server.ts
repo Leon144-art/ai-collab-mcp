@@ -1,4 +1,5 @@
 import { automatic, ui, withLocale } from './locale.js';
+import { initiatorHint } from './model-label.js';
 import { diagnostic } from './diagnostics.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +10,7 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v17' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v18' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -57,7 +58,7 @@ export function registerInline(server: McpServer, manager: Manager) {
       const key = randomUUID();
       const task = await (await cards()).attach(key, input.task_id, input.allow_input);
       return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: {
-        key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel, editor: editorRoot ? 'vscode' : undefined,
+        key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel ?? initiatorHint(extra._meta), editor: editorRoot ? 'vscode' : undefined,
       } } };
     } catch (e) { return reply(diagnostic(e), true); }
   }));

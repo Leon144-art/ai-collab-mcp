@@ -508,6 +508,8 @@ Check `can_continue` and `cannot_continue_reason` in `get_task` with `details: t
 
 Any platform accepts optional `initiator_model` (known model display name, never a client name) for framing, cards, and auto-titling without changing permissions. Recipients see clear origin metadata distinguishing initiating AI, direct user entry, and unverified card input.
 
+An explicit label wins. When omitted, the server accepts a model name on that `start_task` request in `_meta` (for example `ai-collab/initiator_model`). It also accepts string hints under `openai/model`, `com.google.antigravity/model`, `model`, `modelId` or `model_id`. These optional hints depend on the host. The server never guesses from a client name, a configured default or another chat. The label is unverified and carries no authority.
+
 Pass `details: true` (optionally with `include_result: false`) to `get_task` to inspect `route`:
 
 - `conversation_id` is the root task ID; `message_id` is the current turn's task ID; `round` is the local turn count. Completed replies link via `reply.in_reply_to`. Native session IDs, models, and editable titles are never used to address local conversations.
@@ -629,7 +631,7 @@ If an earlier card paused, scrolled out of view, or was evicted, call `show_coll
 
 #### Card Interjections and Undo
 
-Pass `initiator_model` on `show_collaboration` to override only the card's display label (omitting reuses the launch value or falls back to "Initiator"); the recipient shows CLI-reported model first, falling back to invoked model, disambiguating identical names with roles.
+Pass `initiator_model` on `show_collaboration` to override only the card's display label for that attachment. Otherwise the card uses the recorded name, then an available model hint on the current request, then “Initiator”. The recipient shows the CLI-reported model or the invoked model. Identical names include role labels.
 
 Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-only) independently. Initiator messages submit via `ui/message`; silent initiator context uses `ui/update-model-context` (keeping the last 4 notes). Unsupported combinations are disabled. Delivery statuses display per side without auto-retrying on partial failure. Silent recipient notices store one note attached to the next public request. Because local records under the same OS account are shared, use the dedicated user entry for confidential messages.
 

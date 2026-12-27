@@ -521,6 +521,18 @@ test('project and favorite edits survive trash without changing task data or exp
   assert.ok(incomplete.notice);
 });
 
+test('initiator display fallback is request-scoped and never replaces a known label', async t=>{
+  const {dir,client}=await connect(t,globalUI);
+  const task_id=randomUUID();
+  await record(dir,task_id);
+  const show=async (_meta,initiator_model)=>(await client.callTool({name:'show_collaboration',arguments:{task_id,initiator_model},_meta}))._meta.card.initiator;
+  assert.equal(await show({model:'sender-4'}),'sender-4');
+  assert.equal(await show({modelId:'model-2'},'Custom'),'Custom');
+  assert.equal(await show({'openai/model':'gpt-6.2-sol'}),'gpt-6.2-sol');
+  for(const hint of [{},{model:'Codex'},{model:'Antigravity'},{model:'a\nb'},{model: {id:'bad'}},{model:'unknown'}])
+    assert.equal(await show(hint),undefined);
+});
+
 test('project navigation bounds each page even with a large historical index',async t=>{
   const {dir,event}=await connect(t,undefined,false,codex);
   const ids=Array.from({length:21},()=>randomUUID());

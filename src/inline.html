@@ -212,6 +212,7 @@ label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 form{gap:12px;margin-top:12px;align-items:flex-end}
 textarea{font-size:14px;line-height:22px;flex:1;min-width:0;resize:none;height:34px;max-height:118px;padding:6px 0}
 textarea:focus-visible{outline:none}textarea::placeholder{color:var(--muted)}
+#editor form:not([hidden]):has(~ footer #note:not(:empty),~ footer button:not([hidden]),~ #receipt:not(:empty)){padding-bottom:10px;border-bottom:1px solid var(--hair)}
 form[inert],#route[inert]{opacity:.48}
 #editor:focus-within{border-top-color:color-mix(in srgb,var(--accent) 50%,transparent)}
 form button{min-width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--paper);background:var(--accent)}

@@ -33,8 +33,9 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Viewing & Replay
 
-- [Projects](docs/reference.md#collaboration-history) groups loaded conversations by workspace. Drag or use the menu to move them. Search, favorites, local titles and copyable IDs and paths are available in history. Switching tabs slides the underline unless motion is reduced.
+- [Projects](docs/reference.md#collaboration-history) groups loaded conversations by workspace. Drag or use the menu to move them. Search, favorites, local titles and copyable IDs and paths are available in history. Switching tabs slides the underline unless motion is reduced. A divider separates delivery hints from the live message field.
 - Hosts advertising Antigravity’s `aux_pane` can offer a separate [Collaboration panel](docs/antigravity-replay.md). Choose a conversation, then connect live on demand. The global reader stays read-only for messages. Reload the server and reopen the view. No history migration or new permissions are required.
+- New collaborations can use a per-request initiator model hint when no explicit name was supplied. Existing sessions keep their recorded label. Unknown models still display as “Initiator”.
 
 - **0.3.1** adds **Recent**, **Archived** and **Trash** to the sidebar. Archive and unarchive without moving the conversation. Moving to the MCP trash, permanently deleting one conversation or emptying Trash shows a confirmation with turn counts, private turns and estimated space. Restore to Recent at any time before permanent deletion. There is no automatic purge. Native sessions are unchanged.
 
