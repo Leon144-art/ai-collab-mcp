@@ -595,6 +595,7 @@ Open the **Display settings** gear at the top right of a live card or in the **C
 
 - **Appearance** defaults to **Follow client**. If client colors are missing or hard to read, the view uses light or dark grayscale until a usable pair arrives. Manual choices, including **Grayscale**, take precedence. White, Mist, Slate and Black stay fixed. Moss, Blue, Amber and Iris adapt to light and dark mode.
 - **Reading → Expand prompts by default** starts off. Changing it updates loaded public prompts and future turns. A prompt you collapse manually stays collapsed during live updates. Open **Request details** for the full text of a long prompt. Private content stays hidden.
+- **Reading → Fold replies** defaults to 8,192 characters. Choose 4,096, 8,192, 16,384, 32,768 or **Never**. **Show more** expands just that reply and keeps following new text. The percentage measures the visible share of text generated so far. This local setting also applies in history and leaves prompt expansion and model output limits unchanged.
 - **Reading → Text size** uses the client's `--font-text-md-size` (14 px fallback). Choose 12, 14, 16 or 18 px to override it without resizing the controls. Body and code use the client's sans-serif and monospace fonts when available.
 - **Reading → Reduce motion** follows the system. Choose **Always** to skip animations and smooth scrolling in this view.
 
@@ -604,7 +605,7 @@ The transcript scrolls within a fixed 320 px pane, loading the latest turn plus 
 
 Expand **Request details**, **Tools**, **File activity**, **Usage**, or **Runtime** per turn. Inline tasks follow the web viewer's capture and redaction rules. Open a tool to load saved arguments and outputs. Summaries are generated locally without model calls. A count of zero means no tool events were received. Private turn details stay hidden.
 
-The card formats Markdown as fragments arrive (`agent_response.text_delta` on Antigravity; `item/agentMessage/delta` on Codex App Server; up to 8,192 UTF-16 code units coalesced ~every 500 ms; `codex exec` shows only the final reply).
+The card formats incoming Markdown from Antigravity ACP (`agent_message_chunk`), headless agy (`agent_response.text_delta`) and Codex App Server (`item/agentMessage/delta`). Updates are batched roughly every half second. The provider’s final reply replaces the draft. `codex exec` shows only the final reply.
 
 Cards and replay support Markdown (headings, lists, task lists, tables, blockquotes, code blocks, footnotes; expanding long replies re-renders accumulated text cleanly; code blocks have no syntax highlighting; progress/errors stay plain text) with local **LaTeX math typesetting** via bundled Temml (`$…$`, `\(…\)`, `$$…$$`, `\[…\]`, common math environments, and `math` fences—scaling at 1.21× body font size using local Latin Modern Math + bundled character subset; code stays literal and unparseable math stays raw).
 

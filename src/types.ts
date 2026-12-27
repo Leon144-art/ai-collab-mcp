@@ -18,6 +18,7 @@ export interface Task {
   source?: 'initiator' | 'user' | 'card';
   inlineView?: true;
   preview?: string;
+  previewLength?: number;
   privateTurn?: true;
   sharedAgain?: true;
   notice?: string;

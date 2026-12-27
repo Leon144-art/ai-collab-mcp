@@ -9,12 +9,13 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v16' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v17' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['sync', 'more', 'earlier', 'later', 'request', 'tools', 'tool', 'files', 'usage', 'runtime']),
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
+  folded: z.boolean().optional(), pages: z.int().min(1).max(8).optional(),
 });
 const sendSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop']), token: uuid.optional(),
@@ -97,7 +98,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     if (!codex && !agyGlobal) return;
     if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
-    const resourceUri = 'ui://ai-collab/replay-v8' + suffix + '.html';
+    const resourceUri = 'ui://ai-collab/replay-v9' + suffix + '.html';
     const title = ui('协作回看', 'Collaboration history');
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
@@ -155,7 +156,7 @@ export function registerInline(server: McpServer, manager: Manager) {
       inputSchema: z.strictObject({
         section: z.enum(['recent', 'archived', 'trash']).optional(),
         action: z.enum(['list', 'open', ...eventSchema.shape.action.exclude(['sync']).options]),
-        task: uuid.optional(), key: uuid.optional(), index: eventSchema.shape.index, offset: eventSchema.shape.offset,
+        task: uuid.optional(), key: uuid.optional(), index: eventSchema.shape.index, offset: eventSchema.shape.offset, pages: eventSchema.shape.pages,
       }), annotations, _meta: appOnly,
     }, (input, extra) => withLocale(extra._meta, async () => {
       try {

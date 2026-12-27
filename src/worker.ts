@@ -11,6 +11,7 @@ import { sessionControlDriver } from './session-controls.js';
 import { diagnostic, diagnosticLimit, redactText } from './diagnostics.js';
 import { Harness } from './harness.js';
 import { nativeInvocation } from './native-view.js';
+import { InlinePreview } from './inline-preview.js';
 
 const MAX_EVENT_BYTES = 8 * 1024 * 1024;
 const MAX_STREAM_BYTES = 64 * 1024 * 1024;
@@ -86,6 +87,7 @@ async function run(taskId: string) {
   // output in memory until the first attachment is confirmed. Never persist
   // a preview, tool payload or answer from an unidentified session.
   const beforeAttach = task.round === 1 && task.resumeSessionId ? { ...task } : undefined;
+  let preview: InlinePreview | undefined;
   let exit: { code: number | null; error?: string } = { code: null };
   let timeout: NodeJS.Timeout | undefined;
   let poll: NodeJS.Timeout | undefined;
@@ -195,10 +197,9 @@ async function run(taskId: string) {
           task.progress = event.progress;
           dirty = true;
         }
-        // Bound in-flight text. Only the provider's final response can complete a task.
-        if (task.inlineView && event.answerDelta && (task.preview?.length ?? 0) < 8192) {
-          task.preview = (task.preview ?? '') + event.answerDelta.slice(0, 8192 - (task.preview?.length ?? 0));
-          dirty = true;
+        if (task.inlineView && !task.privateTurn && event.answerDelta) {
+          preview ??= new InlinePreview(store.path(task.id));
+          if (preview.add(task, event.answerDelta)) dirty = true;
         }
         if (event.result !== undefined && event.result !== task.result) {
           // Some CLIs mirror their diagnostic in both result and error.
@@ -262,6 +263,7 @@ async function run(taskId: string) {
           dirty = false;
           // Only this live worker owns progress. Cancellation uses a separate marker, and
           // finalization waits for pendingPoll before acquiring the shared lock.
+          if (preview) await preview.flush(task);
           await store.write(task);
           lastProgressWrite = performance.now();
         })().catch(error => stop('failed', (error as Error).message))
@@ -311,6 +313,7 @@ async function run(taskId: string) {
       }
       task.progress = undefined;
       delete task.preview;
+      delete task.previewLength;
       await store.write(task);
     });
   } finally {
@@ -321,6 +324,7 @@ async function run(taskId: string) {
     clearTimeout(killTimer);
     lines?.close();
     if (!providerClosed) signalGroup('SIGKILL');
+    await preview?.dispose();
   }
 }
 
@@ -332,6 +336,8 @@ run(id).catch(async error => {
       const task = await store.read(id);
       if (active(task.status)) {
         task.status = 'failed'; task.error = message;
+        delete task.preview;
+        delete task.previewLength;
         task.finishedAt = new Date().toISOString();
         await store.write(task);
       }

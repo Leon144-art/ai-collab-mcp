@@ -13,6 +13,7 @@ import { failureLabel, inspectTurn, traceSummary } from './view-data.js';
 import { TaskChanges } from './task-wait.js';
 import { active, type Task } from './types.js';
 import { hasBaselineShell } from './task-capabilities.js';
+import { page, readPreview } from './inline-preview.js';
 
 type Preview = Awaited<ReturnType<Manager['previewCardTurn']>> & { request?: PermissionRequest };
 interface Card {
@@ -31,7 +32,6 @@ interface Card {
   lastInserts?: { revision: string; count: number };
 }
 
-const page = 8192;
 const limit = 32;
 const target = (t: Task) => ({ conversationId: t.rootId, taskId: t.id, round: t.round });
 
@@ -91,7 +91,8 @@ export class InlineCards {
     return [task, info.ino, info.mtimeMs, info.size, c.version].join('/');
   }
 
-  private async snapshot(c: Card, id: string, revision: string, offset = 0, withPrompt = false, previous?: string) {
+  private async snapshot(c: Card, id: string, revision: string, offset = 0, withPrompt = false, previous?: string,
+    request?: { offset?: number; folded?: boolean; pages?: number }) {
     const t = publicTurn(await this.manager.store.read(id, c.root, withPrompt));
     const running = active(t.status);
     const canSend = c.input && !t.privateTurn && !t.continuedBy && t.sessionPolicy !== 'single-use'
@@ -125,6 +126,21 @@ export class InlineCards {
     const canStop = !!revision && !offset && c.input && running && !t.privateTurn && !t.continuedBy;
     if (revision && !offset) c.liveTask = canStop ? id : undefined;
     const body = t.privateTurn ? '' : running ? t.preview || '' : t.result || '';
+    const total = running && !t.privateTurn ? t.previewLength ?? body.length : body.length;
+    // A sync cursor belongs only to an active preview. Always restart from the
+    // authoritative first page when a provider finalizes or replaces its text.
+    const delta = running && previous && request?.offset && request.offset <= total ? request.offset : 0;
+    const start = offset || delta;
+    const end = delta && request?.folded ? start :
+      Math.min(total, (Math.floor(start / page) + (request?.pages ?? 1)) * page);
+    let text = body.slice(start, end);
+    if (running && end > page && start < end) {
+      try { text += await readPreview(this.manager.store.path(id), Math.max(page, start), end); }
+      catch {
+        // Finalization can remove the temporary tail between the two reads.
+        if (await this.revision(id, c) === revision) throw Error('Preview unavailable. Refresh after completion.');
+      }
+    }
     return {
       revision, id, round: t.round, previous: t.parentId ?? null, next: t.continuedBy, status: t.status,
       redacted: t.privateTurn || undefined,
@@ -138,7 +154,7 @@ export class InlineCards {
       transient: c.noteTask === id && c.transient || undefined,
       prompt: withPrompt ? t.prompt.slice(0, 2048) : undefined, promptClipped: withPrompt && t.prompt.length > 2048,
       progress: t.progress?.slice(0, 200), error: t.error?.slice(0, 500),
-      text: body.slice(offset, offset + page), total: body.length, offset,
+      text, total, offset, delta: delta || undefined,
     };
   }
 
@@ -254,7 +270,7 @@ export class InlineCards {
     if (e.action === 'more') {
       const rev = await this.revision(e.task, c);
       if (!e.offset || e.offset % page) throw new Error(ui('无效的正文位置。', 'Invalid text offset.'));
-      return this.snapshot(c, e.task, rev, e.offset);
+      return this.snapshot(c, e.task, rev, e.offset, false, undefined, e);
     }
     if (e.action !== 'sync') return this.inspect(c, e.task, e.action, 'index' in e ? e.index : undefined);
     // A first turn awaiting permission has no directory, transcript or worker yet.
@@ -278,7 +294,7 @@ export class InlineCards {
         rev = await this.revision(e.task, c);
         if (rev === e.revision) return { unchanged: true };
       }
-      return await this.snapshot(c, e.task, rev, 0, !e.revision, e.revision);
+      return await this.snapshot(c, e.task, rev, 0, !e.revision, e.revision, e);
     } finally {
       watcher?.close();
       if (c.waiting === controller) c.waiting = undefined;

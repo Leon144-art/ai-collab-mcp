@@ -12,6 +12,57 @@ import { fixturePolicy } from './fixtures/model-policy.mjs';
 
 const readCard = () => cardResource(false, new URL('../dist/', import.meta.url).href);
 
+test('stream beyond page one, skip folded bytes, catch up and replace the draft at completion', async t => {
+  const { Store } = await import('../.test-dist/store.js');
+  const { InlineCards } = await import('../.test-dist/inline.js');
+  const { InlinePreview, page } = await import('../.test-dist/inline-preview.js');
+  const dir = await mkdtemp(join(tmpdir(), 'long-inline-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const store = new Store(dir);
+  const id = randomUUID(), key = randomUUID();
+  const turn = {id, rootId:id, round:1, provider:'antigravity', createdAt:new Date().toISOString(),
+    cwd:dir, status:'running', prompt:'demo', workerPid:process.pid, inlineView:true};
+  const cards = new InlineCards({store});
+  const live = new InlinePreview(store.path(id));
+  const tail = join(store.path(id), 'preview.bin');
+  const save = async text => {
+    live.add(turn, text);
+    await live.flush(turn);
+    await store.write(turn);
+  };
+  const read = data => cards.handle({key, task:id, action:'sync', ...data}, new AbortController().signal);
+  const first = 'a'.repeat(page-1) + '\ud83d';
+  await save(first);
+  await assert.rejects(readFile(tail), {code:'ENOENT'});
+  await cards.attach(key,id,false);
+  const start = await read({});
+  assert.equal(start.text, first);
+  const rest = '\ude80' + '测试'.repeat(page) + 'end';
+  await save(rest.slice(0,7));
+  const delta = await read({revision:start.revision,offset:page});
+  assert.equal(delta.delta, page);
+  assert.equal(delta.text, rest.slice(0,7));
+  await save(rest.slice(7));
+  const folded = await read({revision:'prior',offset:page,folded:true});
+  assert.equal(folded.total, page + rest.length);
+  assert.equal(folded.text, '');
+  const catchUp = await read({action:'more',offset:page,pages:3});
+  assert.equal(catchUp.text, rest);
+  assert.equal((await read({revision:'prior',offset:page+7})).text, rest.slice(7,page));
+  await save('!');
+  assert.equal((await read({revision:'prior',offset:catchUp.total})).text, '!');
+  turn.status='completed';
+  turn.result='final';
+  delete turn.preview;
+  delete turn.previewLength;
+  await store.write(turn);
+  await live.dispose();
+  const final = await read({revision:'prior',offset:page,folded:true});
+  assert.equal(final.delta, undefined);
+  assert.equal(final.text, 'final');
+  await assert.rejects(readFile(tail), {code:'ENOENT'});
+});
+
 test('one inline card follows a real worker, queues once and reuses the session', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'inline-test-'));
   const client = new Client({ name: 'inline-test', version: '1' });
@@ -606,6 +657,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
   const sample = { ...baseTurn, status: 'running', text: '', total: 0 };
   const card = boot({}, storage);
+  await card.flush();
   const toggle = card.document.querySelector('#tones input');
   const question = card.context.put(sample).article.querySelector('details');
   assert.equal(question.hasAttribute('open'), false);
@@ -617,6 +669,52 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
     select.onchange();
   };
   const root = card.document.documentElement;
+  const reading = boot({},storage);
+  const firstPage = 'x'.repeat(8192);
+  const reply = reading.context.put({...sample,text:firstPage,total:8192});
+  const originalPrompt = reply.article.querySelector('details');
+  choose(reading.document,'reply-limit','4096');
+  assert.equal(reply.body.textContent.length,4096);
+  assert.match(reply.more.textContent,/50%.*8192/);
+  reading.context.put({...sample,delta:8192,text:'',total:10240});
+  assert.match(reply.more.textContent,/40%.*10240/);
+  assert.equal(originalPrompt.hasAttribute('open'),false);
+  assert.equal(boot({},storage).context.put({...sample,text:firstPage,total:8192}).body.textContent.length,4096);
+  reading.context.put({...sample,delta:8192,text:' **tail**',total:8201});
+  reply.more.onclick();
+  assert.equal(reply.body.querySelector('strong').textContent,'tail');
+  assert.equal(reply.more.hidden,true);
+  choose(reading.document,'reply-limit','all');
+  reading.context.put({...sample,delta:8201,text:' next',total:8206});
+  assert.ok(reply.body.textContent.endsWith('tail next'));
+  reading.context.put({...sample,status:'completed',text:'new final',total:9});
+  assert.equal(reply.body.textContent,'new final');
+  assert.equal(originalPrompt.hasAttribute('open'),false);
+  choose(reading.document,'reply-limit','8192');
+  // An in-flight folded sync can land just after an expansion loaded a partial page.
+  const race = boot({});
+  await race.flush();
+  runInNewContext("card={key:'local',task:'t1'}",race.context);
+  const growing = race.context.put({...sample,text:firstPage,total:8195});
+  const beforeExpand = race.sent.length;
+  growing.more.onclick();
+  const respondMore = async text => {
+    const call = race.sent.at(-1);
+    assert.equal(call.params.arguments.action,'more');
+    assert.equal(call.params.arguments.offset,8192);
+    const chunk = {...sample,offset:8192,text,total:8192+text.length};
+    race.deliver({jsonrpc:'2.0',id:call.id,result:{content:[{type:'text',text:JSON.stringify(chunk)}]}});
+    await race.flush();
+  };
+  await respondMore('abc');
+  race.context.put({...sample,delta:8192,text:'',total:8198});
+  await respondMore('abcdef');
+  assert.equal(growing.raw,firstPage+'abcdef');
+  assert.equal(race.sent.length,beforeExpand+2);
+  race.context.put({...sample,delta:8198,text:'g',total:8199});
+  assert.equal(growing.raw,firstPage+'abcdefg');
+  assert.equal(race.sent.length,beforeExpand+2);
+  assert.equal(growing.more.hidden,true);
   assert.equal(root.hasAttribute('data-reduce-motion'), false);
   assert.ok(!root.style.getPropertyValue('--reading-size'));
   choose(card.document, 'text-size', '16px');
