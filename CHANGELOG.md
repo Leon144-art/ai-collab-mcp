@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-**Target version 0.4.1 · Beta**
+**Target version 0.4.2 · Beta**
 
 This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle all report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
@@ -70,6 +70,8 @@ This version has not been published. The plugin, MCP server, collaboration and r
 - The portable bundle includes both `README.md` and `README.zh-CN.md`. The language links work offline.
 
 ### Upgrade Notes
+
+**Upgrading to 0.4.2.** Reload the updated MCP server in each client and reopen Collaboration history and live cards. The history gear now offers **Model defaults** even with an empty history. Existing settings and sessions need no migration.
 
 **Upgrading from 0.4.0 to 0.4.1.** Update all MCP processes sharing a history directory and reopen live cards. Next-turn settings use `.next-permissions.json` in the turn directory. No migration is needed. Older builds ignore the settings and may refuse to move conversations containing the file.
 
