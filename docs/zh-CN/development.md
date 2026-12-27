@@ -18,6 +18,7 @@
 | 改动 | 先查实现 | 优先验证 |
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
+| 精简查询与候选上限 | `task-query.ts`、`recent.ts`、`Store.activeCandidates`、`Store.recordActive` | `task-query`、`mcp`、`agy-replay` |
 | 卡片申请、一次性确认与运行中审批 | `permission-draft.ts`、`card-approvals.ts`、`providers/agy-acp.ts`、`providers/claude-review.ts`、`providers/codex-app.ts`、`inline-server.ts`、`inline.ts`、`inline.html` | `card-approvals`、`permissions`、`inline` |
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
@@ -62,6 +63,12 @@
 `locale.ts` 在服务启动时确定回退语言。`server.ts` 在客户端获取工具列表前读取初始化元数据。单次调用的语言与服务不同时，才通过异步上下文隔离。独立网页按状态目录和语言复用套接字。
 
 `scripts/ui-templates.mjs` 编译固定语言模板和自动选择模板。`src/card-locale.js` 复用 `ui/initialize` 响应，在创建控件前选定语言，只处理静态标签和属性。页面通过已有的应用调用传回语言。每次读取资源只加载一个模板和共享离线渲染器。构建回看页时合入导航并去掉权限编辑器。语言判断不增加轮询、文件探测或模型调用。运行 `locale`、`agy-replay` 和受影响页面的测试，验证中英文固定模式及自动模式下实时卡片和回看页都能加载。页面体积用作性能排查参考。只有客户端文档明确要求或能复现加载上限时，才据此设置硬限制。
+
+### 元数据查询开销
+
+保留旧版无参数列表。精简查询跳过完整任务盘点、模型发现和提问材料加载。启动时复用已有并发检查的结果，加入新 ID，在原锁内原子替换 `.active-v1`。查活跃状态最多核对八份任务快照。缺少提示文件时最多检查 16 个目录项、八个候选，超过上限标记为不完整。进度更新不写提示文件。并发准入和写入冲突检查仍走原有盘点流程。
+
+检索最近会话复用回看索引，每次只取 32 KiB，最多核对 20 个会话。只需要首轮字段时跳过尾轮定位，否则从已验证的定位点最多前进八轮。仅在需要标题时读本地改名记录。任务快照可能包含回答，字段选择器只回传指定的元数据。索引缺失时不扫描历史，不把未知数量报成零。
 
 ### 权限面板验收标准
 

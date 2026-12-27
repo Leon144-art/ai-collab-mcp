@@ -208,8 +208,9 @@ export class Manager {
     return tasks;
   }
 
-  private async launch(task: Task, parent?: Task): Promise<Task> {
+  private async launch(task: Task, running: Task[], parent?: Task): Promise<Task> {
     await this.store.write(task, 'create');
+    await this.store.recordActive(task.id, running);
     let log: FileHandle | undefined;
     try {
       if (parent) {
@@ -384,7 +385,7 @@ export class Manager {
         requireVerifiedReadBoundary: data.require_verified_read_boundary,
         timeoutSeconds: data.timeout_seconds, round: 1,
         status: 'starting', createdAt: new Date().toISOString(),
-      }));
+      }, tasks));
     });
     if (data.request_id && this.approvals) {
       if (this.approvals.has(id)) throw Error('Request ID already used.');
@@ -663,7 +664,7 @@ export class Manager {
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
       };
-      const started = await this.launch(task, parent);
+      const started = await this.launch(task, tasks, parent);
       if (draft) await consumeDraft(this.store, parent.id);
       return summary(started, parent);
     });

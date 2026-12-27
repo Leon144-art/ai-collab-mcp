@@ -321,6 +321,19 @@ Sonnet 5.5 使用 `claude-sonnet-5-5`。等级含义和支持情况依模型而�
 
 ### get_task
 
+查状态或定位会话时，可以只取元数据。查询立即返回，不附带提问、回答或诊断详情。
+
+| 目的 | 参数 |
+| --- | --- |
+| 统计共享同一状态目录的客户端已启动且仍在运行的任务 | `{"status":"active","count_only":true}` |
+| 按标题、模型和状态查找，最多返回三个任务 ID | `{"title":"优惠券","model":"gemini","status":"completed","limit":3,"fields":["task_id"]}` |
+| 只取指定任务的状态 | `{"task_id":"任务 ID","fields":["status"]}` |
+
+- `active` 包含 `starting` 和 `running`。这三种筛选直接核对启动时记录的候选任务，早期会话也能查到。等待启动审批的申请还没启动工作进程，可按 ID 配合 `include_result:false` 查询。
+- 其他筛选按「最近」索引倒序查询，每个会话取最新一轮。每页最多检查 32 KiB 内的 20 个候选。标题 `title` 和模型 `model` 按子串匹配，忽略大小写。平台 `provider` 和结束状态 `status` 精确匹配。所有条件同时生效。`limit` 限制返回条数，范围 1–20。即使本页匹配数为零，如有 `next_cursor`，仍可按需把它作为 `cursor` 搭配原筛选条件查下一页。历史计数只统计当前页。
+- `fields` 可选 `task_id`、`conversation_id`、`status`、`round`、`provider`、`model`、`title`、`created_at`。指定任务 ID 时只能搭配 `fields` 和可选的 `conversation_id` 校验。精简查询不能同时要求等待、打开视图、选取正文或返回详情。
+- 元数据不足时返回 `incomplete:true`，无法确认的数量为 `null`。大历史库升级后尚未启动过新任务、长会话缺失定位记录等情况都可能触发。共享目录的客户端应使用同版服务。更换运行包前还需核对运行状态，不能单凭计数判断。
+
 `start_task`、`continue_task`、`control_session` 默认立即返回任务 ID，便于并行处理其他工作。要在同一次调用中等到答案，加 `wait_until_done:true`；也可用 `wait_seconds` 设置 0–45 秒的短等待。两者互斥。等待在启动锁释放后进行，其他客户端仍可查询或取消。
 
 已经拿到任务 ID、现在需要答案时，只需一次查询：

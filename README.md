@@ -62,6 +62,8 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 | Native control | [`control_session`](docs/reference.md#control_session) | Check the recipient's supported operations before requesting one, such as manual compaction |
 | Inline card | [`show_collaboration`](docs/reference.md#show_collaboration) | Attach a live card with `task_id` in an MCP Apps client. To make this card read-only, set `allow_input: false` |
 
+To check whether work is running, use [`get_task`](docs/reference.md#get_task) with `{"status":"active","count_only":true}`. For a single ID, filter by title or model and request `fields:["task_id"]`.
+
 **New sessions default to manual review** (`review`) on supported connections. Antigravity uses ACP, Claude Code uses interactive tool prompts and Codex uses review on App Server. In a trusted client, open the live card with `view: "inline"` to handle requests. Unanswered card requests expire after 90 seconds. Existing sessions keep their approval mode and connection.
 
 On a live card, changes to **Next turn permissions** save automatically. They take priority when either you or the initiating AI continues the conversation. Use **Undo** before the next turn starts. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).

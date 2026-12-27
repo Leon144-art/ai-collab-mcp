@@ -18,6 +18,7 @@ Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/
 | Change Area | Start In | Prioritize Tests |
 | --- | --- | --- |
 | MCP schemas, parameters, responses | `server.ts` registrations, `manager.ts` schemas, `types.ts`, `responses.ts` | `mcp`, `manager` |
+| Compact metadata queries and candidate bounds | `task-query.ts`, `recent.ts`, `Store.activeCandidates`, `Store.recordActive` | `task-query`, `mcp`, `agy-replay` |
 | Card requests, one-time decisions and worker review | `permission-draft.ts`, `card-approvals.ts`, `worker-approval.ts`, `providers/agy-acp.ts`, `providers/claude-review.ts`, `providers/codex-app.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
 | User permission limits, pre-launch & runtime checks | `model-policy.ts`, `task-capabilities.ts`, `manager.ts`, `worker.ts`, native drivers | `model-policy`, `task-capabilities`, `native-view` |
 | History scopes, archiving, cleanup | `settings.ts`, `history.ts`, `store.ts`, `scripts/history.mjs` | `history`, `records`, `portable` (temp state only) |
@@ -62,6 +63,12 @@ Keep both languages together in first-party UI code. Use `ui('Chinese label', 'E
 `locale.ts` resolves the server fallback once. `server.ts` reads initialization metadata before tool discovery. Per-call overrides use async context only when the language differs. The viewer reuses one socket per state directory and language.
 
 `scripts/ui-templates.mjs` compiles fixed-language templates and an automatic variant. `src/card-locale.js` uses the existing `ui/initialize` response to select the language before controls are created. Only static labels and attributes are processed. The page passes the locale in existing app calls. Each resource read loads one template and the shared offline renderer. History bundles navigation at build time and omits the permission editor. Language selection adds no polling, file probes or model calls. Run `locale`, `agy-replay` and the affected surface tests. Verify that live and replay pages load in both fixed languages and in automatic mode. Track page size when investigating performance. Base any hard cap on a documented or reproduced host constraint.
+
+### Metadata query cost
+
+Keep the legacy no-argument list compatible. Metadata queries bypass inventory, model discovery and saved prompt loading. A launch atomically replaces `.active-v1` under the existing lock using the current admission list plus the new ID. Check at most eight task snapshots. With no hint, stop after 16 entries or eight candidates and flag overflow. Workers never write this hint on progress. Scheduling and conflict detection still use authoritative inventory.
+
+Reuse the history index reader for recent queries. Read one 32 KiB window, check up to 20 roots, skip tail resolution for root-only fields and stop after eight links from a verified checkpoint. Read a local title override only when needed. Task snapshots can contain answers. Never return them through the field selector. Missing data must not cause a directory scan or an uncertain zero.
 
 ### Permission panel acceptance criteria
 

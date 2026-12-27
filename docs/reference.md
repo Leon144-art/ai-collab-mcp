@@ -299,6 +299,19 @@ With `get_task(..., details: true)`, `model_parameters` reports resolved inputs,
 
 ### get_task
 
+Use metadata queries for checks and lookups. They return immediately, without answers, prompts or diagnostics.
+
+| Goal | Arguments |
+| --- | --- |
+| Count started work across clients sharing this state directory | `{"status":"active","count_only":true}` |
+| Find up to three matching task IDs | `{"title":"coupon","model":"gemini","status":"completed","limit":3,"fields":["task_id"]}` |
+| Check one known task | `{"task_id":"<task-id>","fields":["status"]}` |
+
+- `active` includes `starting` and `running`. These three filters check launch candidates directly, including older conversations. Preflight requests waiting for approval have no worker yet. Check those by ID with `include_result:false`.
+- Other filters search **Recent** in reverse index order, one latest turn per conversation. Each request checks up to 20 candidates within 32 KiB. `title` and `model` match substrings ignoring case. `provider` and terminal `status` match exactly. Filters combine. `limit` caps results at 1–20. Use `next_cursor` as `cursor` with the same filters to request another page, even after an empty page. History counts cover only that page.
+- Select `task_id`, `conversation_id`, `status`, `round`, `provider`, `model`, `title` or `created_at`. With a known ID, use `fields` alone or add the expected `conversation_id`. Do not combine these queries with waits, views, result selectors or `details`.
+- `incomplete:true` indicates missing or unreliable metadata. An uncertain count returns `null`. This can happen before the first launch after upgrading a large store, or with a missing checkpoint. Keep clients on the same server version. A count alone cannot establish that it is safe to replace a running service.
+
 `start_task`, `continue_task`, and `control_session` return `task_id` immediately by default. Add `wait_until_done: true` to wait until completion in the same call, or `wait_seconds` (0–45) for a short wait (mutually exclusive). Waiting runs after releasing the launch lock so other clients stay responsive.
 
 Once you have a `task_id`, fetch the answer with a single call:

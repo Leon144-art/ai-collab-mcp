@@ -10,6 +10,8 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Collaboration & Sessions
 
+- `get_task` can count active workers, filter recent conversations by provider, model, title and status, and return selected metadata fields. Missing indexes produce an incomplete result without scanning history.
+
 - Live cards automatically save next-turn permission changes. The next public continuation uses them even when initiated by an AI. Undo is available until launch. Increasing access still requires confirmation.
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests.
 - New sessions default to manual review on Antigravity ACP, Claude Code and Codex App Server when live approvals are supported. Explicit requests and per-provider `approval_defaults` take precedence. To keep the earlier behavior for a provider, [set its default to `deny`](docs/reference.md#native-approval-modes). Reload the MCP and open a fresh card. Existing sessions keep their settings and connection. No migration is required.

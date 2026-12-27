@@ -58,11 +58,18 @@ function workspace(task: Task) {
   return { id:'dir-'+id, name:(basename(task.cwd) || task.cwd).slice(0,256) };
 }
 
+function displayTitle(root: Task, prefs: z.infer<typeof layout>) {
+  return prefs.title ?? (root.sessionName ?? root.sidebar?.title)?.slice(0,100);
+}
+
+export async function queryTitle(store: Store, root: Task) {
+  return displayTitle(root, await read(sidecar(store,root.id),layout,{}));
+}
+
 function describe(root: Task, prefs: z.infer<typeof layout>, groups: Projects) {
   const home = workspace(root);
   const assigned = typeof prefs.project === 'string' ? groups.find(p=>p.id===prefs.project) : prefs.project;
-  const original = (root.sessionName ?? root.sidebar?.title)?.slice(0,100);
-  return { id: root.id, title: prefs.title ?? original, favorite: !!prefs.favorite,
+  return { id: root.id, title: displayTitle(root,prefs), favorite: !!prefs.favorite,
     model: (root.reportedModel || root.model || root.provider).slice(0,128), created: root.createdAt.slice(0,32),
     workspace: home, project: assigned };
 }
