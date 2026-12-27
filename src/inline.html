@@ -227,7 +227,9 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices .why[open] small,#choices .why summary:hover small{color:var(--ink)}
 #choices textarea{display:block;margin-block:6px 8px;width:100%;font:12px/1.6 var(--mono);padding:6px 8px;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;height:4.2em;resize:vertical}
 #choices p{margin-left:26px}
-#choices>p:only-child{margin-left:0}
+#choices>p:only-child,#choices .scope-note{margin-left:0}
+#choices .scope-note{margin-block:4px 2px;text-wrap:pretty}
+/* end-permissions */
 #model-settings .provider{color:var(--muted);font-size:12px;margin-bottom:3px;text-transform:capitalize}
 #model-settings strong{display:block;font-size:15px;font-weight:580;overflow-wrap:anywhere}
 #model-settings p{font-size:12px;color:var(--muted);line-height:1.55;margin:5px 0 12px}
@@ -237,9 +239,10 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 .scope-options button{flex:1;padding:6px;border-radius:7px;font-size:12px;color:var(--muted)}
 .scope-options button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px #0001;color:var(--ink);font-weight:550}
 #model-settings .save-row{display:flex;align-items:center;gap:12px;margin-top:19px}
+#model-settings .revert{color:var(--muted);padding:7px 4px}
+#model-settings .revert:hover{color:var(--ink)}
 #model-settings .save-row span{flex:1;overflow-wrap:anywhere;font-size:12px;color:var(--muted)}
-#model-settings .save-row button{background:var(--accent);color:var(--paper);border-radius:99px;padding:7px 16px;font-weight:520}
-/* end-permissions */
+#model-settings .save-row button:not(.revert){background:var(--accent);color:var(--paper);border-radius:99px;padding:7px 16px;font-weight:520}
 :is(#choices,#reading,#model-settings) input{appearance:none;cursor:inherit;position:relative;flex:none;width:29px;height:17px;margin:0 2px 0 0;border-radius:10px;background:color-mix(in srgb,var(--ink) 32%,var(--paper))}
 :is(#choices,#reading,#model-settings) input:before{content:'';position:absolute;inset:2px auto auto 2px;width:13px;height:13px;border-radius:50%;background:var(--paper)}
 :is(#choices,#reading,#model-settings) input:checked{background:var(--accent)}
@@ -514,20 +517,22 @@ function choose(value,save=false){
 // One open popover per view. Dismissing it must not scroll the transcript or list.
 let popup;
 function closePopup(panel,restore=false){
+  if(popup?.parent?.panel===panel)closePopup(popup.panel);
   if(!popup||popup.panel!==panel)return;
   const {button,cleanup}=popup;
-  popup=undefined;
+  popup=popup.parent;
   cleanup?.();
-  if(panel===tones)tones.close?.();
+  if(panel===tones){tones.close?.();replay?.closeDefaults()}
   panel.hidden=true;
   button.setAttribute('aria-expanded','false');
   if(restore)button.focus({preventScroll:true});
 }
 function togglePopup(panel,button,place){
   const same=popup?.button===button;
-  if(popup)closePopup(popup.panel);
+  const parent=popup?.panel===tones&&tones.contains(button)?popup:undefined;
+  if(popup&&!parent)closePopup(popup.panel);
   if(same)return;
-  popup={panel,button};
+  popup={panel,button,parent};
   panel.hidden=false;
   button.setAttribute('aria-expanded','true');
   place?.();
@@ -539,27 +544,26 @@ function dismissPopup(e){
 document.addEventListener('pointerdown',dismissPopup);
 document.addEventListener('focusin',dismissPopup);
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&popup)closePopup(popup.panel,true);
+  if(e.key==='Escape'&&popup){e.preventDefault();closePopup(popup.panel,true)}
 });
 // Keep the native value and disable rules. Render the choices outside the scrolling editor.
 function closePicker(){
   if(popup?.panel.id==='pick-menu')closePopup(popup.panel);
 }
-function bindPicker(control,label,change){
-  const button=control.previousElementSibling;
+function bindPicker(control,label,change,button=control.previousElementSibling){
   button.classList.add('pick');
   button.setAttribute('aria-haspopup','menu');
   button.setAttribute('aria-expanded','false');
   button.onclick=()=>{
     if(popup?.button===button){closePopup(popup.panel,true);return}
     if(control.disabled||closed||button.closest('[inert]'))return;
-    const panel=node(document.body,'div');
+    const panel=node(button.closest('#tones')||document.body,'div');
     panel.id='pick-menu';panel.hidden=true;
     panel.setAttribute('role','menu');panel.setAttribute('aria-label',label);
     button.setAttribute('aria-controls',panel.id);
     for(const option of control.options){
       const item=node(panel,'button',option.textContent);
-      item.type='button';item.disabled=option.disabled;item.tabIndex=-1;
+      item.type='button';item.disabled=!!option.disabled;item.tabIndex=-1;
       item.setAttribute('role','menuitemradio');
       item.setAttribute('aria-checked',String(option.value===control.value));
       item.onclick=()=>{
@@ -586,6 +590,7 @@ function bindPicker(control,label,change){
       panel.style.top=(up?r.top-gap-panel.offsetHeight:r.bottom+gap)+'px';
       appear(panel,up?'translateY(4px)':'translateY(-4px)');
     });
+    if(panel.scrollHeight>panel.clientHeight)panel.querySelector('[aria-checked=true]')?.scrollIntoView?.({block:'nearest'});
     const dismiss=e=>{if(e.type!=='scroll'||e.target===document||e.target.contains?.(button))closePopup(panel)};
     popup.cleanup=()=>{
       panel.remove();button.removeAttribute('aria-controls');
@@ -1463,17 +1468,23 @@ async function sync(){
 }
 const choices=$('#choices');
 let permissionChange;
+/* card-defaults */
 /* live-permissions */
 const policyNames={deny:ui('拒绝待审批操作','Deny requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 const workspaces={'read-only':ui('只读','Read-only'),'workspace-write':ui('可读写','Read & write')};
-/* card-defaults */
+function scopedChange(change){
+  return !!(change?.access||change?.approval_mode||change?.capabilities||change?.shell_network_domains);
+}
 // A saved request is for the next public turn. It never sends a prompt or authorizes a launch.
 function draftEditor(p,summary){
   const session=preview,draft=p.draft;
   const undo=savedStatus.querySelector('button');
   let desired=draft.request,writing=false;
   function status(text=''){
-    savedLabel.textContent=text||(desired?ui('已为下轮保存，扩权仍需确认','Saved for next turn · Extra access needs approval'):'');
+    const duration=scopedChange(desired)&&desired.permission_scope==='session'
+      ?ui('已保存 · 从下一轮起沿用','Saved · From next turn onward')
+      :ui('已保存 · 仅下一轮','Saved · Next turn only');
+    savedLabel.textContent=text||(desired?duration+ui('，扩权仍需确认',' · Extra access needs approval'):'');
     savedStatus.hidden=!savedLabel.textContent;
     undo.hidden=!desired&&!draft.request;
     if(current?.id===session.id)updateRoute();
@@ -1569,9 +1580,39 @@ function permissionEditor(p,names,summary){
   const agy=p.provider==='antigravity';
   const paths=agy?field('paths',ui('额外读取 · 仅下一轮','Extra reads · next turn only'),ui('每行一个绝对路径，目录包含子目录','Absolute paths, one per line. Includes subfolders.')):null;
   const domains=p.provider==='claude'?field('domains',ui('命令联网域名','Shell domains'),ui('每行一个域名，留空关闭','One domain per line. Leave blank to block.'),p.nextDomains.join('\n')):null;
-  const scope=menu('clock',ui('生效范围','Apply changes to'),'permission_scope',
+  const scope=menu('clock',ui('这次改动','Apply edits to'),'permission_scope',
     scopes,p.defaults?.scope??'turn');
-  scope.parentElement.className='scope';
+  const duration=scope.parentElement;
+  duration.className='scope';
+  const durationButton=duration.querySelector('button'),after=node(duration,'p','','scope-note');
+  function describeDuration(change){
+    // The switches show the next turn. Only explicit edits have a duration.
+    const changed=scopedChange(change);
+    durationButton.hidden=!changed;
+    if(change?.read_paths&&!changed){
+      after.textContent=ui('额外读取仅限下一轮，其余权限沿用会话设置。','Extra reads last one turn. Other permissions carry over.');
+      return;
+    }
+    if(changed&&change.permission_scope==='session'){
+      after.textContent=change.read_paths?ui('额外读取仅限下一轮，其他改动持续生效。','Extra reads last one turn. Other edits carry over.'):'';
+      return;
+    }
+    const prior=[];
+    const accessBefore=changed?change.access:p.currentAccess;
+    if(accessBefore&&accessBefore!==p.access)prior.push(workspaces[p.access]);
+    const modeBefore=changed?change.approval_mode:p.currentMode;
+    if(modeBefore&&modeBefore!==p.mode)prior.push(policyNames[p.mode]);
+    const before=changed?change.capabilities:p.current;
+    if(before)for(const id of Object.keys(boxes)){
+      if(before.includes(id)!==p.tools.includes(id))
+        prior.push(names[id]+(p.tools.includes(id)?ui('开启',' on'):ui('关闭',' off')));
+    }
+    if(changed?change.shell_network_domains:p.domains.join()!==p.nextDomains.join())
+      prior.push(ui('原命令联网范围','previous Shell domains'));
+    after.textContent=prior.length
+      ?(changed?ui('下一轮结束后恢复 · ','After next turn · '):ui('下一轮恢复 · ','Restored next turn · '))+prior.join(' · ')
+      :ui('沿用会话权限，直到你做出改动。','Session permissions carry over until changed.');
+  }
   const list=el=>el.value.split('\n').map(s=>s.trim()).filter(Boolean);
   permissionChange=()=>{
     const change={};
@@ -1596,10 +1637,14 @@ function permissionEditor(p,names,summary){
     hint.textContent=hints.join(' ');
     hint.hidden=!hints.length;
   }
-  function refresh(){
-    adjust();
-    for(const update of menus)update();
-    summary(permissionChange());
+  function refresh(typing=false){
+    if(!typing){
+      adjust();
+      for(const update of menus)update();
+    }
+    const change=permissionChange();
+    describeDuration(change);summary(change);
+    return change;
   }
   function restore(change={}){
     access.value=change.access??p.access;
@@ -1618,9 +1663,8 @@ function permissionEditor(p,names,summary){
   choices.oninput=e=>{
     grace?.cancel();
     const typing=e.target.tagName==='TEXTAREA';
-    if(typing)summary(permissionChange());
-    else refresh();
-    preview.save?.(permissionChange(),typing);
+    const change=refresh(typing);
+    preview.save?.(change,typing);
   };
 }
 function showPermissions(t) {
@@ -1661,8 +1705,7 @@ function showPermissions(t) {
     if(change?.shell_network_domains||p.nextDomains.join()!==p.domains.join())changes.push(ui('命令联网范围变化','Shell domains changed'));
     const changed=!!change||changes.length>1||!!p.currentAccess&&p.currentAccess!==access;
     permissions.classList.toggle('changed',changed);
-    if(change?.permission_scope==='session'&&(change.access||change.approval_mode||change.capabilities||change.shell_network_domains))
-      changes.push(ui('后续沿用','Rest of session'));
+    if(scopedChange(change))changes.push(scopes[change.permission_scope??'turn']);
     const text=changes.join('\u00a0· ');
     if(title.textContent!==text)title.textContent=text;
   }

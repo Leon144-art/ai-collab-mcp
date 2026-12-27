@@ -1,6 +1,10 @@
 import { ui } from './locale.js';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { allowedModels, limitsFor } from './model-policy.js';
+import { platformDescription, providerIds, type Provider } from './platforms.js';
+import { hasBaselineShell } from './task-capabilities.js';
+import { cardDefaults, saveDefaults, type Defaults } from './permission-defaults.js';
 import type { Manager } from './manager.js';
 import type { InlineEvent } from './inline-server.js';
 import { HistoryBin, trashedRoots, type Change } from './history-bin.js';
@@ -10,7 +14,9 @@ import { InlineCards } from './inline.js';
 
 type Navigation = Exclude<Extract<InlineEvent, { revision?: string }>['action'], 'sync'>;
 type Section = 'recent' | 'archived' | 'trash';
-type ReplayEvent = { section?: Section; action: 'list' | 'open' | 'location' | Navigation; key?: string; task?: string; index?: number; offset?: number; pages?: number };
+type Selection = { provider: Provider; model: string };
+type Preference = Selection & { draft_id?: string; defaults: Defaults };
+type ReplayEvent = { section?: Section; selection?: Selection; action: 'list' | 'open' | 'location' | 'model_defaults' | Navigation; key?: string; task?: string; index?: number; offset?: number; pages?: number };
 
 export class Replay {
   // Separate bindings keep replay traffic out of the live cards' LRU and
@@ -24,8 +30,46 @@ export class Replay {
   }
 
   private bin?: HistoryBin;
-  manage(input: Omit<Change,'action'> & { action: Change['action'] | 'organize'; edit?: unknown }, signal: AbortSignal) {
+  // One bounded policy read. Only the first request needs the selector list.
+  // No task, per-model inventory, CLI lookup or active card is required.
+  private async defaults(selection?: Selection) {
+    const { modelPolicy, store } = this.manager;
+    const policy = await modelPolicy.read();
+    const targets = selection ? undefined : providerIds.map(provider => ({
+      provider, models: allowedModels(policy, provider),
+    })).filter(t => t.models.length);
+    if (!selection) {
+      const first = targets?.[0];
+      if (!first?.models[0]) return { targets };
+      selection = { provider: first.provider, model: first.models[0] };
+    }
+    const { provider, model } = selection;
+    modelPolicy.check(policy, provider, model);
+    const available = platformDescription(provider).optional_task_capabilities;
+    const defaults = available.length
+      ? await cardDefaults(store, provider, model, limitsFor(policy, provider, model)).catch(() => null)
+      : undefined;
+    return { targets, provider, model, available, nativeShell: hasBaselineShell(provider), defaults };
+  }
+
+  private savePreference({ provider, model, defaults, draft_id }: Preference, signal: AbortSignal) {
+    if (!platformDescription(provider).optional_task_capabilities.length || !Object.keys(defaults).length)
+      throw Error('Unsupported model defaults');
+    const { modelPolicy, store } = this.manager;
+    return store.locked(async () => {
+      const policy = await modelPolicy.assertAllowed(provider, model);
+      signal.throwIfAborted();
+      return { defaults: await saveDefaults(store, provider, model, limitsFor(policy, provider, model), draft_id, defaults) };
+    });
+  }
+
+  manage(input: Omit<Change,'action'> & { action: Change['action'] | 'organize' | 'save_defaults'; edit?: unknown; preference?: Preference }, signal: AbortSignal) {
     if (input.key !== this.listKey) throw Error('Invalid history key');
+    if (input.action === 'save_defaults') {
+      if (!input.preference || input.edit || input.token || input.task) throw Error('Invalid preferences');
+      return this.savePreference(input.preference, signal);
+    }
+    if (input.preference) throw Error('Unexpected preferences');
     if (input.action === 'organize') {
       if (input.task || input.token || !input.edit) throw Error('Invalid edit');
       return organize(this.manager.store, input.edit, signal);
@@ -81,6 +125,12 @@ export class Replay {
   async handle(input: ReplayEvent, signal: AbortSignal) {
     signal.throwIfAborted();
     const { action, task, key, index, offset } = input;
+    if (action === 'model_defaults') {
+      if (key !== this.listKey || task || index !== undefined || offset !== undefined || input.pages || input.section)
+        throw Error('Invalid settings request');
+      return this.defaults(input.selection);
+    }
+    if (input.selection) throw Error('Unexpected model selection');
     if (action === 'list') return this.list(signal, input.section, offset);
     if (!task || !key) throw new Error(ui('请重新选择会话。', 'Select the conversation again.'));
     if (action === 'location') {

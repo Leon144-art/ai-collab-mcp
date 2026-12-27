@@ -6,6 +6,8 @@ In an Antigravity App that supports standalone entrypoints, choose **Plugins →
 
 Inline chat cards and the replay page share [answer formatting and display settings](reference.md#attaching-and-display). After reloading an updated MCP server, reopen the replay page to render math formulas in historical answers.
 
+Use **Settings → [Model defaults](reference.md#context-and-permissions)** in history or the side pane’s directory to configure a platform and model before starting a conversation.
+
 ## Follow a collaboration in the side pane
 
 On a host advertising `aux_pane`, look for **Collaboration panel** in the side pane menu. Select a public conversation, then choose **Connect live**. Browsing alone starts no subscription. Once connected, the pane uses the live card’s sync, stop, approval and interjection rules. Messages can go only to that conversation’s recipient. A separate tab cannot reliably identify the original initiating chat.

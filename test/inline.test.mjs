@@ -578,6 +578,25 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(idle.document.getElementById('turns').children.length, 2);
   assert.equal(idle.timers.size, 1);
 
+  // Repeated host bindings, placement changes and overlapping deltas must
+  // share this card's wait and leave a single copy of the reply.
+  const delta={...done,id:next,round:2,previous:original.task,revision:'r5',status:'running',delta:6,text:'!',total:7};
+  for(let i=0;i<2;i++){
+    tick();
+    const sent=idle.sent.length;
+    idle.deliver({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{_meta:{card:original}}});
+    placement({placement:'panel'});
+    track.click();track.click();
+    assert.equal(idle.sent.length,sent);
+    assert.equal(idle.sent.at(-1).params.arguments.task,next);
+    await respond(delta);
+    assert.equal(idle.timers.size,1);
+  }
+  const replies=idle.document.querySelectorAll('#turns .body');
+  assert.equal(replies.length,2);
+  assert.equal(replies[1].textContent.trim(),'answer!');
+  assert.ok(!idle.sent.some(m=>m.params?.name==='inline_message'));
+
   // Teardown while a sync RPC is in-flight ignores the late response and stops polling.
   const inflight = boot();
   inflight.deliver({ jsonrpc: '2.0', id: 1, result: { hostCapabilities: {}, hostContext: { theme: 'light' } } });
@@ -668,7 +687,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],
     nextDomains:[],domains:[],context:'clean'};
   const pref=boot({});
-  pref.context.showPermissions({id:'p1',permissions:{...scope,defaults:{
+  pref.context.showPermissions({id:'p1',permissions:{...scope,current:['web_fetch'],defaults:{
     model:'fixture',available:['web_fetch'],tools:[],scope:'session'
   }}});
   const section=pref.document.querySelector('#model-settings');
@@ -681,6 +700,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   editor.open=true;editor.ontoggle();
   assert.equal(editor.querySelector('[name=permission_scope]').value,'session');
   assert.ok(editor.querySelector('[name=web_fetch]').checked);
+  assert.match(editor.querySelector('.scope-note').textContent,/沿用会话权限/);
   pref.context.showPermissions({id:'p2',permissions:{...scope,defaults:undefined}});
   assert.ok(pref.document.querySelector('#model-tab').hidden);
   assert.equal(section.childElementCount,0);
@@ -692,6 +712,8 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   assert.equal(changes(),null);
   assert.equal(details.querySelector('[name=access]').value,'read-only');
   assert.equal(details.querySelector('[name=permission_scope]').value,'turn');
+  assert.ok(details.querySelector('.scope button').hidden);
+  assert.match(details.querySelector('.scope-note').textContent,/下一轮恢复.*网页读取开启/);
   assert.equal(details.querySelector('[name=approval_mode]'),null);
   assert.match(details.querySelector('.why').textContent,/不支持/);
   assert.equal(details.querySelector('[name=web_fetch]').getAttribute('role'),'switch');
@@ -703,6 +725,12 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   shell.checked=true;
   details.querySelector('#choices').oninput({target:shell});
   assert.deepEqual(changes().capabilities,['web_fetch','shell']);
+  assert.equal(details.querySelector('.scope button').hidden,false);
+  assert.match(details.querySelector('.scope-note').textContent,/下一轮结束后恢复.*命令执行关闭/);
+  assert.doesNotMatch(details.querySelector('.scope-note').textContent,/网页读取/);
+  edit.context.showPermissions({id:'temp',permissions:{...scope,current:['web_fetch','shell']}});
+  assert.ok(details.querySelector('.scope button').hidden);
+  assert.match(details.querySelector('.scope-note').textContent,/下一轮恢复.*命令执行关闭/);
   edit.context.showPermissions({id:'t2',permissions:{...scope,provider:'claude',approval:{live:'tool_prompts',auto:'classifier'},mode:'deny',currentMode:'deny'}});
   assert.equal(changes(),null);
   const policy=details.querySelector('[name=approval_mode]');

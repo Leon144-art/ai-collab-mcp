@@ -15,7 +15,7 @@ import { active, canPrompt, inlineIdleMs, type Settings, type Task, type TaskVie
 import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds, type Provider } from './platforms.js';
 import { ModelConfiguration } from './model-config.js';
 import { effortPattern } from './effort.js';
-import { limitsFor, ModelPolicy } from './model-policy.js';
+import { allowedModels, limitsFor, ModelPolicy } from './model-policy.js';
 import { reviewsOutsideSandbox } from './task-capabilities.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
@@ -167,7 +167,7 @@ export class Manager {
     if (!policy.valid || !policy.enabled) return { enabled: false, error: policy.error ?? 'Collaboration is disabled.' };
     const providers = recipient ? [recipient] : providerIds;
     return { enabled: true, targets: await Promise.all(providers.map(async provider => {
-      const allowed = Object.entries(policy.models[provider] ?? {}).filter(([, enabled]) => enabled).map(([id]) => id);
+      const allowed = allowedModels(policy, provider);
       const restricted = policy.limits
         ? { limits: Object.fromEntries(allowed.map(id => [id, limitsFor(policy, provider, id)])) } : {};
       if (!discover) return { provider, allowed, ...restricted };

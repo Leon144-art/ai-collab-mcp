@@ -6,12 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { CardApprovals } from './card-approvals.js';
 import { cardResource } from './card-resource.js';
 import { z } from 'zod';
+import { providerIds } from './platforms.js';
 import { defaultsSchema } from './permission-defaults.js';
 import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v20' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v21' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -104,7 +105,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
     const annotations = { readOnlyHint: true, openWorldHint: false };
     if (global) {
-      const resourceUri = 'ui://ai-collab/replay-v11' + suffix + '.html';
+      const resourceUri = 'ui://ai-collab/replay-v12' + suffix + '.html';
       const title = ui('协作回看', 'Collaboration history');
       server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
         manager.checkChild();
@@ -127,7 +128,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     }
     if (pane) {
       // Antigravity treats entrypoint tools as non-inline. Never add one to show_collaboration.
-      const resourceUri = 'ui://ai-collab/pane-v3' + suffix + '.html';
+      const resourceUri = 'ui://ai-collab/pane-v4' + suffix + '.html';
       const title = ui('协作面板', 'Collaboration panel');
       const session = randomUUID();
       server.registerResource('collaboration-pane', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
@@ -181,10 +182,12 @@ export function registerInline(server: McpServer, manager: Manager) {
         return reply({ opened: true });
       } catch { return reply(ui('无法在编辑器中打开该位置。', 'Could not open this location in the editor.'), true); }
     }));
+    const selection = z.strictObject({ provider: z.enum(providerIds), model: z.string().min(1).max(100) });
     server.registerTool('replay_manage', {
       description: 'Sidebar history controls only. Never call from a model.',
       inputSchema: z.strictObject({
-        action: z.enum(['archive', 'unarchive', 'trash', 'restore', 'purge', 'empty', 'confirm', 'organize']),
+        action: z.enum(['archive', 'unarchive', 'trash', 'restore', 'purge', 'empty', 'confirm', 'organize', 'save_defaults']),
+        preference: selection.extend({ draft_id: uuid.optional(), defaults: defaultsSchema }).optional(),
         edit: z.strictObject({
           action: z.enum(['create_project','rename_project','remove_project','rename','favorite','move']),
           task: uuid.optional(), target: uuid.optional(), project: z.string().max(36).optional(),
@@ -199,6 +202,7 @@ export function registerInline(server: McpServer, manager: Manager) {
         const replay = await (await reader).manage(input, extra.signal);
         return { content: [{ type: 'text', text: ui('已处理回看请求。', 'Processed history request.') }], _meta: { replay } };
       } catch {
+        if (input.action === 'save_defaults') return reply(ui('未保存。请重新打开模型权限，核对最新设置和授权。', 'Not saved. Reopen Model defaults to check current settings and access.'), true);
         if (input.action === 'organize') return reply(ui('无法保存更改，请刷新列表并检查名称或项目。', 'Could not save. Refresh the list and check the name or project.'), true);
         return reply(ui('操作未完成。请刷新列表，确认会话已结束、无待发消息且记录完整。', 'Action incomplete. Refresh the list and check for active turns, pending messages or changed files.'), true);
       }
@@ -207,7 +211,8 @@ export function registerInline(server: McpServer, manager: Manager) {
       description: 'Internal read-only history navigation. Never call from a model.',
       inputSchema: z.strictObject({
         section: z.enum(['recent', 'archived', 'trash']).optional(),
-        action: z.enum(['list', 'open', 'location', ...eventSchema.shape.action.exclude(['sync']).options]),
+        action: z.enum(['list', 'open', 'location', 'model_defaults', ...eventSchema.shape.action.exclude(['sync']).options]),
+        selection: selection.optional(),
         task: uuid.optional(), key: uuid.optional(), index: eventSchema.shape.index, offset: eventSchema.shape.offset, pages: eventSchema.shape.pages,
       }), annotations, _meta: appOnly,
     }, (input, extra) => withLocale(extra._meta, async () => {
@@ -216,7 +221,10 @@ export function registerInline(server: McpServer, manager: Manager) {
         reader ??= import('./replay.js').then(({ Replay }) => new Replay(manager, !!editorRoot));
         const replay = await (await reader).handle(input, extra.signal);
         return { content: [{ type: 'text', text: ui('已读取协作回看数据。', 'Loaded collaboration history.') }], _meta: { replay } };
-      } catch (e) { return reply(diagnostic(e), true); }
+      } catch (e) {
+        if (input.action === 'model_defaults') return reply(ui('读取失败，请检查模型授权和本地偏好。', 'Unable to load settings. Check model access and local preferences.'), true);
+        return reply(diagnostic(e), true);
+      }
     }));
   };
   return show;

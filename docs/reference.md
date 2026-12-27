@@ -432,7 +432,13 @@ The table shows workspace access with `approval_mode: "deny"`. Supported new ses
 | `read-only` (default) | Official read-only sandbox, auto-approval off | `Read`, `Glob`, `Grep` (`restricted` / `dontAsk`) | Denies `write_file(*)`; no file-read allowlist | Native read-only profile, approvals disabled |
 | `workspace-write` | Official workspace-write sandbox, Auto off by default | Adds `Edit`, `Write` (`restricted` / `acceptEdits`) | `accept-edits`, keeping task tool limits | Unsupported |
 
-The gear on an interactive live card opens **Model defaults** for the current platform and resolved model ID. Choose supported web tools, optional Shell and the initial scope for **Next turn permissions**. Click **Save**. An existing conversation keeps its tools and saved changes. Refresh a second open card to pick up a new scope. History and read-only cards only show display settings.
+Open **Collaboration history → ⚙ Settings → Model defaults** in Codex or Antigravity. You can also use the gear in the Antigravity side pane’s history list. No conversation is required.
+
+1. Pick a **Platform** and **Model**. The list comes from enabled IDs in the local model policy. Opening it does not probe CLIs, check logins or search past sessions. A listed model may still be unavailable on this machine.
+2. Choose supported web tools and optional Shell for new collaborations. Under **Default duration for card edits**, choose the initial scope for later edits on live cards.
+3. Click **Save** or **Revert** before switching models. If another view saved first, reopen settings to read the latest values.
+
+An interactive live card opens the same editor for its current model. Refresh other open cards to pick up the new duration. Existing sessions and pending changes retain their permissions and scope. Read-only inline cards offer display settings only. History cannot send messages or approve requests.
 
 Defaults apply to new collaborations sharing the local MCP state directory. Native session attachments and continuations keep their own settings. Saving a preference never approves an action or edits model policy. Shell requests and enabling a web tool disabled in preferences still require confirmation. Provider and model restrictions always apply. Native Shell appears as built in where the client supplies it. Web switches control the tools listed below. They do not guarantee network isolation.
 
@@ -461,8 +467,9 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 On a writable live card, expand **Next turn permissions** to change workspace access, live approvals and tools. Select **Unavailable** to check connection limits. Changes save locally for the next public turn in this conversation. You can leave the message box empty. The current turn keeps its permissions.
 
-- **Next turn only** is initially selected unless you saved **Rest of session** for this model. Changing only the scope leaves permissions unchanged. Use **Undo** to clear a saved change before launch.
-- The next public continuation picks up the saved changes even when the initiating AI calls `continue_task`. Card choices take priority for the settings you changed. An explicit tool selection replaces the tool list, including web tools. Extra reads stay temporary.
+- With no edits, the panel shows which permissions carry over or return next turn. **Apply edits to** appears when you change workspace access, approvals, tools or Shell domains. **Next turn only** restores the previous session values afterward. **Rest of session** keeps this edit until changed. Extra read paths always expire after one turn.
+- For example, if web fetch is already on and you enable Shell for one turn, the following turn keeps web fetch and turns Shell back off. Choosing **Rest of session** for that edit keeps Shell on. To preselect this duration for future edits, save it under **Model defaults**. The initial preference is **Next turn only**. Use **Undo** to clear a pending edit before launch.
+- The next public continuation picks up the saved changes even when the initiating AI calls `continue_task`. Card choices take priority for the settings you changed. An explicit tool selection replaces the tool list, including web tools.
 - Saving never grants access. Expanded access still needs confirmation at launch. A stale confirmation cannot start a turn after you edit or undo the request. Refresh a stale card before editing again. The request survives a restart and stays pending if launch is declined. To switch to private chat or compact the session first, undo the request. Browsing history, syncing a note or steering the current turn leaves it untouched.
 
 - `access`, `capabilities`, `shell_network_domains` and `approval_mode` use `permission_scope`. For tool calls the default is `session`. Pass `"turn"` to restore the previous settings on the following turn. `web` and `read_paths` always last one turn. A session's context mode stays fixed.
@@ -612,7 +619,7 @@ Query `get_collaboration_guidance({"topic":"permissions","recipient":"…"})` fo
 
 For live updates, start without waiting for completion. Follow the returned display mode, attach with [show_collaboration](#show_collaboration), then wait with `get_task`. If the start call already waited for completion, the card opens on the recorded result.
 
-Open the gear on a live card or in the **Collaboration history** sidebar. **Display** is available even before you select a conversation. Esc or × closes settings. Display preferences stay local to the client when it allows `localStorage`. [Model defaults](#context-and-permissions) are stored separately by the MCP server. Opening settings makes no model request.
+Open the gear on a live card or in the **Collaboration history** sidebar. History offers **Display** and **Model defaults** before you select a conversation. Esc or × closes settings. Display preferences stay local to the client when it allows `localStorage`. [Model defaults](#context-and-permissions) are stored separately by the MCP server. Opening settings makes no model request.
 
 - **Appearance** defaults to **Follow client**. If client colors are missing or hard to read, the view uses light or dark grayscale until a usable pair arrives. Manual choices, including **Grayscale**, take precedence. White, Mist, Slate and Black stay fixed. Moss, Blue, Amber and Iris adapt to light and dark mode.
 - **Reading → Expand prompts by default** starts off. Changing it updates loaded public prompts and future turns. A prompt you collapse manually stays collapsed during live updates. Open **Request details** for the full text of a long prompt. Private content stays hidden.
@@ -735,7 +742,7 @@ These tools serve MCP Apps and the host. A model requests an inline card through
 | Surface | Tools | Availability |
 | --- | --- | --- |
 | Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
-| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records and locations. `replay_manage` handles projects, labels, archive and trash. | Global view in Codex and Antigravity. The pane also uses the two history controls. |
+| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records, locations and model defaults. `replay_manage` saves model defaults and handles projects, labels, archive and trash. | Global view in Codex and Antigravity. The pane also uses the two history controls. |
 | Side pane | `pane_collaboration` opens the picker. `pane_connection` connects or disconnects one live card. | Antigravity with `aux_pane`. |
 | File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
 

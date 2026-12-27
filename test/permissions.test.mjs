@@ -141,6 +141,19 @@ test('session grants survive temporary restrictions, explicit widening prompts o
   assert.match(permissionMessage(['native_context','workspace-write'],changed,'turn'),/会话 · 原生上下文.*\n本轮 · 允许工作区写入/);
 });
 
+test('temporary Shell restores session tools, while session edits persist across later overrides',()=>{
+  const launch=(options,parent)=>launchPermissions('antigravity',options,parent);
+  const base=launch({capabilities:['web_fetch']});
+  const both=['web_fetch','shell'];
+  const once=launch({permission_scope:'turn',capabilities:both},base);
+  assert.deepEqual(once.capabilities,both);
+  assert.deepEqual(launch({},once),base);
+  const keep=launch({permission_scope:'session',capabilities:both},base);
+  assert.deepEqual(launch({},keep).capabilities,both);
+  const pause=launch({permission_scope:'turn',capabilities:['web_fetch']},keep);
+  assert.deepEqual(launch({},pause),keep);
+});
+
 test('Claude stdio approval keeps restrictions and grants only this tool input, no session rules',async()=>{
   const task={provider:'claude',cwd:'/tmp',approvalMode:'review',access:'workspace-write',contextMode:'clean',prompt:'example'};
   const cli=invocation(task,{claudeBin:'claude'});

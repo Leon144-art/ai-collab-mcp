@@ -129,14 +129,15 @@ try {
     if (!card.includes(marker)) throw new Error('Missing card slot ' + marker);
   }
   await writeFile(join(staging, 'card-renderer.json'), JSON.stringify(slots));
-  const [navigation, client, organizer, motion, pane, viewer, composer, panel] = await Promise.all(
-    ['replay.html', 'replay-client.js', 'replay-organizer.js', 'replay-motion.js', 'replay-pane.js', 'viewer.html', 'composer.html', 'session-panel.html']
+  const [navigation, client, organizer, motion, defaults, pane, viewer, composer, panel] = await Promise.all(
+    ['replay.html', 'replay-client.js', 'replay-organizer.js', 'replay-motion.js', 'replay-defaults.js', 'replay-pane.js', 'viewer.html', 'composer.html', 'session-panel.html']
       .map(file => readFile(join(root, 'src', file), 'utf8')));
   const bootstrap = await readFile(join(root, 'src/card-locale.js'), 'utf8');
   const live = injectGrace(card);
   // History shares the renderer but never loads the live permission editor.
   // Strip the marked CSS and JS before localization and minification.
-  const reader = client.replace('/* replay-organizer */',()=>organizer).replace('/* replay-motion */',()=>motion);
+  const reader = client.replace('/* replay-organizer */',()=>organizer).replace('/* replay-motion */',()=>motion)
+    .replace('/* replay-defaults */',()=>defaults);
   const withNavigation = (template,script) => template.replace('<!-- replay-navigation -->', () => navigation)
     .replace('/* replay-client */', () => safeInlineScript(script));
   const history = withNavigation(live.replace(/\/\* live-permissions \*\/[\s\S]*?\/\* end-permissions \*\//g, ''),reader);

@@ -14,6 +14,7 @@ replay=(()=>{
     return r._meta.replay;
   }
   const manage=args=>call({key:listKey,...args},'replay_manage');
+  /* replay-defaults */
   function highlight(){
     for(const b of list.querySelectorAll('.history-open'))b.setAttribute('aria-current',String(b.value===selected));
   }
@@ -308,6 +309,7 @@ replay=(()=>{
     selectTab();
     empty.textContent=section==='trash'?ui('从菜单恢复会话，或永久删除本地记录。','Use the menu to restore a conversation or delete it permanently.'):initial;
     if(data){
+      if(!listKey)historySettings();
       listKey=data.key;cursor=data.next;more.hidden=!cursor;
       if(!append)items.clear();
       for(const item of data.items)items.set(item.id,item);
@@ -359,6 +361,10 @@ replay=(()=>{
       };
       lookup.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)openButton.click()};
       void load(()=>catalog(section),true);
+    },
+    closeDefaults(){
+      settingsPage(false);
+      $('#model-settings').replaceChildren();
     },
     fail(message){status.textContent=message},
     read(action,args){return call({action,key:card.key,task:card.task,...args})},

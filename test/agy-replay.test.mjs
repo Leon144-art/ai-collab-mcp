@@ -14,6 +14,7 @@ const apps = 'io.modelcontextprotocol/ui';
 const codex = 'codex-mcp-client';
 async function connect(t, extensions, child = false, name = 'replay-fixture', editor = false, locale = 'zh-CN') {
   const dir = await mkdtemp(join(tmpdir(), 'collab-replay-'));
+  const policy = join(dir, 'model-policy.json');
   const workspace = join(dir, 'workspace');
   const bin = join(dir, 'bin');
   const log = join(dir, 'opened');
@@ -24,7 +25,7 @@ async function connect(t, extensions, child = false, name = 'replay-fixture', ed
   const client = new Client({ name, version: '1' }, { capabilities: { extensions } });
   t.after(async () => { await client.close(); await rm(dir, { recursive: true, force: true }); });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('dist/server.js')],
-    env: { AI_COLLAB_LOCALE: locale, AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0',
+    env: { AI_COLLAB_MODEL_POLICY_FILE: policy, AI_COLLAB_LOCALE: locale, AI_COLLAB_STATE_DIR: dir, AI_COLLAB_HISTORY_SCOPE: 'fixture', AI_COLLAB_CHILD: child ? '1' : '0',
       ...(editor ? { PATH: bin, TEST_OPEN_LOG: log, AI_COLLAB_VSCODE_ROOT: workspace } : {}) } }));
   const call = (name, args) => client.callTool({ name, arguments: args });
   const event = async args => {
@@ -33,7 +34,7 @@ async function connect(t, extensions, child = false, name = 'replay-fixture', ed
     assert.deepEqual(result.content, [{ type: 'text', text: '已读取协作回看数据。' }]);
     return result._meta.replay;
   };
-  return { dir: join(dir, '.scopes', 'scope-fixture'), client, call, event, workspace, log };
+  return { dir: join(dir, '.scopes', 'scope-fixture'), client, call, event, workspace, log, policy };
 }
 const globalUI = { [apps]: {}, [agy]: { entrypoints: ['aux_pane', 'global', 'file'] } };
 
@@ -97,6 +98,58 @@ test('Codex discovers app-only history without extensions and opens public turns
     assert.ok((await call('inline_message', { key: card.key, task: card.task, action: 'send', prompt: 'denied' })).isError);
   }
   assert.ok((await call('replay_event', { action: 'open', key: list.key, task: ids[2] })).isError);
+});
+
+test('history defaults work before any conversation and isolate providers, policy and revisions', async t => {
+  const {dir,policy,event,call}=await connect(t,undefined,false,codex);
+  const {key,items}=await event({action:'list'});
+  assert.deepEqual(items,[]);
+  const selection={provider:'antigravity',model:'same'};
+  const query={action:'model_defaults',key};
+  const read=target=>event({...query,selection:target});
+  const save=(preference,extra)=>call('replay_manage',{key,action:'save_defaults',preference,...extra});
+  const access={version:1,enabled:true,models:{codex:{same:true,hidden:false},
+    antigravity:{same:true,second:true},dsh:{fixed:true}}};
+  const set=value=>writeFile(policy,JSON.stringify({...access,...value}));
+  await set({enabled:false});
+  assert.deepEqual((await read()).targets,[]);
+  await set({});
+  const first=await read();
+  assert.deepEqual(first.targets,[{provider:'codex',models:['same']},
+    {provider:'antigravity',models:['same','second']},{provider:'dsh',models:['fixed']}]);
+  assert.equal(first.nativeShell,true);
+  assert.deepEqual(first.defaults.available,['web_search']);
+  const bad={provider:'codex',model:'hidden'};
+  const fixed={provider:'dsh',model:'fixed'};
+  assert.equal((await read(fixed)).defaults,undefined);
+  for(const args of [{key:randomUUID()},{selection:bad},{task:randomUUID()}])
+    assert.ok((await call('replay_event',{...query,...args})).isError);
+  const preference={...selection,defaults:{permission_scope:'session',shell:true,web_fetch:false}};
+  for(const change of [bad,fixed,{defaults:{approval_mode:'auto'}},{defaults:{access:'workspace-write'}},
+    {defaults:{web_search:true}},{provider:'codex',defaults:{shell:true}}])
+    assert.ok((await save({...preference,...change})).isError);
+  for(const extra of [{task:randomUUID()},{key:randomUUID()},{action:'archive'}])
+    assert.ok((await save(preference,extra)).isError);
+  const response=await save(preference);
+  assert.ok(!response.isError);
+  assert.ok(!JSON.stringify(response.content).includes('shell'));
+  const {id}=response._meta.replay.defaults;
+  assert.ok((await save(preference)).isError);
+  const current=await read(selection);
+  assert.equal(current.targets,undefined);
+  assert.equal(current.defaults.scope,'session');
+  assert.deepEqual(current.defaults.tools,['shell']);
+  assert.deepEqual((await read()).defaults,first.defaults);
+  assert.equal((await read({...selection,model:'second'})).defaults.id,undefined);
+  assert.equal((await readdir(join(dir,'.model-defaults-v1'))).length,1);
+  await set({limits:{global:{shell:false}}});
+  assert.deepEqual((await read(selection)).defaults.available,['web_fetch']);
+  assert.ok((await save({...preference,draft_id:id})).isError);
+  await set({enabled:false});
+  assert.ok((await save({...preference,draft_id:id})).isError);
+  assert.ok((await call('replay_event',{...query,selection})).isError);
+  await set({});
+  assert.equal((await read(selection)).defaults.id,id);
 });
 
 test('opt-in editor only opens existing cited files inside the public turn workspace', { skip: process.platform === 'win32' }, async t => {
@@ -198,7 +251,8 @@ test('replay scans only recent candidates, respects scope and isolates private c
 });
 
 for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected record, ignores card notifications and stays idle (${lang})`, async t => {
-  const { client, dir, call } = await connect(t, globalUI, false, 'replay-fixture', false, lang);
+  const { client, dir, call, policy } = await connect(t, globalUI, false, 'replay-fixture', false, lang);
+  await writeFile(policy,JSON.stringify({version:1,enabled:true,models:{codex:{alpha:true,beta:true},claude:{gamma:true}}}));
   const root = randomUUID();
   await record(dir, root, { sessionName: '<b>标题</b>', result: '**完成**，频率 $f_{N/4}$ 与 `$x$`', interjections: [{ source: 'card', prompt: '补充要求' }] });
   await mkdir(join(dir, 'conversations'));
@@ -216,7 +270,8 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   assert.ok(card.includes(lang === 'en' ? 'Add a note or correction' : '补充或纠正本次讨论'));
   const resource = (await client.readResource({ uri })).contents[0];
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
-  assert.doesNotMatch(resource.text,/permission_scope/);
+  assert.match(resource.text,/save_defaults/);
+  assert.doesNotMatch(resource.text,/approval_mode|read_paths/);
   const { document, Event } = parseHTML(resource.text);
   assert.equal(document.documentElement.lang, lang);
   assert.equal(document.querySelector('#library h1').textContent, replay.title);
@@ -231,13 +286,14 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   const answer = async action => {
     const msg = sent.shift();
     assert.equal(msg.method, 'tools/call');
-    assert.equal(msg.params.name, 'replay_event');
+    assert.equal(msg.params.name, action==='save_defaults'?'replay_manage':'replay_event');
     assert.equal(msg.params.arguments.action, action);
     deliver({ id: msg.id, result: await call(msg.params.name, msg.params.arguments) });
     await flush();
   };
   runInNewContext(document.querySelector('script').textContent, {
-    document, parent, addEventListener(type, fn) { if (type === 'message') receive = fn; },
+    document, parent, innerWidth:390,innerHeight:640,removeEventListener(){},
+    addEventListener(type, fn) { if (type === 'message') receive = fn; },
     setTimeout(fn) { timers.set(++timer, fn); return timer; }, clearTimeout(id) { timers.delete(id); },
     matchMedia: () => ({ matches: true, addEventListener() {} }),
   });
@@ -274,8 +330,36 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   assert.deepEqual(sent,[]);
   const settings = document.querySelector('#library-title #palette');
   settings.click();
-  assert.equal(document.querySelector('#library #tones').hidden, false);
+  const find=selector=>document.querySelector(selector);
+  assert.equal(find('#library #tones').hidden, false);
+  assert.deepEqual(sent,[]);
+  find('#model-tab').click();
+  await answer('model_defaults');
+  const pick=(id,i)=>{
+    const trigger=find(id);
+    trigger.getBoundingClientRect=()=>({top:80,bottom:115,right:295});
+    trigger.click();
+    find('#tones #pick-menu').children[i].click();
+    assert.equal(find('#tones').hidden,false);
+  };
+  pick('#default-model',1);
+  assert.equal(sent[0].params.arguments.selection.model,'beta');
+  await answer('model_defaults');
+  pick('#default-platform',1);
+  await answer('model_defaults');
+  assert.equal(find('#default-model').title,'gamma');
+  find('#model-settings .scope-options').lastElementChild.click();
+  assert.ok(find('#default-model').disabled);
+  find('#model-settings .revert').click();
+  assert.equal(find('#default-model').disabled,false);
+  find('#model-settings .scope-options').lastElementChild.click();
+  find('#model-settings .save-row').lastElementChild.click();
+  assert.equal(sent[0].params.arguments.preference.defaults.permission_scope,'session');
+  await answer('save_defaults');
+  assert.equal(find('#model-settings .save-row span').textContent,lang==='en'?'Saved':'已保存');
   settings.click();
+  assert.equal(find('#model-settings').childElementCount,0);
+  assert.deepEqual(sent,[]);
   const lookup = document.getElementById('lookup-id');
   lookup.value = 'draft';
   deliver({ method: 'ui/notifications/tool-result', params: { _meta: { card: { key: randomUUID(), task: root } } } });
