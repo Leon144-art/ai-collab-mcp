@@ -33,6 +33,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Viewing & Replay
 
+- Permission and routing menus follow the card theme and close on a second click, outside click or Escape. Row highlights leave space around icons and arrows.
 - A drag preview follows the pointer and the destination stays highlighted until the move is saved. Drag near a list edge to scroll or press Escape to cancel. Tab changes, project folders and tool details now transition more smoothly. The side pane keeps the read-only view visible until the first live update arrives.
 - **0.4.0** adds [Projects](docs/reference.md#collaboration-history), which groups loaded conversations by workspace. Drag or use the menu to move them. Search, favorites, local titles and copyable IDs and paths are available in history. Switching tabs slides the underline unless motion is reduced. A divider separates delivery hints from the live message field.
 - Hosts advertising Antigravity’s `aux_pane` can offer a separate [Collaboration panel](docs/antigravity-replay.md). Choose a conversation, then connect live on demand. The global reader stays read-only for messages. Reload the server and reopen the view. No history migration or new permissions are required.

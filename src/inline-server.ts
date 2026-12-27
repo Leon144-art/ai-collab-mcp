@@ -10,7 +10,7 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v18' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v19' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -126,7 +126,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     }
     if (pane) {
       // Antigravity treats entrypoint tools as non-inline. Never add one to show_collaboration.
-      const resourceUri = 'ui://ai-collab/pane-v1' + suffix + '.html';
+      const resourceUri = 'ui://ai-collab/pane-v2' + suffix + '.html';
       const title = ui('协作面板', 'Collaboration panel');
       const session = randomUUID();
       server.registerResource('collaboration-pane', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {

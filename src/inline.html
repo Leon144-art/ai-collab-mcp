@@ -163,7 +163,8 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #editor{border-radius:0 0 15px 15px;margin:23px calc(-1 * var(--pad)) -26px;padding:17px var(--pad) 24px;background:color-mix(in srgb,var(--accent) 4.5%,var(--paper));border-top:1px solid var(--hair)}
 #editor:has(#route[hidden] ~ form[hidden]):has(#receipt:empty):has(#note:empty):has(#withdraw[hidden]){display:none}
 /* live-permissions */
-#permissions{margin:8px 0;overflow-wrap:anywhere;font-size:12.5px}
+#permissions{--inset:10px;margin:8px calc(-1 * var(--inset));overflow-wrap:anywhere;font-size:12.5px}
+#permissions>summary,#permissions>p{margin-inline:var(--inset)}
 #permissions>summary{min-height:30px;gap:9px}
 #permissions>summary span{margin-left:auto;text-align:right;white-space:normal;max-width:62%}
 #permissions.changed:not([open])>summary span{color:var(--accent)}
@@ -176,16 +177,17 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
   #permissions:is([open],.changed)>summary :is(small,span){grid-row:2;grid-column:1/-1;margin:0;max-width:none;text-align:left;font-weight:400;text-wrap:pretty}
 }
 #permissions small,#permissions p{color:var(--muted);font-size:12px;line-height:1.5}
-#permissions p{margin:3px 0 7px}
+#permissions p{margin-block:3px 7px}
 #permissions p:empty{display:none}
-#choices{margin:4px 0 0;max-height:min(50dvh,350px);overflow:auto;scrollbar-width:thin;scroll-padding:5px}
-#choices>label,#choices summary{min-height:36px;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;white-space:normal;cursor:pointer;color:var(--ink);font:inherit}
+#choices{margin:4px 0 0;padding-inline:var(--inset);max-height:min(50dvh,350px);overflow:auto;scrollbar-width:thin;scroll-padding:5px}
+#choices>label,#choices .pick,#choices summary{margin-inline:calc(-1 * var(--inset));padding-inline:var(--inset);min-height:36px;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;white-space:normal;cursor:pointer;color:var(--ink);font:inherit}
 #choices svg{width:16px;height:16px;color:var(--muted)}
 #choices label:focus-within{outline:none}
-#choices label:has(:focus-visible),#choices summary:focus-visible,#choices textarea:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:6px}
+#choices .pick:focus-visible,#choices label:has(:focus-visible),#choices summary:focus-visible,#choices textarea:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:6px}
 #choices .choice{justify-self:end;max-width:47vw;font-weight:450;text-align:right;line-height:1.4}
-#choices label:hover,#choices summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:6px}
-#choices select:disabled{cursor:default}
+#choices label:hover,#choices .pick:is(:hover,[aria-expanded=true]),#choices summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:6px}
+#choices .pick{width:calc(100% + 2 * var(--inset));text-align:left;border-radius:6px}
+#choices .pick[aria-expanded=true] .choice{color:var(--accent)}
 #choices label:has(>:disabled),#choices[inert]{opacity:.55;cursor:default}
 #choices .scope{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);min-height:41px}
 #choices .why summary:after{display:none}
@@ -208,7 +210,22 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
 .choice span{white-space:normal;overflow-wrap:anywhere}
-#editor select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#route>div{min-width:0}
+#route button{display:flex;align-items:baseline;gap:7px;max-width:100%;text-align:left}
+#route .choice{align-items:center}
+.pick[aria-expanded=true] .choice:after{transform:translateY(1px) rotate(225deg)}
+#pick-menu{position:fixed;z-index:12;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;width:max-content;min-width:min(192px,calc(100vw - 20px));max-width:min(310px,calc(100vw - 20px));
+  background:color-mix(in srgb,var(--paper) 97%,var(--ink));color:var(--ink);border-radius:11px;padding:5px;
+  box-shadow:0 0 0 1px var(--hair),0 3px 8px #0001,0 10px 28px #0002;font-size:12.5px;line-height:1.4}
+#pick-menu button{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;min-height:33px;
+  text-align:left;padding:7px 11px;border-radius:7px;overflow-wrap:anywhere}
+#pick-menu button[aria-checked=true]{font-weight:550;color:var(--accent)}
+#pick-menu button[aria-checked=true]:after{content:"";flex:none;width:5px;height:9px;margin:-3px 3px 0 1px;
+  transform:rotate(45deg);border:solid currentColor;border-width:0 1.7px 1.7px 0}
+#pick-menu button:is(:enabled:hover,:focus-visible){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+#pick-menu button:focus-visible{outline:1px solid var(--hair);outline-offset:-1px}
+@media(prefers-reduced-motion:no-preference){.pick .choice:after{transition:transform .16s ease}}
 form{gap:12px;margin-top:12px;align-items:flex-end}
 textarea{font-size:14px;line-height:22px;flex:1;min-width:0;resize:none;height:34px;max-height:118px;padding:6px 0}
 textarea:focus-visible{outline:none}textarea::placeholder{color:var(--muted)}
@@ -321,8 +338,8 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
 </div>
 <section id="editor">
   <div id="route" hidden>
-    <label>{{发给|To}}<span class="choice" aria-hidden="true"><span></span></span><select id="to"><option value="ab">{{双方|Both}}</option><option value="a">{{发起方|Initiator}}</option><option value="b">{{接收方|Recipient}}</option></select></label>
-    <label>{{回答|Reply}}<span class="choice" aria-hidden="true"><span></span></span><select id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></label>
+    <div><button class="pick">{{发给|To}}<span class="choice"><span></span></span></button><select hidden id="to"><option value="ab">{{双方|Both}}</option><option value="a">{{发起方|Initiator}}</option><option value="b">{{接收方|Recipient}}</option></select></div>
+    <div><button class="pick">{{回答|Reply}}<span class="choice"><span></span></span></button><select hidden id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></div>
   </div>
   <details id="permissions" hidden><summary>{{下轮权限|Next turn permissions}}<span></span><small></small></summary><p></p><div id="choices"></div></details>
   <form hidden>
@@ -440,8 +457,9 @@ function choose(value,save=false){
 let popup;
 function closePopup(panel,restore=false){
   if(!popup||popup.panel!==panel)return;
-  const {button}=popup;
+  const {button,cleanup}=popup;
   popup=undefined;
+  cleanup?.();
   panel.hidden=true;
   button.setAttribute('aria-expanded','false');
   if(restore)button.focus({preventScroll:true});
@@ -454,7 +472,7 @@ function togglePopup(panel,button,place){
   panel.hidden=false;
   button.setAttribute('aria-expanded','true');
   place?.();
-  (panel.querySelector('[aria-pressed=true]')||panel.firstElementChild).focus({preventScroll:true});
+  (panel.querySelector('[aria-pressed=true],[aria-checked=true]:not(:disabled)')||panel.querySelector('button:not(:disabled)')||panel.firstElementChild).focus({preventScroll:true});
 }
 function dismissPopup(e){
   if(popup&&!popup.panel.contains(e.target)&&!popup.button.contains(e.target))closePopup(popup.panel);
@@ -464,6 +482,64 @@ document.addEventListener('focusin',dismissPopup);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&popup)closePopup(popup.panel,true);
 });
+// Keep the native value and disable rules. Render the choices outside the scrolling editor.
+function closePicker(){
+  if(popup?.panel.id==='pick-menu')closePopup(popup.panel);
+}
+function bindPicker(control,label,change){
+  const button=control.previousElementSibling;
+  button.classList.add('pick');
+  button.setAttribute('aria-haspopup','menu');
+  button.setAttribute('aria-expanded','false');
+  button.onclick=()=>{
+    if(popup?.button===button){closePopup(popup.panel,true);return}
+    if(control.disabled||closed||button.closest('[inert]'))return;
+    const panel=node(document.body,'div');
+    panel.id='pick-menu';panel.hidden=true;
+    panel.setAttribute('role','menu');panel.setAttribute('aria-label',label);
+    button.setAttribute('aria-controls',panel.id);
+    for(const option of control.options){
+      const item=node(panel,'button',option.textContent);
+      item.type='button';item.disabled=option.disabled;item.tabIndex=-1;
+      item.setAttribute('role','menuitemradio');
+      item.setAttribute('aria-checked',String(option.value===control.value));
+      item.onclick=()=>{
+        if(popup?.panel!==panel||!button.isConnected||control.disabled||option.disabled)return;
+        closePopup(panel,true);
+        if(option.value!==control.value){control.value=option.value;change()}
+      };
+    }
+    panel.onkeydown=e=>{
+      if(e.key==='Tab'){closePopup(panel,true);return}
+      const options=[...panel.children].filter(o=>!o.disabled);
+      const i=options.indexOf(e.target),n=options.length;
+      const next={ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,Home:0,End:n-1}[e.key];
+      if(next===undefined)return;
+      e.preventDefault();options[next]?.focus({preventScroll:true});
+      options[next]?.scrollIntoView?.({block:'nearest'});
+    };
+    togglePopup(panel,button,()=>{
+      const r=button.getBoundingClientRect(),pad=10,gap=5;
+      const below=innerHeight-r.bottom-gap-pad,above=r.top-gap-pad;
+      const up=panel.offsetHeight>below&&above>below;
+      panel.style.maxHeight=Math.max(0,up?above:below)+'px';
+      panel.style.left=Math.max(pad,Math.min(r.right,innerWidth-pad)-panel.offsetWidth)+'px';
+      panel.style.top=(up?r.top-gap-panel.offsetHeight:r.bottom+gap)+'px';
+      appear(panel,up?'translateY(4px)':'translateY(-4px)');
+    });
+    const dismiss=e=>{if(e.type!=='scroll'||e.target===document||e.target.contains?.(button))closePopup(panel)};
+    popup.cleanup=()=>{
+      panel.remove();button.removeAttribute('aria-controls');
+      document.removeEventListener('scroll',dismiss,true);
+      removeEventListener('blur',dismiss);removeEventListener('resize',dismiss);
+    };
+    document.addEventListener('scroll',dismiss,true);
+    addEventListener('blur',dismiss);addEventListener('resize',dismiss);
+  };
+  button.onkeydown=e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();button.click()}
+  };
+}
 palette.onclick=()=>togglePopup(tones,palette);
 for(const [id,label,color] of colors){
   const button=node(swatches,'button',label);
@@ -627,6 +703,7 @@ function showApproval(next,task){
   const time=until.getHours()+':'+String(until.getMinutes()).padStart(2,'0')+':'+String(until.getSeconds()).padStart(2,'0');
   dialog.querySelector('time').textContent=ui(`${time} 前确认`,`Until ${time}`);
   deny.disabled=allow.disabled=false;
+  closePicker();
   if(!dialog.open)dialog.showModal();
   deny.focus({preventScroll:true});
   expiry=setTimeout(()=>{showApproval();wake()},Math.max(0,next.expires-Date.now()));
@@ -1323,13 +1400,15 @@ function permissionEditor(p,names,summary){
   }
   const menus=[];
   function menu(key,label,name,values,selected){
-    const line=row(choices,'label',key,label);
+    const container=node(choices,'div');
+    const line=row(container,'button',key,label);
     const value=node(line,'span','','choice');
-    value.setAttribute('aria-hidden','true');
-    const control=node(line,'select');
+    const control=node(container,'select');
+    control.hidden=true;
     control.name=name;
     for(const [id,text] of Object.entries(values))node(control,'option',text).value=id;
     control.value=selected;
+    bindPicker(control,label,()=>choices.oninput({target:control}));
     menus.push(()=>value.textContent=values[control.value]);
     return control;
   }
@@ -1408,6 +1487,7 @@ function permissionEditor(p,names,summary){
   };
 }
 function showPermissions(t) {
+  closePicker();
   choices.replaceChildren();choices.oninput=permissions.ontoggle=permissionChange=undefined;
   const p=t.permissions;
   preview={id:t.id,blocked:!p||p.blocked};
@@ -1460,11 +1540,12 @@ function updateRoute() {
   const steer=live&&current?.canSteer&&respond==='b';
   choices.inert=halting||sending||!!current?.pending||!!current?.busy;
   permissions.hidden=form.hidden||respond!=='b'||!!steer;
+  if(choices.inert||permissions.hidden&&choices.contains(popup?.button||null))closePicker();
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=halting||sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
     (respond==='b'&&!steer&&preview?.blocked);
   for(const select of [to,reply]){
-    const label=select.previousElementSibling.firstElementChild;
+    const label=select.previousElementSibling.querySelector('.choice span');
     const text=select.selectedOptions[0].textContent;
     if(label.textContent!==text)label.textContent=text;
   }
@@ -1506,6 +1587,8 @@ function updateRoute() {
   if(note.textContent!==status)note.textContent=status;
   grace?.update();
 }
+bindPicker(to,ui('发给','To'),()=>to.onchange());
+bindPicker(reply,ui('回答','Reply'),()=>reply.onchange());
 to.onchange=()=>{reply.value=to.value==='a'?'a':'b';updateRoute()};
 reply.onchange=updateRoute;
 async function tellHost(prompt,answer) {
@@ -1675,6 +1758,7 @@ function applyHostContext(ctx) {
   }
 }
 onTeardown=()=>{
+  closePicker();
   clearTimeout(expiry);
   grace?.reset();
   clearTimeout(timer);

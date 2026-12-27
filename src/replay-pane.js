@@ -48,6 +48,7 @@ pane=(()=>{
     editor.inert=true;
     $('#card').append(note);
     form.hidden=route.hidden=withdraw.hidden=stopTurn.hidden=true;
+    closePicker();
     preview=permissionChange=stopping=pressedTurn=undefined;
     permissions.open=false;choices.replaceChildren();
     receipt.textContent=input.value='';input.style.height='';
@@ -83,7 +84,7 @@ pane=(()=>{
       // into whichever unrelated conversation happens to be in the foreground.
       to.value='b';to.disabled=true;
       for(const o of to.options)if(o.value!=='b')o.disabled=true;
-      to.closest('label').hidden=true;
+      to.parentElement.hidden=true;
     }
   };
 })();
