@@ -64,7 +64,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 **支持实时审批的新会话默认启用手动审查**（`review`）。Antigravity 使用 ACP，Claude Code 使用交互式工具审批，Codex 在 App Server 通道上启用审查。在可信客户端用 `view: "inline"` 打开实时卡片即可处理申请。90 秒内未确认的卡片申请自动失效。已有会话沿用原审批方式和通道。
 
-展开「下轮权限」或让发起方 AI 申请调整。原生自动审查（`auto`）需要确认后才会启用。Antigravity 启用 Auto 时需关闭 Shell，Codex 需允许工作区写入。详见[原生审批方式与平台默认值](docs/zh-CN/reference.md#原生审批方式)。
+展开「下轮权限」或让发起方 AI 申请调整。原生自动审查（`auto`）需要确认后才会启用。Antigravity ACP 可同时启用 Auto、Shell 和网页读取。Codex App Server 和启用 Shell 的 Antigravity 均可从只读沙箱开始，Auto 仍可能批准额外写入和联网。详见[原生审批方式与平台默认值](docs/zh-CN/reference.md#原生审批方式)。
 
 新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
 

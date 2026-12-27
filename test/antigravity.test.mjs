@@ -86,7 +86,14 @@ test('antigravity shell and web_fetch capabilities enforce sandbox isolation and
   assert.ok(!fetchSettings.permissions.deny.includes('read_url(*)'));
   assert.ok(fetchSettings.permissions.deny.includes('command(*)'));
 
-  assert.throws(() => validateTaskCapabilities('antigravity', ['shell', 'web_fetch']), /cannot combine shell and web_fetch/);
+  const both = invocation({ provider: 'antigravity', cwd: '/tmp', prompt: 'inspect', access: 'read-only',
+    contextMode: 'clean', capabilities: ['shell', 'web_fetch'] }, settings);
+  assert.ok(both.args.includes('--sandbox'));
+  const combined = parsedSettings(both);
+  assert.deepEqual(combined.permissions.allow, ['read_url(*)']);
+  assert.ok(combined.permissions.deny.includes('write_file(*)'));
+  assert.ok(!combined.permissions.deny.includes('command(*)'));
+  assert.ok(!combined.permissions.deny.includes('read_url(*)'));
   assert.throws(() => invocation({ provider: 'antigravity', cwd: '/tmp', prompt: 'x', access: 'read-only', contextMode: 'clean', capabilities: ['web_search'] }, settings), /not integrated/);
   assert.throws(() => validateTaskCapabilities('antigravity', ['shell'], ['example.com']), /requires the Claude shell/);
   assert.equal(describeTaskCapability('antigravity', 'web_search').implementation, 'not_integrated');
@@ -291,7 +298,11 @@ test('antigravity headless end-to-end lifecycle: start, resume, usage, discovery
 
   // Single-use and compact are rejected cleanly before reservation
   await assert.rejects(manager.start({ provider: 'antigravity', cwd: root, prompt: 'one-shot', model: 'fixture-model', session_policy: 'single-use' }), /not integrated/);
-  await assert.rejects(manager.start({ provider: 'antigravity', cwd: root, prompt: 'both', model: 'fixture-model', capabilities: ['shell', 'web_fetch'] }), /cannot combine/);
+  const approval = manager.approvePermissions;
+  manager.approvePermissions = async () => { throw Error('online shell needs consent'); };
+  await assert.rejects(manager.start({ provider: 'antigravity', cwd: root, prompt: 'both', model: 'fixture-model',
+    capabilities: ['shell', 'web_fetch'] }), /online shell needs consent/);
+  manager.approvePermissions = approval;
 
   // Normal start + resume
   const headless = { provider:'antigravity', cwd:root, model:'fixture-model', inherit_model_config:false, approval_mode:'deny' };

@@ -424,13 +424,13 @@ New tasks enable each adapter's integrated web tools by default without instruct
 - Omit `web` and `capabilities` on `start_task` for default web tools; pass `web: false` or `web: true` for a single-turn override (restoring session defaults on the next turn).
 - On `continue_task`, omitting both options restores the session settings even after repeated overrides. For Claude, `web: false` also suspends inherited shell network domains for that turn. Supplying a nonempty domain list with `web: false` is rejected.
 - Pass explicit `capabilities` for persistent settings. `capabilities: []` clears optional tools and leaves Codex's built-in shell available. `["shell"]` alone enables no web tools. Do not pass `web` alongside explicit web capabilities.
-- On `agy`, the switch controls `read_url` only and does not guarantee disabling standalone `search_web`.
+- On `agy`, `read_url` controls both URL reads and sandboxed command networking. Turning it off does not guarantee that standalone `search_web` or commands approved outside the sandbox are offline.
 
 | Capability | Codex | Claude Code | Antigravity | DeepSeek Harness |
 | --- | --- | --- | --- | --- |
 | `web_search` | Enables `--search` (`web_search="disabled"` when off) | Enables and pre-authorizes native `WebSearch` | Standalone search toggle not integrated | Unsupported |
-| `web_fetch` | Not integrated (errors if requested) | Enables and pre-authorizes native `WebFetch` | Allows `read_url(*)`; cannot combine with `shell` | Unsupported |
-| `shell` | Built-in `exec` shell retains native sandbox | Enables `Bash` with mandatory native sandbox | Terminal sandbox, shell network denied, no `shell_network_domains` | Unsupported |
+| `web_fetch` | Not integrated (errors if requested) | Enables and pre-authorizes native `WebFetch` | Allows `read_url(*)`, including sandbox network access when Shell is enabled | Unsupported |
+| `shell` | Built-in `exec` shell retains native sandbox | Enables `Bash` with mandatory native sandbox | Starts sandboxed, offline without `web_fetch`. No `shell_network_domains` | Unsupported |
 
 Example enabling only Claude web search:
 
@@ -440,7 +440,7 @@ Example enabling only Claude web search:
 
 Enable `shell` when compilation or tests are needed (`access: "workspace-write"` if builds write to the workspace). Claude's `Bash` forbids unsandboxed retries; read-only `Bash` blocks workspace writes while permitting temp/runtime writes, and **its read scope is broader than restricted file tools**. Claude shell networking defaults to off; allow specific hosts via `shell_network_domains` (rejects bare `*`, accepts subdomains and ports like `["registry.npmjs.org", "*.example.com:443"]`). Only Claude with `shell` accepts a nonempty domain list. `WebSearch` and `WebFetch` grant no shell networking. Removing Claude `shell` clears inherited network domains. Query `get_collaboration_guidance({"recipient":"claude","capability":"shell"})` for capability details without spawning a CLI.
 
-Two concurrent write tasks in the same scope targeting the same or nested directories are rejected. Separate Git worktrees may run in parallel. This check cannot detect hard links across unrelated directories or prevent external edits. A read-only review can overlap with writes, so use a separate copy for a stable snapshot. Child workers inherit `AI_COLLAB_CHILD` and are blocked from calling any MCP tool on this server.
+Two concurrent write tasks in the same scope targeting the same or nested directories are rejected. This includes Codex App Server Auto and Antigravity Auto with Shell, even when starting read-only. Separate Git worktrees may run in parallel. This check cannot detect hard links across unrelated directories or prevent external edits. A read-only review can overlap with writes, so use a separate copy for a stable snapshot. Child workers inherit `AI_COLLAB_CHILD` and are blocked from calling any MCP tool on this server.
 
 ### Permission changes and live approval
 
@@ -462,10 +462,10 @@ A single confirmation covers the requested changes. For workspace writes, Auto o
 
 | Recipient and connection | Available modes | Live decisions |
 | --- | --- | --- |
-| Antigravity [ACP](https://antigravity.google/docs/ide/extensions/acp/) | `deny`, `review`, `auto` without Shell | Allow a single file read or a workspace edit when writes are enabled. Reject sandbox escapes and persistent grants. |
+| Antigravity [ACP](https://antigravity.google/docs/ide/extensions/acp/) | `deny`, `review`, `auto` | Confirm one file read, a workspace edit when writable, or a command that Auto escalates when Shell is enabled. No persistent grants. |
 | Antigravity [headless](https://antigravity.google/docs/cli/headless/) or terminal | `deny` | Request extra paths before a turn. No mid-turn approval or automatic retry. |
 | Claude Code [stdio](https://code.claude.com/docs/en/permission-modes) | `deny`, `review`, `auto` | Consider one enabled tool call at a time. Keep `--restricted`, the configured sandbox and MCP restrictions. Availability of the native classifier depends on the account and model. |
-| Codex [App Server](https://learn.chatgpt.com/docs/app-server#approvals) | `deny`, `review`, `auto` with workspace writes | Manual review accepts explicit local read paths for this turn only. Auto delegates decisions to the Codex reviewer. |
+| Codex [App Server](https://learn.chatgpt.com/docs/app-server#approvals) | `deny`, `review`, `auto` | Manual review accepts explicit local read paths for this turn only. Auto delegates decisions to the Codex reviewer. |
 | Codex exec and DeepSeek Harness | `deny` | No interactive approvals. DSH retains its read-only profile. |
 
 **Selection order.** For a new session, an explicit `approval_mode` wins over the owner's per-provider `approval_defaults`, followed by the project default. The owner can set `"approval_defaults": {"antigravity":"deny"}` at the top level of `model-policy.json` to keep new Antigravity sessions on the headless path. Each of `antigravity`, `claude` and `codex` is optional and accepts only `review` or `deny`. Upgrade all clients sharing the file before adding the field. Unsupported explicit modes fail before launch. The owner’s permission limits always apply.
@@ -474,14 +474,16 @@ A single confirmation covers the requested changes. For workspace writes, Auto o
 
 #### Codex auto-review
 
-Use a native resumable Codex session (`context_mode:"native"`, `session_policy:"resumable"`). Under **Next turn permissions**, set **Workspace** to **Read & write** and **Live approvals** to **Native auto-review**. The initiating model can request the same change with `access:"workspace-write"` and `approval_mode:"auto"`. For one turn only, select **Next turn only** or pass `permission_scope:"turn"`.
+In a native resumable session (`context_mode:"native"`, `session_policy:"resumable"`), choose **Next turn permissions → Live approvals → Native auto-review** or request `approval_mode:"auto"`. Keep **Workspace** set to **Read-only** to start in that sandbox. Select **Next turn only** or pass `permission_scope:"turn"` to limit the change to one turn.
 
-Codex starts in the workspace-write sandbox. The native reviewer may approve extra writes, commands outside the sandbox and network transfers without individual prompts, even when web search is off. An owner limit of `web_tools:false` blocks this mode. The bridge checks the effective sandbox, approval policy and `auto_review` reviewer before sending the prompt. Review events appear in tool details when the server emits them. To return to read-only, choose **Manual review** or **Deny requests**, then set **Workspace** to **Read-only**.
+The native reviewer may approve extra writes, commands outside the sandbox and network transfers without individual prompts, even when web search is off. An owner limit of `workspace_write:false` or `web_tools:false` blocks this mode. The bridge checks the effective sandbox, approval policy and `auto_review` reviewer before sending the prompt. Review events appear in tool details when the server emits them. To return to read-only, choose **Manual review** or **Deny requests**, then set **Workspace** to **Read-only**.
 
 #### Antigravity sessions
 
 - New Antigravity sessions use ACP by default on supported clients. A session-wide `deny` at launch selects headless mode. A first-turn-only `deny` keeps ACP when the following turn must restore `review`. An ACP conversation keeps its profile when switched to `deny`. Existing headless sessions, attached external sessions and `view: "native"` stay on their original path. Start a new session to use ACP. History is not imported automatically.
-- With `review` and `capabilities:["shell"]`, sandboxed commands can search directories. The bridge blocks command networking and rejects sandbox escapes. [Native Auto](https://antigravity.google/docs/sandbox/) can evaluate commands outside the sandbox, so the bridge rejects Auto with Shell. A macOS test on agy 1.6.3 verified a headless sandbox read and a denied workspace write. ACP separately rejected disabled commands and file writes and allowed an approved external read.
+- With `approval_mode:"review"` and `capabilities:["shell"]`, commands start offline in the sandbox. The bridge rejects requests to leave it. Adding `web_fetch` also enables network access for sandboxed commands. Enabling web tools alone leaves Shell off.
+- To request [Native Auto](https://antigravity.google/docs/sandbox/) with Shell and web access for one turn, pass `approval_mode:"auto"`, `capabilities:["shell","web_fetch"]` and `permission_scope:"turn"`. Auto can authorize commands outside the sandbox, including writes and network access, even with a read-only starting workspace or web tools off. Owner limits of `workspace_write:false`, `shell:false` or `web_tools:false` block Auto with Shell.
+- If ACP escalates a supported `run_command` request, the live card shows the actual command for a one-time decision. Commands already approved or denied by the native reviewer do not prompt. Missing or ambiguous one-time grants are rejected. Earlier tests on macOS with agy 1.6.3 verified a headless sandbox read, a denied workspace write and an approved external ACP read. In Auto, a sandboxed command reached a public URL and an explicit ask rule triggered an ACP request. Card decisions were verified by replaying that request.
 - Both connections accept `read_paths` for up to eight existing absolute paths per turn. On a card, enter one per line. Check the resolved targets before approving. Directory grants cover descendants, and the model gets the paths without a directory listing. Supply known filenames when Shell is off. These [rules](https://antigravity.google/docs/permissions/) add access and cannot narrow other native reads. Attach external sessions before requesting additional paths.
 - Only ACP creates a native profile under `<state>/.agy-acp/<conversation-id>/`. ACP uses its own settings directory in place of `AGY_CONFIG_DIR`. The worker rewrites the settings before each turn, confirms the original session on resume and checks the model, effort and mode before sending. Credentials are never copied by the bridge. Native history and logs remain separate from the MCP archive and deletion commands. Keep the profile to resume the conversation. Unsupported clients or missing profiles fail without starting a replacement session.
 

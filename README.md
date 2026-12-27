@@ -64,7 +64,7 @@ Reuse the recipient platform and model the user explicitly chose in the current 
 
 **New sessions default to manual review** (`review`) on supported connections. Antigravity uses ACP, Claude Code uses interactive tool prompts and Codex uses review on App Server. In a trusted client, open the live card with `view: "inline"` to handle requests. Unanswered card requests expire after 90 seconds. Existing sessions keep their approval mode and connection.
 
-Expand **Next turn permissions** or ask the initiating AI to request changes. Native `auto` requires confirmation. Antigravity Auto requires Shell off. Codex Auto requires workspace writes. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
+Expand **Next turn permissions** or ask the initiating AI to request changes. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
 
 New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
 

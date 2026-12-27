@@ -6,6 +6,11 @@ export type TaskCapability = typeof taskCapabilityIds[number];
 
 const isWeb = (id: TaskCapability) => id === 'web_search' || id === 'web_fetch';
 
+// These native reviewers may grant execution beyond the initial sandbox.
+export function reviewsOutsideSandbox(provider: Provider, mode: Task['approvalMode'], tools?: readonly TaskCapability[]) {
+  return mode === 'auto' && (provider === 'codex' || (provider === 'antigravity' && !!tools?.includes('shell')));
+}
+
 // Resolve once when launching a turn. A stored empty list and a missing list on
 // a legacy continuation both stay restricted unless the caller opts in.
 export function resolveCapabilities(provider: Provider, requested?: readonly TaskCapability[],
@@ -52,9 +57,6 @@ export function validateTaskCapabilities(provider: Provider, capabilities: reado
     if (!supported.includes(capability)) throw new Error(`${provider} task capability is not integrated: ${capability}`);
   }
   if (domains.length && (provider !== 'claude' || !capabilities.includes('shell'))) throw new Error('shell_network_domains requires the Claude shell capability.');
-  if (provider === 'antigravity' && capabilities.includes('shell') && capabilities.includes('web_fetch')) {
-    throw new Error('antigravity cannot combine shell and web_fetch without widening sandboxed shell network access (read_url(*) applies to both).');
-  }
   for (const domain of domains) {
     const [host, rawPort, extra] = domain.split(':');
     const labels = host!.replace(/^\*\./, '').split('.');
@@ -87,9 +89,9 @@ const capabilityInfo: Record<Provider, Partial<Record<TaskCapability, Record<str
   },
   antigravity: {
     web_fetch: { tool: 'read_url_content', verification: 'configured_not_tested',
-      note: 'Default allow read_url(*); web:false denies URL reads. Native search_web is not controlled by this rule. Cannot be combined with shell because read_url(*) also opens sandboxed shell outbound networking.' },
+      note: 'Default read_url(*) also permits sandboxed command networking when Shell is on. web:false denies URL reads. This rule does not govern independent search or commands outside the sandbox.' },
     shell: { baseline: 'off_by_default', enforcement: 'native_sandbox', verification: 'tested',
-      note: 'Uses --sandbox with enableTerminalSandbox and toolPermission=proceed-in-sandbox. Read-only write denial in cwd verified on macOS Seatbelt with write_file(*) deny. Outbound command network is denied by default (read_url(*) denied); shell_network_domains is not integrated.' },
+      note: 'Starts sandboxed. web_fetch also enables command networking. Auto can approve commands outside the sandbox, including writes or networking. No separate domain filter.' },
   },
 };
 

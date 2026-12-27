@@ -1226,11 +1226,10 @@ function permissionEditor(p,names,summary){
     return control;
   }
   const access=menu('files',ui('工作区','Workspace'),'access',workspaces,p.access);
-  let policy,hint;
+  let policy;
   const review=ui('实时审批','Live approvals');
   if(p.approval){
     policy=menu('review',review,'approval_mode',p.approval.auto?policyNames:{deny:policyNames.deny,review:policyNames.review},p.mode);
-    hint=node(choices,'p');
   }else{
     const why=node(choices,'details','','why');
     const status=node(row(why,'summary','review',review),'small',ui('不支持','Unavailable'));
@@ -1246,6 +1245,7 @@ function permissionEditor(p,names,summary){
     box.type='checkbox';box.setAttribute('role','switch');box.name=id;box.checked=p.tools.includes(id);
     boxes[id]=box;
   }
+  const hint=node(choices,'p');
   function field(name,label,placeholder,value=''){
     const group=node(choices,'details');
     row(group,'summary',name==='paths'?'files':'globe',label);
@@ -1274,21 +1274,15 @@ function permissionEditor(p,names,summary){
   function adjust(){
     const auto=policy?.value==='auto';
     if(domains)domains.parentElement.hidden=!boxes.shell.checked;
-    if(policy){
-      const acp=p.approval.live==='acp',codex=p.approval.auto==='auto_review';
-      const readOnly=access.value==='read-only';
-      const automatic=policy.querySelector('[value=auto]');
-      if(automatic)automatic.disabled=(acp&&boxes.shell.checked)||(codex&&readOnly);
-      if(acp)boxes.shell.disabled=auto;
-      if(codex)access.disabled=auto;
-      hint.textContent=auto
-        ?codex?ui('可自动批准沙箱外命令、额外写入和联网。切回手动审查可恢复只读。','May approve extra writes, networking and commands outside the sandbox. Switch to manual review to restore read-only access.')
-        :acp?ui('自动审查不支持命令执行。','Switch to manual review to use Shell.')
-        :ui('自动审查可能消耗额外额度。','Auto-review may use additional quota.')
-        :codex&&readOnly?ui('手动审查仅接受额外读取。自动审查需要工作区可写。','Manual review covers extra reads only. Auto-review requires write access.')
-        :acp&&boxes.shell.checked?ui('关闭命令执行后可选自动审查。','Turn off Shell to use auto-review.')
-        :'';
-    }
+    const codex=p.approval?.auto==='auto_review';
+    const agyShell=agy&&boxes.shell?.checked;
+    const hints=[];
+    if(agyShell&&boxes.web_fetch?.checked)hints.push(ui('网页读取也允许沙箱内的命令联网。','Web fetch also enables network access for sandboxed commands.'));
+    if(auto&&(codex||agyShell))hints.push(ui('即使从只读开始，自动审查也可能批准沙箱外命令、写入和联网。','Even from read-only, Auto may allow commands outside the sandbox, writes and network access.'));
+    else if(auto)hints.push(ui('自动审查可能消耗额外额度。','Auto-review may use extra quota.'));
+    else if(codex&&policy?.value==='review')hints.push(ui('手动审查仅接受额外读取。','Manual review covers extra reads only.'));
+    hint.textContent=hints.join(' ');
+    hint.hidden=!hints.length;
   }
   function refresh(){
     adjust();
@@ -1301,10 +1295,6 @@ function permissionEditor(p,names,summary){
     if(e.target.tagName==='TEXTAREA'){
       summary(permissionChange());
       return;
-    }
-    if(paths&&e.target.checked){
-      if(e.target===boxes.shell&&boxes.web_fetch)boxes.web_fetch.checked=false;
-      if(e.target===boxes.web_fetch&&boxes.shell)boxes.shell.checked=false;
     }
     refresh();
   };
@@ -1329,9 +1319,10 @@ function showPermissions(t) {
   description.textContent=context.join(' · ');
   function summary(change){
     const access=change?.access??p.access,mode=change?.approval_mode??p.mode;
-    const changes=[workspaces[access]];
-    if(p.approval&&(mode!=='deny'||p.currentMode!==mode))changes.push(policyNames[mode]);
     const tools=change?.capabilities??p.tools;
+    const delegated=mode==='auto'&&(p.provider==='codex'||p.provider==='antigravity'&&tools.includes('shell'));
+    const changes=[delegated&&access==='read-only'?ui('初始只读','Starts read-only'):workspaces[access]];
+    if(p.approval&&(mode!=='deny'||p.currentMode!==mode))changes.push(policyNames[mode]);
     for(const [id,label] of Object.entries(names)){
       if(p.nativeShell&&id==='shell')continue;
       if(p.current.includes(id)!==tools.includes(id))changes.push(label+(tools.includes(id)?ui('开启',' on'):ui('关闭',' off')));

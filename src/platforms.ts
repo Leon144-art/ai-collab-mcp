@@ -43,8 +43,8 @@ const platforms = {
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_search', 'shell'],
-    get execution_hint() { return ui('按 access 使用原生命令 sandbox；native 模式的外部 MCP/hooks 可能在 sandbox 外执行。',
-      'The native command sandbox follows access. External MCP tools and hooks in native mode can run outside that sandbox.'); },
+    get execution_hint() { return ui('access 指定初始命令沙箱。App Server 的 Auto 仍可能批准沙箱外写入和联网。native 模式的外部 MCP/hooks 可能在 sandbox 外执行。',
+      'Access sets the initial sandbox. App Server Auto can grant writes and network access outside it. External MCP tools and hooks in native mode can run outside that sandbox.'); },
   },
   claude: {
     adapter: 'official Claude Code CLI',
@@ -76,8 +76,8 @@ const platforms = {
     per_file_allowlist: { enforcement: 'none', verification: 'not_integrated' },
     prompt_file_requests: 'instruction_only',
     optional_task_capabilities: ['web_fetch', 'shell'],
-    get execution_hint() { return ui('支持实时审批的新会话默认走 ACP 手动审查。会话级 deny 使用 --no-server 与 stream-json。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。web_fetch 与 shell 不可同时开启（read_url(*) 会同时放开沙箱出网）。原生单次模式和手动压缩未接入。',
-      'New sessions default to ACP review where supported. Session-wide deny starts with --no-server and stream-json. On macOS, view="native" uses Terminal with a trusted project or empty directory. Both modes share model and tool permissions. Clean mode may load global or workspace rules and hooks. Web reads default to on. web:false denies read_url but may not block independent search. web_fetch and shell cannot be enabled together because read_url(*) also enables sandbox network access. No native single-use sessions or manual compaction.'); },
+    get execution_hint() { return ui('支持实时审批的新会话默认走 ACP 手动审查。会话级 deny 使用 --no-server 与 stream-json。macOS 可选 view="native" 在系统终端旁看，需已信任的项目或空目录。两种方式共用模型与工具权限。clean 仍可能加载全局或工作区规则与 hooks。默认开放网页读取；web:false 拒绝 read_url，无法保证禁用独立搜索。同时启用 web_fetch 和 shell 也会允许沙箱命令联网。Auto 加 Shell 时审查器可能批准沙箱外执行。原生单次模式和手动压缩未接入。',
+      'New sessions default to ACP review where supported. Session-wide deny starts with --no-server and stream-json. On macOS, view="native" uses Terminal with a trusted project or empty directory. Both modes share model and tool permissions. Clean mode may load global or workspace rules and hooks. Web reads default to on. web:false denies read_url but may not block independent search. Combining web_fetch and shell also permits sandbox network access. Native Auto with shell may approve commands outside the sandbox. No native single-use sessions or manual compaction.'); },
   },
   dsh: {
     adapter:'DeepSeek Harness headless JSON',

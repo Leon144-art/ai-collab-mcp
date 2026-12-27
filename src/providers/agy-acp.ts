@@ -38,18 +38,34 @@ function permission(task: Task, id: string | number, params: Request, review?: R
   const tool = object(params.toolCall);
   const input = object(tool?.rawInput ?? tool?.args);
   const options = Array.isArray(params.options) ? params.options.map(object) : [];
-  const once = (kind: string) => string(options.find(o => o?.kind === kind)?.optionId);
+  const once = (kind: string) => {
+    const matches = options.filter(o => o?.kind === kind);
+    const value = matches.length === 1 && string(matches[0]?.optionId);
+    return value && value.trim() && options.filter(o => o?.optionId === value).length === 1 ? value : undefined;
+  };
   const yes = once('allow_once'), no = once('reject_once');
   const reply = (ok: boolean) => {
     const optionId = ok ? yes : no;
     return rpc(id, { result: { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } } });
   };
   const reject = { event: {}, send: reply(false) };
-  if (!review || !tool || !tool.toolCallId || !input || !yes || yes === no ||
-      options.filter(o => o?.optionId === yes).length !== 1 ||
+  if (!review || !tool || !string(tool.toolCallId)?.trim() || !input || !yes ||
       (tool.args && !isDeepStrictEqual(tool.args, input))) return reject;
-  // A terminal prompt can request a sandbox escape. Sandbox-only commands
-  // already run directly, so never approve a command through this fallback.
+  // Auto may escalate a specific command to the client. Manual review only
+  // grants sandboxed execution and cannot authorize an escape here.
+  if (tool.name === 'run_command' && tool.kind === 'execute') {
+    const command = string(input.CommandLine);
+    if (task.approvalMode !== 'auto' || !task.capabilities?.includes('shell') ||
+        !command?.trim() || /[\p{Cf}\p{Zl}\p{Zp}]/u.test(command) ||
+        (input.BypassSandbox !== undefined && typeof input.BypassSandbox !== 'boolean')) return reject;
+    const caution = input.BypassSandbox
+      ? ui('本次请求在沙箱外执行，可写入文件和联网。', 'This command requests execution outside the sandbox with file and network access.')
+      : ui('原生自动审查请求确认。命令可能在沙箱外执行。', 'Native Auto requests confirmation. The command may run outside the sandbox.');
+    // Display the actual arguments, never the model-generated summary as the command.
+    const { CommandLine, toolSummary, BypassSandbox, WaitMsBeforeAsync, ...args } = input;
+    return review.request(id, [ui('仅允许这一次命令', 'Allow this command once'), caution,
+      JSON.stringify(CommandLine), ...(Object.keys(args).length ? [JSON.stringify(args)] : [])].join('\n'), reply);
+  }
   const read = tool.name === 'read_file' && tool.kind === 'read';
   const edit = task.access === 'workspace-write' && (tool.name === 'write_file' || tool.name === 'edit_file') && tool.kind === 'edit';
   const path = string(input.Path);
@@ -75,7 +91,6 @@ function permission(task: Task, id: string | number, params: Request, review?: R
 
 export async function createAcpDriver(task: Task, cli: Invocation, state: string, ask?: Confirm): Promise<ControlDriver> {
   const auto = task.approvalMode === 'auto';
-  if (auto && task.capabilities?.includes('shell')) throw Error('Auto does not guarantee sandboxed commands.');
   const dir = await profile(task, state);
   const review = canPrompt(task.approvalMode) ? reviewer(task, ask) : undefined;
   const mode = auto ? 'auto' : review || task.access === 'read-only' ? 'default' : 'accept-edits';

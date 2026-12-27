@@ -19,7 +19,6 @@ const toolTypes: Record<string, string> = {
 export function createAppDriver(task: Task, cli: Invocation, stateDir: string, ask?: Confirm): ControlDriver {
   const review = task.approvalMode === 'review' ? reviewer(task, ask) : undefined;
   const auto = task.approvalMode === 'auto';
-  if (auto && task.access !== 'workspace-write') throw Error('Codex Auto requires explicit workspace write access.');
   const approvalsReviewer = auto ? 'auto_review' : review ? 'user' : undefined;
   const approvalPolicy = approvalsReviewer ? 'on-request' : 'never';
   const init = rpc('init', 'initialize', codexInit);

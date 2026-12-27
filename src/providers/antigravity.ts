@@ -98,9 +98,6 @@ export function readGuidance(task: Task) {
 export function agySettings(task: Task, capabilities: { capabilities: readonly string[] }) {
   const hasShell = capabilities.capabilities.includes('shell');
   const hasWebFetch = capabilities.capabilities.includes('web_fetch');
-  if (hasShell && hasWebFetch) {
-    throw new Error('antigravity cannot combine shell and web_fetch without widening sandboxed shell network access (read_url(*) applies to both).');
-  }
 
   const deny = ['mcp(*)', 'execute_url(*)'];
   const allow = task.readPaths?.map(t => `read_file(${t.path})`) ?? [];

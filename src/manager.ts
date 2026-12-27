@@ -16,6 +16,7 @@ import { assertNativeView, assertReadBoundary, assertSessionPolicy, providerIds,
 import { ModelConfiguration } from './model-config.js';
 import { effortPattern } from './effort.js';
 import { limitsFor, ModelPolicy } from './model-policy.js';
+import { reviewsOutsideSandbox } from './task-capabilities.js';
 import { validateSessionControl } from './session-controls.js';
 import { ResultNavigator, validateResultSelection } from './result-view.js';
 import { approvePermissions, expansion, launchPermissions, cardDetails, permissionFields, sessionAccess,
@@ -44,9 +45,9 @@ export const startSchema = z.object({
   cwd: z.string().min(1).describe('Absolute work directory. Isolate materials for independent review.'),
   context: z.string().max(200_000).optional().describe('Selected reference material.'),
   access: z.enum(['read-only', 'workspace-write']).default('read-only')
-    .describe('Edits need authorization. Web/shell are separate. Claude read-only shell retains temp/runtime writes.'),
+    .describe('Initial workspace sandbox. Native Auto may approve additional writes. Claude read-only shell retains temp/runtime writes.'),
   web: webOverride,
-  capabilities: permissionFields.capabilities.describe('Omit for default web tools. An exact list replaces defaults. [] clears extras. agy shell excludes URL reads.'),
+  capabilities: permissionFields.capabilities.describe('Omit for default web tools. Exact list replaces defaults. [] clears extras. agy shell + web_fetch enables command networking.'),
   shell_network_domains: permissionFields.shell_network_domains.describe('Claude shell hosts, optional *. and :port. Empty denies shell network.'),
   context_mode: z.enum(['clean', 'native']).default('clean')
     .describe('clean limits native settings by CLI. agy may still load rules/hooks. native may run external tools outside sandbox. Neither isolates file reads. New resumable native Codex sessions use App Server (sidebar + live input).'),
@@ -368,7 +369,7 @@ export class Manager {
       }
       signal?.throwIfAborted();
       // Concurrent writers must never share a directory or an ancestor directory.
-      this.checkWriter(tasks, cwd, data.access);
+      this.checkWriter(tasks, cwd, data.provider, permissions);
       if (message && await realpath(cwd) !== cwd) throw Error('Workspace changed.');
       if (permissions.readPaths) await verifyTargets(permissions.readPaths);
       return summary(await this.launch({
@@ -392,9 +393,11 @@ export class Manager {
     return message ? this.approvals!.offer({ id, root: id, anchor: id }, message, launch) : launch();
   }
 
-  private checkWriter(tasks: Task[], cwd: string, access: Task['access']) {
+  private checkWriter(tasks: Task[], cwd: string, provider: Provider, grant: Launch) {
+    const mayWrite = (id: Provider, scope: Pick<Task, 'access' | 'approvalMode' | 'capabilities'>) =>
+      scope.access === 'workspace-write' || reviewsOutsideSandbox(id, scope.approvalMode, scope.capabilities);
     const overlaps = (a: string, b: string) => a === b || a.startsWith(b.endsWith('/') ? b : b + '/') || b.startsWith(a.endsWith('/') ? a : a + '/');
-    if (access === 'workspace-write' && tasks.some(task => active(task.status) && task.access === 'workspace-write' && overlaps(task.cwd, cwd))) {
+    if (mayWrite(provider, grant) && tasks.some(task => active(task.status) && mayWrite(task.provider, task) && overlaps(task.cwd, cwd))) {
       throw new Error('Another writer is active in an overlapping directory. Use a separate worktree or wait.');
     }
   }
@@ -586,7 +589,7 @@ export class Manager {
         throw new Error('The original workspace path changed. Start a new task with an explicit directory.');
       }
       signal?.throwIfAborted();
-      this.checkWriter(tasks, parent.cwd, taskCapabilities.access);
+      this.checkWriter(tasks, parent.cwd, parent.provider, taskCapabilities);
       if (requested?.readPaths) await verifyTargets(requested.readPaths);
       const task: Task = {
         id, rootId: parent.rootId, parentId: parent.id, provider: parent.provider,

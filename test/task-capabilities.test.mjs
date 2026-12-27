@@ -128,7 +128,7 @@ test('web defaults only apply to new tasks and never change the recipient messag
   assert.deepEqual(resolveCapabilities('claude',undefined,true,['shell']),['shell','web_search','web_fetch']);
   assert.throws(()=>resolveCapabilities('claude',['web_search'],false),/Choose web/);
   assert.throws(()=>validateTaskCapabilities('claude',['shell'],['example.com'],false),/conflicts/);
-  assert.throws(()=>validateTaskCapabilities('antigravity',resolveCapabilities('antigravity',['shell'],true)),/cannot combine/);
+  assert.deepEqual(validateTaskCapabilities('antigravity',resolveCapabilities('antigravity',['shell'],true)).capabilities,['shell','web_fetch']);
 });
 
 test('CLI restores web defaults after an override and respects lasting restrictions', async () => {
