@@ -68,7 +68,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 在实时卡片里调整「下轮权限」会自动保存。无论你还是发起方 AI 续聊，都优先采用卡片设置。下一轮开始前可以点「撤销」。原生自动审查（`auto`）需要确认后才会启用。Antigravity ACP 可同时启用 Auto、Shell 和网页读取。Codex App Server 和启用 Shell 的 Antigravity 均可从只读沙箱开始，Auto 仍可能批准额外写入和联网。详见[原生审批方式与平台默认值](docs/zh-CN/reference.md#原生审批方式)。
 
-新任务默认开放接收端已接入的网页工具，由模型决定是否使用。`web` 仅调整本轮，持续设置用 `capabilities`。各平台的网页、命令与写入权限见[能力对照表](docs/zh-CN/reference.md#上下文和权限)。
+在可交互卡片的「设置 → 模型权限」中，可以为各平台和模型设置新协作的网页工具、Shell，以及卡片修改权限时预选的生效范围。现有会话保留原权限。详见[工具默认值与限制](docs/zh-CN/reference.md#上下文和权限)。
 
 在 [Antigravity 中请 Codex 协作](docs/zh-CN/reference.md#从-antigravity-发起-codex-协作)时，可以这样说（把括号中的内容换成已许可的型号）：
 

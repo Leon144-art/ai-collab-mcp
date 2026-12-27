@@ -77,14 +77,20 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 .tools button:hover,.tools button[aria-expanded=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 #palette svg{width:17px;height:17px}
 #tones{
-  position:absolute;inset:-12px 0 auto auto;z-index:1;
-  max-height:calc(100dvh - 88px);overflow:auto;overscroll-behavior:contain;
-  width:min(100%,288px);padding:13px 14px;background:var(--paper);
-  box-shadow:0 3px 20px #0002,0 0 0 1px var(--hair);border-radius:11px;
+  margin:auto;padding:0;width:min(620px,calc(100vw - 6px));max-width:none;height:min(580px,calc(100dvh - 12px));max-height:none;
+  color:var(--ink);background:var(--paper);border:1px solid var(--hair);border-radius:15px;
+  --gutter:clamp(16px,5vw,28px);overflow:hidden;box-shadow:0 6px 30px #0001;
 }
-#history>#tones{max-height:min(calc(100% + 20px),calc(100dvh - 112px))}
-#history:has(+ #editor form:not([hidden]))>#tones{max-height:min(calc(100% + 160px),calc(100dvh - 112px))}
-#swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+#tones:not([hidden]){display:flex;flex-direction:column}
+#tones::backdrop{background:#0003}
+#settings-head{display:flex;align-items:center;gap:16px;padding:14px var(--gutter) 0;border-bottom:1px solid var(--hair)}
+#settings-head button{padding:10px 0 12px;font-weight:550;color:var(--muted);border-bottom:2px solid transparent}
+#settings-head button[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+#settings-head #settings-close{margin-left:auto;display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:50%}
+#settings-head #settings-close:hover{background:var(--hair);color:var(--ink)}
+#appearance,#model-settings{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:18px var(--gutter) 24px}
+#swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px}
+@media(min-width:510px){#swatches{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .pref-heading{display:flex;align-items:center;gap:7px;color:var(--muted);font-weight:550;font-size:12px;padding:0 5px 5px}
 #reading-title{border-top:1px solid var(--hair);margin-top:8px;padding-top:12px}
 #reading label{white-space:normal;justify-content:space-between;gap:7px;padding:6px 5px;cursor:pointer}
@@ -93,15 +99,14 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #reading select:hover{color:var(--accent)}
 #reading select:focus-visible{outline:none}
 #tones small{grid-column:1/-1;color:var(--muted);padding:3px 6px;font-size:12px}
-#tones button{display:flex;overflow-wrap:anywhere;align-items:center;gap:9px;color:var(--muted);padding:5px 6px;line-height:1.6;text-align:left}
-#tones button:enabled:hover{color:var(--accent);background:color-mix(in srgb,currentColor 6%,transparent);border-radius:6px}
+#swatches button{display:flex;overflow-wrap:anywhere;align-items:center;gap:9px;color:var(--muted);padding:5px 6px;line-height:1.6;text-align:left}
+#swatches button:enabled:hover{color:var(--accent);background:color-mix(in srgb,currentColor 6%,transparent);border-radius:6px}
 #tones button:focus-visible{outline-offset:0}
-#tones button:before{content:"";width:13px;height:13px;flex:none;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px var(--hair)}
-#tones button[aria-pressed=true]{color:var(--ink);font-weight:550}
-#tones button[aria-pressed=true]:before{outline:1.5px solid var(--accent);outline-offset:2px}
+#swatches button:before{content:"";width:13px;height:13px;flex:none;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px var(--hair)}
+#swatches button[aria-pressed=true]{color:var(--ink);font-weight:550}
+#swatches button[aria-pressed=true]:before{outline:1.5px solid var(--accent);outline-offset:2px}
 @media(max-height:570px){
-  #tones{padding-block:10px}
-  #tones button{padding-block:3px;line-height:1.45}
+  #swatches button{padding-block:3px;line-height:1.45}
   #reading-title{margin-top:6px;padding-top:8px}
   #reading label{padding-block:5px}
 }
@@ -223,16 +228,27 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices textarea{display:block;margin-block:6px 8px;width:100%;font:12px/1.6 var(--mono);padding:6px 8px;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;height:4.2em;resize:vertical}
 #choices p{margin-left:26px}
 #choices>p:only-child{margin-left:0}
+#model-settings .provider{color:var(--muted);font-size:12px;margin-bottom:3px;text-transform:capitalize}
+#model-settings strong{display:block;font-size:15px;font-weight:580;overflow-wrap:anywhere}
+#model-settings p{font-size:12px;color:var(--muted);line-height:1.55;margin:5px 0 12px}
+#model-settings label{justify-content:space-between;white-space:normal;min-height:37px;cursor:pointer}
+#model-settings .scope-label{border-top:1px solid var(--hair);padding-top:14px;margin-top:16px;font-weight:520}
+#model-settings .scope-options{display:flex;gap:3px;margin:7px 0 9px;padding:3px;background:color-mix(in srgb,var(--ink) 6%,transparent);border-radius:10px}
+.scope-options button{flex:1;padding:6px;border-radius:7px;font-size:12px;color:var(--muted)}
+.scope-options button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px #0001;color:var(--ink);font-weight:550}
+#model-settings .save-row{display:flex;align-items:center;gap:12px;margin-top:19px}
+#model-settings .save-row span{flex:1;overflow-wrap:anywhere;font-size:12px;color:var(--muted)}
+#model-settings .save-row button{background:var(--accent);color:var(--paper);border-radius:99px;padding:7px 16px;font-weight:520}
 /* end-permissions */
-:is(#choices,#reading) input{appearance:none;cursor:inherit;position:relative;flex:none;width:29px;height:17px;margin:0 2px 0 0;border-radius:10px;background:color-mix(in srgb,var(--ink) 32%,var(--paper))}
-:is(#choices,#reading) input:before{content:'';position:absolute;inset:2px auto auto 2px;width:13px;height:13px;border-radius:50%;background:var(--paper)}
-:is(#choices,#reading) input:checked{background:var(--accent)}
-:is(#choices,#reading) input:checked:before{transform:translateX(12px)}
-:is(#choices,#reading) input:focus-visible{outline:none}
+:is(#choices,#reading,#model-settings) input{appearance:none;cursor:inherit;position:relative;flex:none;width:29px;height:17px;margin:0 2px 0 0;border-radius:10px;background:color-mix(in srgb,var(--ink) 32%,var(--paper))}
+:is(#choices,#reading,#model-settings) input:before{content:'';position:absolute;inset:2px auto auto 2px;width:13px;height:13px;border-radius:50%;background:var(--paper)}
+:is(#choices,#reading,#model-settings) input:checked{background:var(--accent)}
+:is(#choices,#reading,#model-settings) input:checked:before{transform:translateX(12px)}
+:is(#choices,#reading,#model-settings) input:focus-visible{outline:none}
 @media(prefers-reduced-motion:no-preference){
-  :is(#choices,#reading) input,:is(#choices,#reading) input:before{transition:transform .14s,background .14s}
+  :is(#choices,#reading,#model-settings) input,:is(#choices,#reading,#model-settings) input:before{transition:transform .14s,background .14s}
 }
-@media(forced-colors:active){:is(#choices,#reading) input{appearance:auto}:is(#choices,#reading) input:before{display:none}}
+@media(forced-colors:active){:is(#choices,#reading,#model-settings) input{appearance:auto}:is(#choices,#reading,#model-settings) input:before{display:none}}
 #route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
@@ -346,7 +362,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <span id="state" role="status">{{连接中|Connecting}}</span>
     <button id="stop-turn" type="button" hidden title="{{停止当前轮次，已完成的操作不会回滚|Stop this turn. Completed actions will not be undone.}}">{{停止本轮|Stop turn}}</button>
     <button id="jump" hidden title="{{回到最新|Jump to latest}}" aria-label="{{回到最新|Jump to latest}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
-    <button id="palette" aria-expanded="false" aria-controls="tones" title="{{显示设置|Display settings}}" aria-label="{{显示设置|Display settings}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.1 22.3 10.6V13.4L20 13.9 19 16.4 20.3 18.2 18.2 20.3 16.4 19 13.9 20 13.4 22.3H10.6L10.1 20 7.6 19 5.8 20.3 3.7 18.2 5 16.4 4 13.9 1.7 13.4V10.6L4 10.1 5 7.6 3.7 5.8 5.8 3.7 7.6 5 10.1 4 10.6 1.7H13.4L13.9 4 16.4 5 18.2 3.7 20.3 5.8 19 7.6Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
+    <button id="palette" aria-expanded="false" aria-controls="tones" title="{{设置|Settings}}" aria-label="{{设置|Settings}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.1 22.3 10.6V13.4L20 13.9 19 16.4 20.3 18.2 18.2 20.3 16.4 19 13.9 20 13.4 22.3H10.6L10.1 20 7.6 19 5.8 20.3 3.7 18.2 5 16.4 4 13.9 1.7 13.4V10.6L4 10.1 5 7.6 3.7 5.8 5.8 3.7 7.6 5 10.1 4 10.6 1.7H13.4L13.9 4 16.4 5 18.2 3.7 20.3 5.8 19 7.6Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
     <div id="sync-ui">
       <button id="refresh" disabled title="{{刷新会话|Refresh conversation}}" aria-label="{{刷新会话|Refresh conversation}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg></button>
       <button type="button" id="sync-toggle" role="switch" aria-checked="false" aria-label="{{保持同步|Keep syncing}}" hidden>
@@ -357,12 +373,20 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
   </div>
 </header>
 <div id="history">
-  <div id="tones" role="group" aria-label="{{显示设置|Display settings}}" hidden>
+  <dialog id="tones" aria-label="{{设置|Settings}}" hidden>
+    <div id="settings-head">
+      <button id="appearance-tab" aria-controls="appearance" aria-pressed="true">{{外观与阅读|Display}}</button>
+      <button id="model-tab" aria-controls="model-settings" aria-pressed="false" hidden>{{模型权限|Model defaults}}</button>
+      <button id="settings-close" aria-label="{{关闭设置|Close settings}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M5 15 15 5"/></svg></button>
+    </div>
+    <section id="appearance">
     <div id="appearance-title" class="pref-heading"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg><span>{{外观|Appearance}}</span></div>
     <div id="swatches" role="group" aria-labelledby="appearance-title"></div>
     <div id="reading-title" class="pref-heading"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5C8 3 5 3 2 3.6V16c3-.6 6-.6 8 1 2-1.6 5-1.6 8-1V3.6C15 3 12 3 10 5Zm0 0v12"/></svg><span>{{阅读|Reading}}</span></div>
     <div id="reading" role="group" aria-labelledby="reading-title"></div>
-  </div>
+    </section>
+    <section id="model-settings" hidden></section>
+  </dialog>
   <main id="stream" tabindex="0" aria-label="{{协作记录|Collaboration history}}">
     <button id="earlier" hidden>{{查看更早的对话|Show earlier turns}}</button>
     <div id="turns"></div>
@@ -483,7 +507,7 @@ function choose(value,save=false){
   document.documentElement.dataset.tone=tone;
   for(const button of swatches.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.getAttribute('value')===tone));
   fallback.hidden=tone!=='host'||document.documentElement.hasAttribute('data-host-colors');
-  palette.title=ui('显示设置 · ','Display settings · ')+label+(fallback.hidden?'':ui('（当前使用灰阶）',' (using grayscale)'));
+  palette.title=ui('设置 · ','Settings · ')+label+(fallback.hidden?'':ui('（当前使用灰阶）',' (using grayscale)'));
   palette.setAttribute('aria-label',palette.title);
   if(save)tonePreference.set(tone);
 }
@@ -494,6 +518,7 @@ function closePopup(panel,restore=false){
   const {button,cleanup}=popup;
   popup=undefined;
   cleanup?.();
+  if(panel===tones)tones.close?.();
   panel.hidden=true;
   button.setAttribute('aria-expanded','false');
   if(restore)button.focus({preventScroll:true});
@@ -574,11 +599,26 @@ function bindPicker(control,label,change){
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();button.click()}
   };
 }
-palette.onclick=()=>togglePopup(tones,palette);
+const modelTab=$('#model-tab'), appearanceTab=$('#appearance-tab');
+function settingsPage(model){
+  $('#appearance').hidden=model;
+  $('#model-settings').hidden=!model;
+  modelTab.setAttribute('aria-pressed',String(model));
+  appearanceTab.setAttribute('aria-pressed',String(!model));
+}
+appearanceTab.onclick=()=>settingsPage(false);
+palette.onclick=()=>togglePopup(tones,palette,()=>tones.showModal?.());
+$('#settings-close').onclick=()=>closePopup(tones,true);
+tones.onclick=e=>{
+  if(e.target!==tones)return;
+  const r=tones.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePopup(tones,true);
+};
+tones.oncancel=e=>{e.preventDefault();closePopup(tones,true)};
 for(const [id,label,color] of colors){
   const button=node(swatches,'button',label);
   button.setAttribute('value',id);button.style.setProperty('--swatch',color);
-  button.onclick=()=>{choose(id,true);closePopup(tones,true)};
+  button.onclick=()=>choose(id,true);
 }
 const fallback=node(swatches,'small',ui('客户端配色暂不可用，当前使用明暗灰阶。','Client colors unavailable. Using grayscale for now.'));
 choose(tonePreference.get());
@@ -669,7 +709,7 @@ let replay,pane;
 /* card-sync */
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
-  const name=['send','withdraw','clear','allow','deny','stop','configure'].includes(action)?'inline_message':'inline_event';
+  const name=['send','withdraw','clear','allow','deny','stop','configure','defaults'].includes(action)?'inline_message':'inline_event';
   const binding=card;
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   if(binding!==card)throw Error('Disconnected');
@@ -706,6 +746,7 @@ function showApproval(next,task){
     $('#approval-detail').textContent='';
     return;
   }
+  closePopup(tones);
   grace?.cancel();
   setIdle(0);
   const detail=$('#approval-detail'),title=$('#approval-title'),warn=next.warning;
@@ -1425,6 +1466,7 @@ let permissionChange;
 /* live-permissions */
 const policyNames={deny:ui('拒绝待审批操作','Deny requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 const workspaces={'read-only':ui('只读','Read-only'),'workspace-write':ui('可读写','Read & write')};
+/* card-defaults */
 // A saved request is for the next public turn. It never sends a prompt or authorizes a launch.
 function draftEditor(p,summary){
   const session=preview,draft=p.draft;
@@ -1528,7 +1570,7 @@ function permissionEditor(p,names,summary){
   const paths=agy?field('paths',ui('额外读取 · 仅下一轮','Extra reads · next turn only'),ui('每行一个绝对路径，目录包含子目录','Absolute paths, one per line. Includes subfolders.')):null;
   const domains=p.provider==='claude'?field('domains',ui('命令联网域名','Shell domains'),ui('每行一个域名，留空关闭','One domain per line. Leave blank to block.'),p.nextDomains.join('\n')):null;
   const scope=menu('clock',ui('生效范围','Apply changes to'),'permission_scope',
-    {turn:ui('仅下一轮','Next turn only'),session:ui('从下轮起沿用','Rest of session')},'turn');
+    scopes,p.defaults?.scope??'turn');
   scope.parentElement.className='scope';
   const list=el=>el.value.split('\n').map(s=>s.trim()).filter(Boolean);
   permissionChange=()=>{
@@ -1562,12 +1604,15 @@ function permissionEditor(p,names,summary){
   function restore(change={}){
     access.value=change.access??p.access;
     if(policy)policy.value=change.approval_mode??p.mode;
-    scope.value=change.permission_scope??'turn';
+    scope.value=change.permission_scope??p.defaults?.scope??'turn';
     for(const [id,box] of Object.entries(boxes))box.checked=(change.capabilities??p.tools).includes(id);
     if(paths){paths.value=(change.read_paths||[]).join('\n');paths.parentElement.open=!!paths.value}
     if(domains)domains.value=(change.shell_network_domains??p.nextDomains).join('\n');
     refresh();
   }
+  preview.updateScope=()=>{
+    if(!preview.unsaved&&!p.draft?.request&&!permissionChange()){scope.value=p.defaults.scope;refresh()}
+  };
   preview.restore=restore;
   restore(preview.unsaved?undefined:p.draft?.request);
   choices.oninput=e=>{
@@ -1587,6 +1632,7 @@ function showPermissions(t) {
   choices.replaceChildren();choices.oninput=permissions.ontoggle=permissionChange=undefined;
   const p=t.permissions;
   preview={id:t.id,blocked:!p||p.blocked};
+  modelSettings(p);
   const title=permissions.querySelector('summary span'),description=permissions.querySelector('summary small');
   const issue=permissions.querySelector('p');
   issue.textContent=description.textContent='';
@@ -1596,7 +1642,7 @@ function showPermissions(t) {
     issue.textContent=ui('下轮权限未知。请检查模型授权与权限上限，然后刷新卡片。','Next turn blocked. Check model authorization and permission limits, then refresh.');
     return;
   }
-  const names={web_search:ui('网页搜索','Web search'),web_fetch:ui('网页读取','Web fetch'),shell:ui('命令执行','Shell')};
+  const names=toolNames;
   const context=[p.context==='native'?ui('原生上下文','Native context'):ui('精简上下文','Clean context')];
   if(p.nativeShell)context.push(ui('原生命令执行','Native shell'));
   if(p.provider==='antigravity')context.push(ui('原生搜索独立于网页读取','Separate native search'));

@@ -432,9 +432,11 @@ The table shows workspace access with `approval_mode: "deny"`. Supported new ses
 | `read-only` (default) | Official read-only sandbox, auto-approval off | `Read`, `Glob`, `Grep` (`restricted` / `dontAsk`) | Denies `write_file(*)`; no file-read allowlist | Native read-only profile, approvals disabled |
 | `workspace-write` | Official workspace-write sandbox, Auto off by default | Adds `Edit`, `Write` (`restricted` / `acceptEdits`) | `accept-edits`, keeping task tool limits | Unsupported |
 
-New tasks enable each adapter's integrated web tools by default without instructing the model to browse:
+The gear on an interactive live card opens **Model defaults** for the current platform and resolved model ID. Choose supported web tools, optional Shell and the initial scope for **Next turn permissions**. Click **Save**. An existing conversation keeps its tools and saved changes. Refresh a second open card to pick up a new scope. History and read-only cards only show display settings.
 
-- Omit `web` and `capabilities` on `start_task` for default web tools; pass `web: false` or `web: true` for a single-turn override (restoring session defaults on the next turn).
+Defaults apply to new collaborations sharing the local MCP state directory. Native session attachments and continuations keep their own settings. Saving a preference never approves an action or edits model policy. Shell requests and enabling a web tool disabled in preferences still require confirmation. Provider and model restrictions always apply. Native Shell appears as built in where the client supplies it. Web switches control the tools listed below. They do not guarantee network isolation.
+
+- Omit `web` and `capabilities` to use saved model defaults. Without a preference, the adapter enables its web tools and leaves optional Shell off. Set `web` for one turn or supply the exact `capabilities` list.
 - On `continue_task`, omitting both options restores the session settings even after repeated overrides. For Claude, `web: false` also suspends inherited shell network domains for that turn. Supplying a nonempty domain list with `web: false` is rejected.
 - Pass explicit `capabilities` for persistent settings. `capabilities: []` clears optional tools and leaves Codex's built-in shell available. `["shell"]` alone enables no web tools. Do not pass `web` alongside explicit web capabilities.
 - On `agy`, `read_url` controls both URL reads and sandboxed command networking. Turning it off does not guarantee that standalone `search_web` or commands approved outside the sandbox are offline.
@@ -459,7 +461,7 @@ Two concurrent write tasks in the same scope targeting the same or nested direct
 
 On a writable live card, expand **Next turn permissions** to change workspace access, live approvals and tools. Select **Unavailable** to check connection limits. Changes save locally for the next public turn in this conversation. You can leave the message box empty. The current turn keeps its permissions.
 
-- **Next turn only** is the card default. Choose **Rest of session** to keep changes from the next turn onward. Changing the duration by itself has no effect. **Undo** clears the saved request before launch.
+- **Next turn only** is initially selected unless you saved **Rest of session** for this model. Changing only the scope leaves permissions unchanged. Use **Undo** to clear a saved change before launch.
 - The next public continuation picks up the saved changes even when the initiating AI calls `continue_task`. Card choices take priority for the settings you changed. An explicit tool selection replaces the tool list, including web tools. Extra reads stay temporary.
 - Saving never grants access. Expanded access still needs confirmation at launch. A stale confirmation cannot start a turn after you edit or undo the request. Refresh a stale card before editing again. The request survives a restart and stays pending if launch is declined. To switch to private chat or compact the session first, undo the request. Browsing history, syncing a note or steering the current turn leaves it untouched.
 
@@ -610,7 +612,7 @@ Query `get_collaboration_guidance({"topic":"permissions","recipient":"…"})` fo
 
 For live updates, start without waiting for completion. Follow the returned display mode, attach with [show_collaboration](#show_collaboration), then wait with `get_task`. If the start call already waited for completion, the card opens on the recorded result.
 
-Open the **Display settings** gear at the top right of a live card or in the **Collaboration history** sidebar, even before selecting a conversation. Press Esc or click outside to close. Settings apply locally and persist when the client allows `localStorage`. They make no requests to the model.
+Open the gear on a live card or in the **Collaboration history** sidebar. **Display** is available even before you select a conversation. Esc or × closes settings. Display preferences stay local to the client when it allows `localStorage`. [Model defaults](#context-and-permissions) are stored separately by the MCP server. Opening settings makes no model request.
 
 - **Appearance** defaults to **Follow client**. If client colors are missing or hard to read, the view uses light or dark grayscale until a usable pair arrives. Manual choices, including **Grayscale**, take precedence. White, Mist, Slate and Black stay fixed. Moss, Blue, Amber and Iris adapt to light and dark mode.
 - **Reading → Expand prompts by default** starts off. Changing it updates loaded public prompts and future turns. A prompt you collapse manually stays collapsed during live updates. Open **Request details** for the full text of a long prompt. Private content stays hidden.

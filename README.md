@@ -68,7 +68,7 @@ To check whether work is running, use [`get_task`](docs/reference.md#get_task) w
 
 On a live card, changes to **Next turn permissions** save automatically. They take priority when either you or the initiating AI continues the conversation. Use **Undo** before the next turn starts. Native `auto` requires confirmation. Antigravity ACP can combine Auto, Shell and web access. Codex App Server and Antigravity Auto with Shell can start read-only, but their reviewers may grant extra writes and network access. See [approval modes and per-provider defaults](docs/reference.md#native-approval-modes).
 
-New tasks enable the web tools supported by the recipient. The model decides whether to use them. Use `web` for one turn or `capabilities` for persistent settings. Compare [web, shell and write permissions](docs/reference.md#context-and-permissions) by recipient.
+On an interactive card, open **Settings → Model defaults** to choose web and Shell tools for new collaborations and the initial scope of card edits. Preferences follow the platform and model. Existing conversations keep their permissions. [Tool defaults and limits](docs/reference.md#context-and-permissions)
 
 Example prompt when asking **Codex** for a review from **Antigravity** (see [Starting a Codex Collaboration from Antigravity](docs/reference.md#starting-a-codex-collaboration-from-antigravity); replace `<model>` with an allowed model ID):
 

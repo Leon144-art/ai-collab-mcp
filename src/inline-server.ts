@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { CardApprovals } from './card-approvals.js';
 import { cardResource } from './card-resource.js';
 import { z } from 'zod';
+import { defaultsSchema } from './permission-defaults.js';
 import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
@@ -19,9 +20,9 @@ const eventSchema = z.strictObject({
   idle: z.boolean().optional(), wait_ms: z.int().min(1).max(12_000).optional(), folded: z.boolean().optional(), pages: z.int().min(1).max(8).optional(),
 });
 const sendSchema = z.strictObject({
-  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop', 'configure']), token: uuid.optional(),
+  key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop', 'configure', 'defaults']), token: uuid.optional(),
   notice_id: uuid.optional(), draft_id: uuid.optional(),
-  permissions: permissionSchema.optional(),
+  permissions: permissionSchema.optional(), defaults: defaultsSchema.optional(),
   silent: z.boolean().optional(), steer: z.boolean().optional(),
   prompt: z.string().trim().min(1).max(4000).optional(),
 });
@@ -81,7 +82,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, handle);
   server.registerTool('inline_message', {
-    description: 'Card input, next-turn settings, approval or stop. Never call from a model.',
+    description: 'Card input, permissions, model preferences, approval or stop. Never call from a model.',
     inputSchema: sendSchema, _meta: appOnly,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, handle);
@@ -103,7 +104,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
     const annotations = { readOnlyHint: true, openWorldHint: false };
     if (global) {
-      const resourceUri = 'ui://ai-collab/replay-v10' + suffix + '.html';
+      const resourceUri = 'ui://ai-collab/replay-v11' + suffix + '.html';
       const title = ui('协作回看', 'Collaboration history');
       server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
         manager.checkChild();

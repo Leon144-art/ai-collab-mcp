@@ -27,9 +27,9 @@ export function resolveCapabilities(provider: Provider, requested?: readonly Tas
 // baseline on overrides avoids a history walk, even after consecutive overrides.
 export function turnPermissions(provider: Provider, input: {
   capabilities?: TaskCapability[]; web?: boolean; shell_network_domains?: string[];
-}, parent?: Task, limits?: { shell?: boolean; web_tools?: boolean }) {
+}, parent?: Task, limits?: { shell?: boolean; web_tools?: boolean }, defaults?: readonly TaskCapability[]) {
   const prior = parent?.resumePermissions ?? parent;
-  const inherited = prior ? prior.capabilities ?? [] : undefined;
+  const inherited = prior ? prior.capabilities ?? [] : defaults;
   let base = resolveCapabilities(provider, input.capabilities, undefined, inherited);
   if (limits) {
     if (limits.web_tools === false && (input.web || input.capabilities?.some(isWeb))) {

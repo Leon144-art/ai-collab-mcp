@@ -424,6 +424,8 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   host.document.getElementById('palette').click();
   assert.equal(tones.hidden, false);
   clientTone.click();
+  assert.equal(tones.hidden, false);
+  host.document.getElementById('settings-close').click();
   assert.equal(tones.hidden, true);
   assert.equal(root.dataset.tone, 'host');
   assert.equal(rootStyle.getPropertyValue('--host-paper'), 'rgb(248,246,241)');
@@ -665,6 +667,23 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   const details = edit.document.querySelector('#permissions');
   const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],
     nextDomains:[],domains:[],context:'clean'};
+  const pref=boot({});
+  pref.context.showPermissions({id:'p1',permissions:{...scope,defaults:{
+    model:'fixture',available:['web_fetch'],tools:[],scope:'session'
+  }}});
+  const section=pref.document.querySelector('#model-settings');
+  assert.equal(section.childElementCount,0);
+  pref.document.querySelector('#model-tab').click();
+  assert.equal(section.hidden,false);
+  assert.equal(section.querySelector('[name=default-shell]'),null);
+  assert.equal(section.querySelector('[name=default-web_fetch]').checked,false);
+  const editor=pref.document.querySelector('#permissions');
+  editor.open=true;editor.ontoggle();
+  assert.equal(editor.querySelector('[name=permission_scope]').value,'session');
+  assert.ok(editor.querySelector('[name=web_fetch]').checked);
+  pref.context.showPermissions({id:'p2',permissions:{...scope,defaults:undefined}});
+  assert.ok(pref.document.querySelector('#model-tab').hidden);
+  assert.equal(section.childElementCount,0);
   edit.context.showPermissions({id:'t1',permissions:scope});
   assert.equal(details.querySelector('input,select'),null);
   details.open=true;

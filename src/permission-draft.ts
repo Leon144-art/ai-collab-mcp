@@ -29,7 +29,11 @@ export function checkDraft(current?: PermissionDraft, expected?: string) {
 // Caller holds the task lock and has verified that this is still the live public tail.
 export async function writeDraft(store: Store, task: string, expected?: string, request?: PermissionRequest) {
   checkDraft(await readDraft(store, task), expected);
-  const id = randomUUID(), dest = join(store.path(task), draftFile), temp = dest + '.' + id;
+  return { draft_id: await writePreference(join(store.path(task), draftFile), request) };
+}
+
+export async function writePreference(dest: string, request: object | undefined) {
+  const id = randomUUID(), temp = dest + '.' + id;
   try {
     await writeFile(temp, JSON.stringify({ id, request }), { mode: 0o600, flag: 'wx' });
     await rename(temp, dest);
@@ -37,7 +41,7 @@ export async function writeDraft(store: Store, task: string, expected?: string, 
     await unlink(temp).catch(() => {});
     throw error;
   }
-  return { draft_id: id };
+  return id;
 }
 
 export async function consumeDraft(store: Store, task: string) {
