@@ -18,7 +18,7 @@ Paths below are relative to `src/` unless prefixed with `scripts/` or `guidance/
 | Change Area | Start In | Prioritize Tests |
 | --- | --- | --- |
 | MCP schemas, parameters, responses | `server.ts` registrations, `manager.ts` schemas, `types.ts`, `responses.ts` | `mcp`, `manager` |
-| Card requests, one-time decisions and worker review | `card-approvals.ts`, `worker-approval.ts`, `providers/agy-acp.ts`, `providers/claude-review.ts`, `providers/codex-app.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
+| Card requests, one-time decisions and worker review | `permission-draft.ts`, `card-approvals.ts`, `worker-approval.ts`, `providers/agy-acp.ts`, `providers/claude-review.ts`, `providers/codex-app.ts`, `inline-server.ts`, `inline.ts`, `inline.html` | `card-approvals`, `permissions`, `inline` |
 | User permission limits, pre-launch & runtime checks | `model-policy.ts`, `task-capabilities.ts`, `manager.ts`, `worker.ts`, native drivers | `model-policy`, `task-capabilities`, `native-view` |
 | History scopes, archiving, cleanup | `settings.ts`, `history.ts`, `store.ts`, `scripts/history.mjs` | `history`, `records`, `portable` (temp state only) |
 | Codex App Server, native sidebar, live steering | `providers/codex-app.ts`, `providers/codex-sidebar.ts`, `steer.ts`, `worker.ts` | `codex-app`, `session-controls` |
@@ -68,7 +68,8 @@ Keep both languages together in first-party UI code. Use `ui('Chinese label', 'E
 - **Layout.** Keep labels left and values right. Separate scope from workspace, approvals and tools. Show each setting once, with an explanation on demand when live approvals are unavailable. Keep the conversation and send controls reachable.
 - **Visual checks.** Inspect the built card in English and Chinese, light and dark, at 320 px and a normal desktop width. No horizontal overflow, clipped labels or overlapping actions. Verify visible keyboard focus and reduced motion.
 - **Menus.** Check the highlight on both sides of each row, including inside animated disclosure panels. Verify repeat-click, outside click, Escape, Tab, arrow keys and selection. The menu must stay inside the viewport and clear its trigger.
-- **Behavior.** Tab through menus and switches. Check the collapsed summary, one-turn reset, session changes, unavailable options and cancellation during the send delay. Opening a panel or changing a draft must not start a task, grant access or add a request. Replay cannot send messages or approve requests.
+- **Behavior.** Opening controls sends nothing. An edit cancels the send countdown and saves only the requested changes. Test an AI continuation without a card message, a reopened card, one-turn reset, persistent settings, stale edits and undo during approval. Replay cannot send or approve.
+- **Storage.** `permission-draft.ts` atomically replaces the current turn’s local `.next-permissions.json` under the task lock. It contains a revision and optional settings, including requested paths. Undo retains only the revision. Writable live cards read it on attach, refresh or a sibling update. A continuation checks it before approval and again under lock, then clears it after launch. No history walk, model call or extra subscription. Text fields coalesce edits for 350 ms.
 - **Stop and sync.** Bind two cards to the same live turn. Queue a reply on one and stop from the other. Verify a single request, a shared final state, no follow-up and no added polling. Stale clicks and read-only views cannot stop a turn. Check the responder and silent delivery hints in both languages.
 
 ### Sidebar Replay and Math Typesetting

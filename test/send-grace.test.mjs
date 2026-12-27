@@ -155,7 +155,37 @@ test('inline rechecks steering without invalidating matching streaming progress'
   assert.equal(page.sent[0].params.arguments.task,'t1');
 });
 
-test('permission panel edits cancel the countdown and travel only with a new recipient turn',()=>{
+test('a card saves changes without a message, serializes clicks and can undo while collapsed',async()=>{
+  const page=editor('inline',{status:'running',canSteer:true,permissions:{provider:'codex',context:'clean',
+    nativeShell:true,access:'read-only',current:['web_search'],tools:['web_search'],available:['web_search','shell'],
+    domains:[],nextDomains:[],draft:{}}});
+  page.edit('');
+  page.run(`to.value='b';reply.value='b';showPermissions(task);permissions.open=true;permissions.ontoggle();updateRoute()`);
+  assert.equal(page.el('#permissions').hidden,false);
+  assert.equal(page.sent.length,0);
+  page.run(`const writes=[],acks=[];
+    eventCall=(action,fields)=>new Promise(done=>{writes.push({action,...fields});acks.push(done)});
+    function change(name,value){
+      const target=choices.querySelector('[name='+name+']');target.value=value;choices.oninput({target});
+    }
+    change('access','workspace-write');change('permission_scope','session')`);
+  const log=()=>JSON.parse(page.run('JSON.stringify(writes)'));
+  const ack=async id=>{page.run("acks.shift()({draft_id:'"+id+"'})");await new Promise(resolve=>setImmediate(resolve))};
+  assert.deepEqual(log(),[{task:'t1',action:'configure',permissions:{access:'workspace-write',permission_scope:'turn'}}]);
+  await ack('v1');
+  assert.deepEqual(log()[1],{task:'t1',action:'configure',draft_id:'v1',permissions:{access:'workspace-write',permission_scope:'session'}});
+  await ack('v2');
+  page.el('#permissions').open=false;
+  assert.match(page.el('#saved-permissions span').textContent,/已为下轮保存/);
+  page.el('#saved-permissions button').click();
+  assert.deepEqual(log()[2],{task:'t1',action:'configure',draft_id:'v2'});
+  await ack('v3');
+  assert.ok(page.el('#saved-permissions').hidden);
+  assert.equal(page.el('[name=access]').value,'read-only');
+  assert.equal(page.sent.length,0);
+});
+
+test('legacy permission panel edits cancel the countdown and travel only with a new recipient turn',()=>{
   const page=editor('inline',{permissions:{provider:'codex',context:'clean',nativeShell:true,access:'read-only',
     current:['web_search'],tools:['web_search'],available:['web_search','shell'],domains:[],nextDomains:[]}});
   page.run("to.value='b';reply.value='b';showPermissions(task);permissions.open=true;permissions.ontoggle();updateRoute()");

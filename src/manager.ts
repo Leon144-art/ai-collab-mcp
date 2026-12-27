@@ -24,6 +24,7 @@ import { approvePermissions, expansion, launchPermissions, cardDetails, permissi
 import { cliEnvironment } from './cli-environment.js';
 import { workerBinaries } from './settings.js';
 import { TaskChanges } from './task-wait.js';
+import { checkDraft, consumeDraft, readDraft, writeDraft } from './permission-draft.js';
 import { viewDefaults } from './view-defaults.js';
 
 const webOverride = z.boolean().optional()
@@ -431,6 +432,28 @@ export class Manager {
     return launchPermissions(parent.provider, {}, parent, limitsFor(policy, parent.provider, parent.model), parent.appServer);
   }
 
+  async saveCardPermissions(target: Pick<TurnTarget, 'taskId' | 'conversationId'>, expected?: string, request?: PermissionRequest) {
+    this.checkChild();
+    return this.store.locked(async () => {
+      const t = await this.store.read(target.taskId, target.conversationId, false);
+      if (t.privateTurn || t.continuedBy || t.sessionPolicy === 'single-use' || t.provider === 'dsh' ||
+          (!active(t.status) && (!['completed','failed'].includes(t.status) || continuationBlock(t))))
+        throw Error(ui('请刷新到最新公开轮次。', 'Refresh to the latest public turn.'));
+      await this.store.checkControl(t.rootId);
+      if (request) {
+        if (!Object.keys(request).some(key => key !== 'permission_scope'))
+          throw Error(ui('请选择要调整的权限。', 'Choose a permission to change.'));
+        if (request.read_paths?.some(path => !isAbsolute(path))) throw Error(ui('请填写绝对路径。', 'Use absolute paths.'));
+        request = { permission_scope: 'turn', ...request };
+        const policy = await this.modelPolicy.assertAllowed(t.provider, t.model, {
+          access: request.access ?? sessionAccess(t), contextMode: t.contextMode, capabilities: request.capabilities,
+        });
+        launchPermissions(t.provider, request, t, limitsFor(policy, t.provider, t.model), t.appServer);
+      }
+      return writeDraft(this.store, t.id, expected, request);
+    });
+  }
+
   // Stage context without running a model. Never mutate a live worker's snapshot.
   async noteFromCard(target: TurnTarget, text: string) {
     this.checkChild();
@@ -467,7 +490,7 @@ export class Manager {
   }
 
   // Card input is not an authenticated operator. Use ordinary continuation checks.
-  async continueFromCard(target: TurnTarget, prompt: string, preview: Launch, options?: PermissionRequest, signal?: AbortSignal) {
+  async continueFromCard(target: TurnTarget, prompt: string, preview: Launch & { draftId?: string }, options?: PermissionRequest, signal?: AbortSignal) {
     this.checkChild();
     const data = continueSchema.parse({ ...options, task_id: target.taskId, conversation_id: target.conversationId, prompt });
     return this.followup(data, { card: { ...target, preview }, view: 'inline', signal });
@@ -498,9 +521,37 @@ export class Manager {
   }
 
   private async followup(data: z.infer<typeof continueSchema>, { control, view, userTarget, direct, card, signal }: {
-    signal?: AbortSignal; card?: TurnTarget & { preview: Launch };
+    signal?: AbortSignal; card?: TurnTarget & { preview: Launch & { draftId?: string } };
     control?: z.infer<typeof controlSchema>; view?: TaskView; userTarget?: TurnTarget; direct?: boolean;
   }) {
+    // Never apply a public card request to private turns or a session operation.
+    // Resolve it before the normal policy / approval flow, then guard against
+    // changes (including undo) while a human is reviewing a pending launch.
+    const draft = await readDraft(this.store, data.task_id);
+    if (card) checkDraft(draft, card.preview.draftId);
+    const saved = draft?.request;
+    const turnOnly = data.permission_scope === 'turn';
+    if (saved) {
+      if (direct || control) throw Error(ui('请先处理卡片已保存的下轮权限。', 'Resolve the saved next-turn permissions first.'));
+      const { permission_scope, ...changes } = saved;
+      // A path-only edit has no bearing on other settings' lifetimes.
+      if (Object.keys(changes).some(key => key !== 'read_paths')) data.permission_scope = permission_scope;
+      data = { ...data, ...changes };
+      if (saved.capabilities) {
+        delete data.web;
+        if (!saved.capabilities.includes('shell')) delete data.shell_network_domains;
+      }
+    }
+    const resolvePermissions = (parent: Task, limits: ReturnType<typeof limitsFor>) => {
+      const launch = launchPermissions(parent.provider, data, parent, limits, parent.appServer);
+      // Choosing "Rest of session" must not promote a caller's one-turn extras.
+      if (turnOnly && data.permission_scope === 'session' && saved) {
+        const base = launchPermissions(parent.provider, saved, parent, limits, parent.appServer);
+        launch.resumePermissions = { access: base.access, approvalMode: base.approvalMode ?? 'deny',
+          capabilities: base.capabilities, shellNetworkDomains: base.shellNetworkDomains };
+      }
+      return launch;
+    };
     // Probe only an explicit override, outside the task lock and without loading saved defaults.
     const changing = data.access !== undefined || data.capabilities !== undefined || data.shell_network_domains !== undefined
       || data.web === true || data.read_paths !== undefined || data.approval_mode !== undefined;
@@ -527,7 +578,7 @@ export class Manager {
       const policy = await this.modelPolicy.assertAllowed(checked.provider, checked.model, {
         access: data.access ?? sessionAccess(checked), contextMode: checked.contextMode, capabilities: data.capabilities,
       });
-      requested = launchPermissions(checked.provider, data, checked, limitsFor(policy, checked.provider, checked.model), checked.appServer);
+      requested = resolvePermissions(checked, limitsFor(policy, checked.provider, checked.model));
       if (data.read_paths) requested.readPaths = await readTargets(data.read_paths);
       const extra = expansion(checked, requested, checked);
       if (extra) {
@@ -541,6 +592,7 @@ export class Manager {
       const tasks = await this.capacity();
       // Links and authorization need only metadata. Recheck the target and policy after the probe.
       const parent = await this.store.read(data.task_id, data.conversation_id, false);
+      checkDraft(await readDraft(this.store, parent.id), draft?.id);
       if (checked && (checked.rootId !== parent.rootId || checked.provider !== parent.provider || checked.model !== parent.model
         || checked.cwd !== parent.cwd || checked.contextMode !== parent.contextMode || checked.appServer !== parent.appServer
         || (checked.sessionId ?? checked.resumeSessionId) !== (parent.sessionId ?? parent.resumeSessionId))) {
@@ -572,7 +624,7 @@ export class Manager {
       }
       if (control) validateSessionControl(parent.provider, control.operation, control.options, parent.contextMode);
       const limits = limitsFor(policy, parent.provider, parent.model);
-      const taskCapabilities = launchPermissions(parent.provider, data, parent, limits, parent.appServer);
+      const taskCapabilities = resolvePermissions(parent, limits);
       if (parent.agyAcp && view === 'native') throw Error('Native terminal view is unavailable for ACP sessions.');
       if (requested?.readPaths) taskCapabilities.readPaths = requested.readPaths;
       if (requested && JSON.stringify(requested) !== JSON.stringify(taskCapabilities))
@@ -611,7 +663,9 @@ export class Manager {
         round: parent.round + 1, resumeSessionId: sessionId,
         status: 'starting', createdAt: new Date().toISOString(),
       };
-      return summary(await this.launch(task, parent), parent);
+      const started = await this.launch(task, parent);
+      if (draft) await consumeDraft(this.store, parent.id);
+      return summary(started, parent);
     });
     return message && checked ? this.approvals!.offer({ id, root: checked.rootId, anchor: checked.id }, message, launch) : launch();
   }

@@ -18,7 +18,7 @@
 | 改动 | 先查实现 | 优先验证 |
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
-| 卡片申请、一次性确认与运行中审批 | `card-approvals.ts`、`worker-approval.ts`、`providers/agy-acp.ts`、`providers/claude-review.ts`、`providers/codex-app.ts`、`inline-server.ts`、`inline.ts`、`inline.html` | `card-approvals`、`permissions`、`inline` |
+| 卡片申请、一次性确认与运行中审批 | `permission-draft.ts`、`card-approvals.ts`、`providers/agy-acp.ts`、`providers/claude-review.ts`、`providers/codex-app.ts`、`inline-server.ts`、`inline.ts`、`inline.html` | `card-approvals`、`permissions`、`inline` |
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
@@ -68,7 +68,8 @@
 - **布局**　名称左对齐，当前值右对齐。工作区、审批、工具与生效范围分开呈现，每项设置只显示一次。实时审批不可用时，可以展开查看原因。对话和发送控件始终可达。
 - **显示**　用构建后的卡片检查中英文、浅色和深色、320 像素窄栏和常用桌面宽度。无横向溢出、文字截断和操作重叠。检查键盘焦点是否可见，系统要求减少动态效果时关闭过渡动画。
 - **菜单**　检查每行高亮底色左右留白，尤其注意展开动画的裁切。实测重复点击、点外部、Esc、Tab、方向键和选中。菜单不出视口，不遮挡触发按钮。
-- **行为**　用 Tab 依次操作菜单和开关。检查折叠摘要、单轮恢复、会话沿用、不可用选项和发送倒计时期间修改权限。展开面板或调整草稿不会启动任务、授予权限或新增请求。回看页不能发送消息或批准请求。
+- **行为**　展开面板不发请求。编辑时取消发送倒计时，只保存变更项。验证不发消息由 AI 续聊、重新挂载、单轮恢复、会话沿用、旧版本写入冲突和审批期间撤销。回看不能发送消息或批准申请。
+- **存储**　`permission-draft.ts` 在任务锁内原子替换当前轮次的 `.next-permissions.json`，只保存修订标识和申请的设置（可能包含路径）。撤销后只保留标识。可输入卡片在挂载、刷新或同一进程内另一张卡片修改时读取。续聊在审批前和申请启动的锁内各核对一次，启动后清除。不遍历历史、不调用模型、不新增订阅。文本框会合并 350 毫秒以内的连续输入。
 - **停止与同步**　在同一轮打开两张卡片，一张排队，另一张停止。确认只发一次停止请求，两张卡片最终状态一致，排队消息未启动，未新增轮询。旧轮次点击和只读入口不能停止当前轮次。核对中英文的回答方和静默同步提示。
 
 ### 侧栏回看与公式排版

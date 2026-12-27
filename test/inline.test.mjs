@@ -577,7 +577,7 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
     model: 'gpt-6.3-astra', canSend: false, offset: 0,
   };
 
-  // Permission controls are lazy, never persisted, and scoped to a new recipient turn.
+  // Permission controls are lazy. Older servers without a draft still use send-time changes.
   const edit = boot({});
   const details = edit.document.querySelector('#permissions');
   const scope = {provider:'antigravity',access:'read-only',current:[],tools:['web_fetch'],available:['web_fetch','shell'],

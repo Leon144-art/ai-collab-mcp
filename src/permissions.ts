@@ -90,8 +90,13 @@ export function permissionMessage(extra: string[], next: Launch, scope: Permissi
       lines.push(ui('会话 · 原生上下文（可能运行外部工具）', 'Session · Native context (may run external tools)'));
       continue;
     }
-    const web = label === 'web_search' || label === 'web_fetch';
-    const temporary = scope === 'turn' || (web && next.resumePermissions && !next.resumePermissions.capabilities.includes(label));
+    const later = next.resumePermissions;
+    const temporary = scope === 'turn' || (later && (
+      label === 'workspace-write' ? later.access === 'read-only' :
+      label === 'auto_review' ? later.approvalMode !== undefined && later.approvalMode !== 'auto' :
+      label === 'direct_edits' || label === 'direct_tools' ? canPrompt(later.approvalMode) :
+      label.startsWith('shell → ') ? !later.shellNetworkDomains.includes(label.slice('shell → '.length)) :
+      !later.capabilities.some(id => id === label)));
     const prefix = temporary ? ui('本轮', 'This turn') : ui('会话', 'Session');
     const name = label === 'workspace-write' ? ui('允许工作区写入', 'Workspace writes')
       : label === 'auto_review' ? ui('原生自动审查', 'Native auto-review')

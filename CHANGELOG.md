@@ -10,6 +10,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Collaboration & Sessions
 
+- Live cards automatically save next-turn permission changes. The next public continuation uses them even when initiated by an AI. Undo is available until launch. Increasing access still requires confirmation.
 - Live cards and initiating models can request [permission changes](docs/reference.md#permission-changes-and-live-approval). Confirm increases inside the live card. Unanswered requests expire after 90 seconds. The macOS dialog is opt-in. Antigravity supports per-turn file and directory requests.
 - New sessions default to manual review on Antigravity ACP, Claude Code and Codex App Server when live approvals are supported. Explicit requests and per-provider `approval_defaults` take precedence. To keep the earlier behavior for a provider, [set its default to `deny`](docs/reference.md#native-approval-modes). Reload the MCP and open a fresh card. Existing sessions keep their settings and connection. No migration is required.
 - Native Auto remains opt-in. Antigravity ACP can combine Shell and web access and forwards supported one-time command requests to the card. Codex App Server accepts Auto with a read-only starting sandbox. Both reviewers may allow additional writes and network access. Claude Code keeps its sandbox and domain rules. DSH stays read-only.
@@ -64,6 +65,8 @@ This version has not been published. The plugin, MCP server, collaboration and r
 - The portable bundle includes both `README.md` and `README.zh-CN.md`. The language links work offline.
 
 ### Upgrade Notes
+
+Update all MCP processes sharing a history directory and reopen live cards. Next-turn settings use `.next-permissions.json` in the turn directory. No migration is needed. Older builds ignore the settings and may refuse to move conversations containing the file.
 
 **Upgrading from 0.3.x to 0.4.0.** Keep your existing configuration, permissions and history directories. Projects use the working directories already recorded in history. The first manual edit saves separate local metadata. If you roll back, older builds can still read conversations but may refuse to move or delete records containing `.replay-v1.json`. Use 0.4.0 or later to manage those records.
 

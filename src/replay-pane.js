@@ -48,7 +48,7 @@ pane=(()=>{
     editor.inert=true;
     $('#card').append(note);
     form.hidden=route.hidden=withdraw.hidden=stopTurn.hidden=true;
-    closePicker();
+    clearTimeout(preview?.delay);closePicker();
     preview=permissionChange=stopping=pressedTurn=undefined;
     permissions.open=false;choices.replaceChildren();
     receipt.textContent=input.value='';input.style.height='';

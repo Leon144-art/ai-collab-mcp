@@ -7,7 +7,7 @@ import { Store } from './store.js';
 export { Store };
 
 export const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
-const taskFiles = new Set(['task.json', '.replay-v1.json', 'worker.log', 'tools.bin', 'preview.bin', 'material.json', 'cancel.request', 'operator', '.tail-v1', 'view.sock']);
+const taskFiles = new Set(['task.json', '.next-permissions.json', '.replay-v1.json', 'worker.log', 'tools.bin', 'preview.bin', 'material.json', 'cancel.request', 'operator', '.tail-v1', 'view.sock']);
 type Folder = { path: string; files: string[]; destination?: string };
 
 export async function manifest(store: Store, root: string) {

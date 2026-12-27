@@ -179,6 +179,9 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #permissions small,#permissions p{color:var(--muted);font-size:12px;line-height:1.5}
 #permissions p{margin-block:3px 7px}
 #permissions p:empty{display:none}
+#saved-permissions{display:flex;align-items:baseline;gap:10px;justify-content:space-between;margin:2px 0 7px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#saved-permissions button{flex:none;color:var(--accent);font-weight:520}
+#saved-permissions button:hover{text-decoration:underline;text-underline-offset:3px}
 #choices{margin:4px 0 0;padding-inline:var(--inset);max-height:min(50dvh,350px);overflow:auto;scrollbar-width:thin;scroll-padding:5px}
 #choices>label,#choices .pick,#choices summary{margin-inline:calc(-1 * var(--inset));padding-inline:var(--inset);min-height:36px;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;white-space:normal;cursor:pointer;color:var(--ink);font:inherit}
 #choices svg{width:16px;height:16px;color:var(--muted)}
@@ -342,6 +345,7 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <div><button class="pick">{{回答|Reply}}<span class="choice"><span></span></span></button><select hidden id="reply"><option value="b">{{接收方|Recipient}}</option><option value="a">{{发起方|Initiator}}</option><option value="none">{{仅同步|Sync only}}</option></select></div>
   </div>
   <details id="permissions" hidden><summary>{{下轮权限|Next turn permissions}}<span></span><small></small></summary><p></p><div id="choices"></div></details>
+  <div id="saved-permissions" hidden><span role="status"></span><button type="button">{{撤销|Undo}}</button></div>
   <form hidden>
     <textarea rows="1" maxlength="4000" aria-label="{{插话内容|Interjection}}" placeholder="{{补充或纠正本次讨论|Add a note or correction}}"></textarea>
     <button type="button"><span class="sr">{{发送|Send}}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
@@ -366,7 +370,7 @@ function request(method,params) {
   if(closed)return Promise.reject(Error(ui('卡片已关闭','Card closed')));
   return new Promise((resolve,reject)=>{
     const id=++n;
-    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},params?.arguments?.permissions?100000:25000);
+    const timeout=setTimeout(()=>{rpc.delete(id);reject(Error(ui('连接超时，请刷新核对状态。','Connection timed out. Refresh to check the status.')))},params?.arguments?.action==='send'&&params.arguments.permissions?100000:25000);
     rpc.set(id,{resolve,reject,timeout});
     if(appLocale&&method==='tools/call')params._meta={locale:appLocale};
     parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
@@ -612,7 +616,7 @@ input.oninput=()=>{
   input.style.height='34px';
   input.style.height=Math.min(118,input.scrollHeight)+'px';
 };
-const permissions=$('#permissions');
+const permissions=$('#permissions'),savedStatus=$('#saved-permissions'),savedLabel=savedStatus.querySelector('span');
 let caps={}, context=[], preview;
 let senderName=ui('发起方','Initiator'), receiverName=ui('接收方','Recipient');
 const modelLabel = presentation.modelLabel;
@@ -634,7 +638,7 @@ let replay,pane;
 /* replay-client */
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
-  const name=['send','withdraw','clear','allow','deny','stop'].includes(action)?'inline_message':'inline_event';
+  const name=['send','withdraw','clear','allow','deny','stop','configure'].includes(action)?'inline_message':'inline_event';
   const binding=card;
   const r=await request('tools/call',{name,arguments:{key:card.key,task:card.task,action,...args}});
   if(binding!==card)throw Error('Disconnected');
@@ -1389,6 +1393,53 @@ let permissionChange;
 /* live-permissions */
 const policyNames={deny:ui('拒绝待审批操作','Deny requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 const workspaces={'read-only':ui('只读','Read-only'),'workspace-write':ui('可读写','Read & write')};
+// A saved request is for the next public turn. It never sends a prompt or authorizes a launch.
+function draftEditor(p,summary){
+  const session=preview,draft=p.draft;
+  const undo=savedStatus.querySelector('button');
+  let desired=draft.request,writing=false;
+  function status(text=''){
+    savedLabel.textContent=text||(desired?ui('已为下轮保存，扩权仍需确认','Saved for next turn · Extra access needs approval'):'');
+    savedStatus.hidden=!savedLabel.textContent;
+    undo.hidden=!desired&&!draft.request;
+    if(current?.id===session.id)updateRoute();
+  }
+  async function flush(){
+    if(writing||closed||preview!==session)return;
+    session.delay=undefined;
+    session.writing=writing=true;
+    try{
+      while(preview===session&&!closed&&!session.delay){
+        const request=desired;
+        if(JSON.stringify(request)===JSON.stringify(draft.request))break;
+        const result=await eventCall('configure',{task:session.id,draft_id:draft.id,permissions:request});
+        if(preview!==session||closed)return;
+        if(!result.draft_id)throw Error(ui('请刷新后重试。','Refresh and try again.'));
+        draft.id=result.draft_id;draft.request=request;
+        if(request===desired)break;
+      }
+      if(preview===session&&!session.delay){session.unsaved=false;status()}
+    }catch(e){
+      if(preview===session)status(ui('未保存 · ','Not saved · ')+e.message);
+    }finally{session.writing=writing=false}
+  }
+  session.save=(request,typing=false)=>{
+    desired=request;
+    session.unsaved=true;
+    clearTimeout(session.delay);session.delay=undefined;
+    status(ui('正在保存…','Saving…'));
+    if(typing)session.delay=setTimeout(()=>{session.delay=undefined;void flush()},350);
+    else void flush();
+  };
+  undo.onclick=()=>{
+    if(preview!==session||choices.inert)return;
+    grace?.cancel();
+    session.restore?.();
+    summary();
+    session.save(undefined);
+  };
+  status();
+}
 function permissionEditor(p,names,summary){
   if(!p.available||p.provider==='dsh'){
     node(choices,'p',ui('此连接仅支持只读，无法调整权限或实时审批。','This connection is read-only. Permission changes and live approvals are unavailable.'));
@@ -1476,18 +1527,31 @@ function permissionEditor(p,names,summary){
     for(const update of menus)update();
     summary(permissionChange());
   }
-  refresh();
+  function restore(change={}){
+    access.value=change.access??p.access;
+    if(policy)policy.value=change.approval_mode??p.mode;
+    scope.value=change.permission_scope??'turn';
+    for(const [id,box] of Object.entries(boxes))box.checked=(change.capabilities??p.tools).includes(id);
+    if(paths){paths.value=(change.read_paths||[]).join('\n');paths.parentElement.open=!!paths.value}
+    if(domains)domains.value=(change.shell_network_domains??p.nextDomains).join('\n');
+    refresh();
+  }
+  preview.restore=restore;
+  restore(preview.unsaved?undefined:p.draft?.request);
   choices.oninput=e=>{
     grace?.cancel();
-    if(e.target.tagName==='TEXTAREA'){
-      summary(permissionChange());
-      return;
-    }
-    refresh();
+    const typing=e.target.tagName==='TEXTAREA';
+    if(typing)summary(permissionChange());
+    else refresh();
+    preview.save?.(permissionChange(),typing);
   };
 }
 function showPermissions(t) {
+  if(preview?.id===t.id&&(preview.writing||preview.delay))return;
+  clearTimeout(preview?.delay);
   closePicker();
+  savedStatus.hidden=true;
+  savedLabel.textContent='';
   choices.replaceChildren();choices.oninput=permissions.ontoggle=permissionChange=undefined;
   const p=t.permissions;
   preview={id:t.id,blocked:!p||p.blocked};
@@ -1524,7 +1588,8 @@ function showPermissions(t) {
     const text=changes.join('\u00a0· ');
     if(title.textContent!==text)title.textContent=text;
   }
-  summary();
+  summary(p.draft?.request);
+  if(p.draft)draftEditor(p,summary);
   if(permissions.open)permissionEditor(p,names,summary);
   else permissions.ontoggle=()=>{if(permissions.open){permissions.ontoggle=null;permissionEditor(p,names,summary)}};
 }
@@ -1539,11 +1604,12 @@ function updateRoute() {
   const unsupported=a&&!(respond==='a'?hasTextCap(caps.message):hasTextCap(caps.updateModelContext));
   const steer=live&&current?.canSteer&&respond==='b';
   choices.inert=halting||sending||!!current?.pending||!!current?.busy;
-  permissions.hidden=form.hidden||respond!=='b'||!!steer;
+  permissions.hidden=form.hidden||(!preview?.save&&(respond!=='b'||!!steer));
+  savedStatus.hidden=permissions.hidden||!savedLabel.textContent;
   if(choices.inert||permissions.hidden&&choices.contains(popup?.button||null))closePicker();
   const duplicate=b&&respond!=='b'&&current?.noticeId;
   submit.disabled=halting||sending||!!current?.busy||!!current?.pending||unsupported||!!duplicate||
-    (respond==='b'&&!steer&&preview?.blocked);
+    (respond==='b'&&!steer&&(preview?.blocked||!!preview?.unsaved));
   for(const select of [to,reply]){
     const label=select.previousElementSibling.querySelector('.choice span');
     const text=select.selectedOptions[0].textContent;
@@ -1616,7 +1682,7 @@ async function post(action) {
   try{
     if(b){
       const fields=action==='send'?{prompt,silent:responder!=='b',...(responder==='b'&&current.canSteer?{steer:true}:{})}:action==='clear'?{notice_id:current.noticeId}:{};
-      if(action==='send'&&!fields.silent&&!fields.steer&&permissionChange){
+      if(action==='send'&&!fields.silent&&!fields.steer&&!preview?.save&&permissionChange){
         const changes=permissionChange();
         if(changes)fields.permissions=changes;
       }
@@ -1758,6 +1824,7 @@ function applyHostContext(ctx) {
   }
 }
 onTeardown=()=>{
+  clearTimeout(preview?.delay);
   closePicker();
   clearTimeout(expiry);
   grace?.reset();
