@@ -317,7 +317,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(rootStyle.getPropertyValue('--scheme'), 'light');
   assert.equal(rootStyle.getPropertyValue('--font-sans'), '"IBM Plex Sans", sans-serif');
 
-  // Optional client palette follows partial updates, without overriding a manual choice.
+  // Follow client through missing, partial and invalid colors, preserving manual choices.
   const root = host.document.documentElement;
   const tones = host.document.getElementById('tones');
   const clientTone = tones.querySelector('[value=host]');
@@ -329,14 +329,17 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
     assert.equal(rootStyle.getPropertyValue('--font-text-md-size'), '15.5px');
   }
   const count = host.sent.length;
-  assert.equal(root.dataset.tone, 'auto');
-  assert.equal(clientTone.disabled, true);
+  const fallback = tones.querySelector('small');
+  assert.equal(root.dataset.tone, 'host');
+  assert.equal(fallback.hidden, false);
+  assert.equal(clientTone.disabled, false);
   metadata({ '--color-background-primary': 'rgb(248, 246, 241)', '--font-mono': 'Menlo, monospace' });
-  assert.equal(clientTone.disabled, true);
+  assert.equal(fallback.hidden, false);
   metadata({ '--color-text-primary': 'rgb(24, 33, 50)' });
   assert.equal(rootStyle.getPropertyValue('--font-mono'), 'Menlo, monospace');
   assert.equal(clientTone.disabled, false);
-  assert.equal(root.dataset.tone, 'auto');
+  assert.equal(root.dataset.tone, 'host');
+  assert.equal(fallback.hidden, true);
   host.document.getElementById('palette').click();
   assert.equal(tones.hidden, false);
   clientTone.click();
@@ -346,7 +349,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(rootStyle.getPropertyValue('--host-ink'), 'rgb(24,33,50)');
   assert.equal(rootStyle.getPropertyValue('--host-scheme'), 'light');
   metadata({ '--color-text-primary': 'rgb(232, 230, 235)', '--font-mono': 'var(--unsafe)' });
-  assert.equal(clientTone.disabled, true);
+  assert.equal(fallback.hidden, false);
   assert.equal(root.hasAttribute('data-host-colors'), false);
   assert.equal(rootStyle.getPropertyValue('--font-mono'), 'Menlo, monospace');
   assert.equal(root.dataset.tone, 'host');
@@ -354,8 +357,10 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(root.hasAttribute('data-host-colors'), true);
   tones.querySelector('[value=black]').click();
   host.deliver({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: 'dark' } });
-  assert.equal(clientTone.disabled, true); // Stale light pair until the dark variables arrive.
-  metadata({ '--color-background-primary': 'rgb(20, 20, 20)', '--color-text-primary': 'rgb(255, 255, 255)' });
+  assert.equal(root.hasAttribute('data-host-colors'), false); // Stale light pair until the dark variables arrive.
+  assert.equal(fallback.hidden, true); // Manual black.
+  metadata({ '--color-background-primary': 'rgb(20, 20, 20)', '--color-text-primary': 'rgba(255, 255, 255, 0.9)' });
+  assert.equal(rootStyle.getPropertyValue('--host-ink'), 'rgb(232,232,232)');
   assert.equal(clientTone.disabled, false);
   assert.equal(root.dataset.tone, 'black');
   metadata({ '--color-background-primary': 'url(https://example.invalid)' });
@@ -598,6 +603,19 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   const question = card.context.put(sample).article.querySelector('details');
   assert.equal(question.hasAttribute('open'), false);
   const sent = card.sent.length;
+  const choose = (doc, key, value) => {
+    const select = doc.getElementById(key);
+    assert.ok(select.querySelector('option[value="' + value + '"]'));
+    select.value = value;
+    select.onchange();
+  };
+  const root = card.document.documentElement;
+  assert.equal(root.hasAttribute('data-reduce-motion'), false);
+  assert.ok(!root.style.getPropertyValue('--reading-size'));
+  choose(card.document, 'text-size', '16px');
+  choose(card.document, 'reduce-motion', 'always');
+  assert.equal(root.style.getPropertyValue('--reading-size'), '16px');
+  assert.equal(root.hasAttribute('data-reduce-motion'), true);
   toggle.checked = true;
   toggle.onchange();
   assert.equal(card.sent.length, sent);
@@ -606,6 +624,13 @@ test('inline card renders safe Markdown while streaming, preserves pagination an
   card.context.put({ ...sample, progress: 'more' });
   assert.equal(question.hasAttribute('open'), false);
   const reopened = boot({}, storage);
+  const restored = reopened.document.documentElement;
+  assert.equal(restored.style.getPropertyValue('--reading-size'), '16px');
+  assert.equal(restored.hasAttribute('data-reduce-motion'), true);
+  choose(reopened.document, 'text-size', 'client');
+  choose(reopened.document, 'reduce-motion', 'system');
+  assert.ok(!restored.style.getPropertyValue('--reading-size'));
+  assert.equal(restored.hasAttribute('data-reduce-motion'), false);
   const visible = reopened.context.put(sample).article.querySelector('details');
   const hidden = reopened.context.put({ ...sample, id: 'hidden', redacted: true, prompt: '私聊内容已隐藏' }, true).article.querySelector('details');
   assert.equal(visible.hasAttribute('open'), true);

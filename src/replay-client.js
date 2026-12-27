@@ -163,6 +163,7 @@ replay=(()=>{
   }
   return {
     start(){
+      $('#library-title').append(palette,tones);
       $('#editor').inert=true;
       $('#card').append(note);
       submit.onclick=withdraw.onclick=null;

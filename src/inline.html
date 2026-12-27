@@ -52,21 +52,34 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #state.paused~#refresh{display:flex;gap:4px;width:auto;border-radius:6px;color:var(--accent);padding:0 5px}
 #state.paused~#refresh span{display:inline;font-size:12px;white-space:nowrap}
 .tools button:hover,.tools button[aria-expanded=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#palette svg{width:17px;height:17px}
 #tones{
   position:absolute;inset:-12px 0 auto auto;z-index:1;
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px;align-items:center;
-  width:min(100%,268px);padding:10px 12px;background:var(--paper);
+  max-height:calc(100dvh - 88px);overflow:auto;overscroll-behavior:contain;
+  width:min(100%,288px);padding:13px 14px;background:var(--paper);
   box-shadow:0 3px 20px #0002,0 0 0 1px var(--hair);border-radius:11px;
 }
-#tones label{grid-column:1/-1;white-space:normal;padding:6px;cursor:pointer}
-#tones input{margin:0 0 0 auto;accent-color:var(--accent);cursor:pointer}
-#tones input:focus-visible{outline:none}
-#tones button{display:flex;overflow-wrap:anywhere;align-items:center;gap:9px;color:var(--muted);padding:7px 6px;line-height:1.6;text-align:left}
-#tones button:enabled:hover{color:var(--accent)}
+#history>#tones{max-height:min(calc(100% + 20px),calc(100dvh - 112px))}
+#swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.pref-heading{display:flex;align-items:center;gap:7px;color:var(--muted);font-weight:550;font-size:12px;padding:0 5px 5px}
+#reading-title{border-top:1px solid var(--hair);margin-top:8px;padding-top:12px}
+#reading label{white-space:normal;justify-content:space-between;gap:7px;padding:6px 5px;cursor:pointer}
+#reading select{flex:none;color:var(--muted);text-align:right;font-size:12px;max-width:52%;min-width:0}
+#reading select:hover{color:var(--accent)}
+#reading select:focus-visible{outline:none}
+#tones small{grid-column:1/-1;color:var(--muted);padding:3px 6px;font-size:12px}
+#tones button{display:flex;overflow-wrap:anywhere;align-items:center;gap:9px;color:var(--muted);padding:5px 6px;line-height:1.6;text-align:left}
+#tones button:enabled:hover{color:var(--accent);background:color-mix(in srgb,currentColor 6%,transparent);border-radius:6px}
 #tones button:focus-visible{outline-offset:0}
 #tones button:before{content:"";width:13px;height:13px;flex:none;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px var(--hair)}
 #tones button[aria-pressed=true]{color:var(--ink);font-weight:550}
 #tones button[aria-pressed=true]:before{outline:1.5px solid var(--accent);outline-offset:2px}
+@media(max-height:480px){
+  #tones{padding-block:10px}
+  #tones button{padding-block:3px;line-height:1.45}
+  #reading-title{margin-top:6px;padding-top:8px}
+  #reading label{padding-block:5px}
+}
 #stream{overflow:auto;overflow-wrap:anywhere;height:320px;overflow-anchor:none;scrollbar-width:thin;scroll-padding-block:12px;scrollbar-color:var(--hair) transparent;overscroll-behavior:auto}
 #stream:focus-visible{outline-offset:5px}
 #history{position:relative;margin-top:20px}
@@ -106,14 +119,15 @@ summary:after,.choice:after{content:"";display:block;width:5px;height:5px;border
 details[open]>summary:after{transform:translateY(1px) rotate(225deg)}details[open]>summary span{display:none}
 details p,.body{white-space:pre-wrap;margin:0}
 details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
-.body{font-size:var(--font-text-md-size,14px);line-height:1.78;letter-spacing:.005em;margin-top:6px;user-select:text}
+details.question p{font-size:var(--reading-size,var(--font-text-md-size,13px))}
+.body{font-size:var(--reading-size,var(--font-text-md-size,14px));line-height:1.78;letter-spacing:.005em;margin-top:6px;user-select:text}
 .body.formatted{white-space:normal;min-width:0;line-height:1.7;overflow-wrap:anywhere}
 .body.formatted :is(p,blockquote,ul,ol,.table-wrap,.md-code,.equation){margin:7px 0}
 .body.formatted>:first-child,.body.formatted li>:first-child,.body.formatted blockquote>:first-child{margin-top:0}
 .body.formatted>:last-child,.body.formatted li>:last-child,.body.formatted blockquote>:last-child{margin-bottom:0}
-.body.formatted :is(h1,h2,h3,h4,h5,h6){color:var(--ink);font-weight:620;line-height:1.45;margin:11px 0 5px;letter-spacing:-.01em;font-size:14px}
-.body.formatted h1{font-size:16px}
-.body.formatted h2{font-size:15px}
+.body.formatted :is(h1,h2,h3,h4,h5,h6){color:var(--ink);font-weight:620;line-height:1.45;margin:11px 0 5px;letter-spacing:-.01em;font-size:1em}
+.body.formatted h1{font-size:1.14em}
+.body.formatted h2{font-size:1.07em}
 .body.formatted h6{color:var(--muted)}
 .body.formatted strong{font-weight:640}
 .body.formatted :is(ul,ol){padding-inline-start:1.5em}
@@ -121,16 +135,16 @@ details p{font-size:13px;margin:9px 0 13px;color:var(--muted);line-height:1.7}
 .body.formatted li :is(ul,ol){margin-top:2px}
 .body.formatted hr{height:1px;border:0;background:var(--hair);margin:10px 0}
 .body.formatted blockquote{margin-inline:0;padding:1px 0 1px 10px;border-left:2px solid color-mix(in srgb,var(--accent) 42%,var(--hair));color:var(--muted)}
-.body.formatted code{font:12.5px/1.5 var(--mono);background:color-mix(in srgb,var(--ink) 7%,var(--paper));padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+.body.formatted code{font:.9em/1.5 var(--mono);background:color-mix(in srgb,var(--ink) 7%,var(--paper));padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
 .body.formatted :is(.equation,.inline-math){max-width:100%;overflow-x:auto;scrollbar-width:thin;overflow-wrap:normal}
 .body.formatted .equation{display:block;padding:.4em 0}
 .body.formatted .inline-math{display:inline-block;vertical-align:middle;padding:.08em .06em}
 .body.formatted .md-code{border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--ink) 5.5%,var(--paper))}
 .body.formatted .md-lang{font:11px/1.4 var(--mono);color:var(--muted);padding:4px 10px 0}
-.body.formatted .md-code pre{margin:0;padding:8px 10px;font:12.5px/1.55 var(--mono);white-space:pre;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
+.body.formatted .md-code pre{margin:0;padding:8px 10px;font:.9em/1.55 var(--mono);white-space:pre;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
 .body.formatted .md-code code{background:none;padding:0;border-radius:0;font:inherit;overflow-wrap:normal}
 .body.formatted .table-wrap{width:100%;max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--hair) transparent}
-.body.formatted table{width:max-content;min-width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.5;text-align:left;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.body.formatted table{width:max-content;min-width:100%;border-collapse:collapse;font-size:.9em;line-height:1.5;text-align:left;overflow-wrap:normal;font-variant-numeric:tabular-nums}
 .body.formatted th,.body.formatted td{padding:5px 8px;border-bottom:1px solid var(--hair);vertical-align:top;max-width:240px;overflow-wrap:break-word}
 .body.formatted th{background:color-mix(in srgb,var(--accent) 7%,var(--paper));color:var(--ink);font-weight:600}
 .body.formatted button.md-link,.body.formatted button.note-ref{display:inline;padding:0;text-align:left;color:var(--accent);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
@@ -172,11 +186,6 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices label:hover,#choices summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:6px}
 #choices select:disabled{cursor:default}
 #choices label:has(>:disabled),#choices[inert]{opacity:.55;cursor:default}
-#choices input{appearance:none;cursor:inherit;position:relative;width:29px;height:17px;margin:0 2px 0 0;border-radius:10px;background:color-mix(in srgb,var(--ink) 32%,var(--paper))}
-#choices input:before{content:'';position:absolute;inset:2px auto auto 2px;width:13px;height:13px;border-radius:50%;background:var(--paper)}
-#choices input:checked{background:var(--accent)}
-#choices input:checked:before{transform:translateX(12px)}
-#choices input:focus-visible{outline:none}
 #choices .scope{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);min-height:41px}
 #choices .why summary:after{display:none}
 #choices .why small{display:flex;align-items:center;gap:6px}
@@ -184,16 +193,21 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices textarea{display:block;width:100%;font:12px/1.6 var(--mono);padding:6px 8px;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;height:4.2em;resize:vertical}
 #choices p{margin-left:26px}
 #choices>p:only-child{margin-left:0}
-@media(prefers-reduced-motion:no-preference){
-  #choices input,#choices input:before{transition:transform .14s,background .14s}
-}
-@media(forced-colors:active){#choices input{appearance:auto}#choices input:before{display:none}}
 /* end-permissions */
+:is(#choices,#reading) input{appearance:none;cursor:inherit;position:relative;flex:none;width:29px;height:17px;margin:0 2px 0 0;border-radius:10px;background:color-mix(in srgb,var(--ink) 32%,var(--paper))}
+:is(#choices,#reading) input:before{content:'';position:absolute;inset:2px auto auto 2px;width:13px;height:13px;border-radius:50%;background:var(--paper)}
+:is(#choices,#reading) input:checked{background:var(--accent)}
+:is(#choices,#reading) input:checked:before{transform:translateX(12px)}
+:is(#choices,#reading) input:focus-visible{outline:none}
+@media(prefers-reduced-motion:no-preference){
+  :is(#choices,#reading) input,:is(#choices,#reading) input:before{transition:transform .14s,background .14s}
+}
+@media(forced-colors:active){:is(#choices,#reading) input{appearance:auto}:is(#choices,#reading) input:before{display:none}}
 #route{flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:12px}
 label{gap:8px;white-space:nowrap;position:relative;min-width:0}
 .choice{color:var(--ink);font-weight:520;min-width:0;gap:4px;line-height:1.8}
 .choice span{white-space:normal;overflow-wrap:anywhere}
-select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#editor select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 form{gap:12px;margin-top:12px;align-items:flex-end}
 textarea{font-size:14px;line-height:22px;flex:1;min-width:0;resize:none;height:34px;max-height:118px;padding:6px 0}
 textarea:focus-visible{outline:none}textarea::placeholder{color:var(--muted)}
@@ -234,6 +248,8 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
   @keyframes enter{from{opacity:.35;transform:translateY(3px)}}
   @keyframes pulse{50%{opacity:.45}}
 }
+[data-reduce-motion] *,[data-reduce-motion] *::before,[data-reduce-motion] *::after{animation:none!important;transition:none!important}
+[data-reduce-motion] details::details-content{transition:none!important}
 #approval{width:min(460px,92vw);padding:clamp(16px,4.6vw,24px);border:0;border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 12px 48px #0002,0 0 0 1px var(--hair)}
 #approval::backdrop{background:#10111842}
 #approval strong{font-size:16px;font-weight:600;letter-spacing:-.3px}
@@ -284,12 +300,17 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <span id="state" role="status">{{连接中|Connecting}}</span>
     <button id="stop-turn" type="button" hidden title="{{停止当前轮次，已完成的操作不会回滚|Stop this turn. Completed actions will not be undone.}}">{{停止本轮|Stop turn}}</button>
     <button id="jump" hidden title="{{回到最新|Jump to latest}}" aria-label="{{回到最新|Jump to latest}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
-    <button id="palette" aria-expanded="false" aria-controls="tones" title="{{显示设置|Display settings}}" aria-label="{{显示设置|Display settings}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg></button>
+    <button id="palette" aria-expanded="false" aria-controls="tones" title="{{显示设置|Display settings}}" aria-label="{{显示设置|Display settings}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.1 22.3 10.6V13.4L20 13.9 19 16.4 20.3 18.2 18.2 20.3 16.4 19 13.9 20 13.4 22.3H10.6L10.1 20 7.6 19 5.8 20.3 3.7 18.2 5 16.4 4 13.9 1.7 13.4V10.6L4 10.1 5 7.6 3.7 5.8 5.8 3.7 7.6 5 10.1 4 10.6 1.7H13.4L13.9 4 16.4 5 18.2 3.7 20.3 5.8 19 7.6Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
     <button id="refresh" disabled title="{{刷新会话|Refresh conversation}}" aria-label="{{刷新会话|Refresh conversation}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg><span>{{恢复|Resume}}</span></button>
   </div>
 </header>
 <div id="history">
-  <div id="tones" role="group" aria-label="{{显示设置|Display settings}}" hidden></div>
+  <div id="tones" role="group" aria-label="{{显示设置|Display settings}}" hidden>
+    <div id="appearance-title" class="pref-heading"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 9c0 2-1.6 3-3.5 3H13a1.6 1.6 0 0 0-1.5 2.2c1 2.5.1 3.8-2.2 3.8A8 8 0 1 1 18 9Z"/><circle cx="5.5" cy="10" r=".65"/><circle cx="7.4" cy="6.1" r=".65"/><circle cx="11.8" cy="5.7" r=".65"/><circle cx="14.6" cy="8.5" r=".65"/></svg><span>{{外观|Appearance}}</span></div>
+    <div id="swatches" role="group" aria-labelledby="appearance-title"></div>
+    <div id="reading-title" class="pref-heading"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5C8 3 5 3 2 3.6V16c3-.6 6-.6 8 1 2-1.6 5-1.6 8-1V3.6C15 3 12 3 10 5Zm0 0v12"/></svg><span>{{阅读|Reading}}</span></div>
+    <div id="reading" role="group" aria-labelledby="reading-title"></div>
+  </div>
   <main id="stream" tabindex="0" aria-label="{{协作记录|Collaboration history}}">
     <button id="earlier" hidden>{{查看更早的对话|Show earlier turns}}</button>
     <div id="turns"></div>
@@ -390,64 +411,110 @@ const rows=new Map(), labels={
 const route=$('#route'), to=$('#to'), reply=$('#reply'), receipt=$('#receipt');
 const palette=$('#palette'), tones=$('#tones');
 const colors=[
-  ['auto',ui('明暗灰阶','Grayscale'),'linear-gradient(135deg,#eee 50%,#414141 50%)'],
   ['host',ui('跟随客户端','Follow client'),'linear-gradient(135deg,var(--host-paper,#eee) 50%,var(--host-ink,#999) 50%)'],
+  ['auto',ui('明暗灰阶','Grayscale'),'linear-gradient(135deg,#eee 50%,#414141 50%)'],
   ['white',ui('纯白','White'),'#fff'],['mist',ui('浅灰','Mist'),'#ddd'],['slate',ui('深灰','Slate'),'#444'],['black',ui('墨黑','Black'),'#111'],
   ['moss',ui('松绿','Moss'),'#479575'],['blue',ui('靛蓝','Blue'),'#6083cc'],['amber',ui('琥珀','Amber'),'#c7864e'],['iris',ui('鸢尾','Iris'),'#9473c4']
 ];
-const preference='ai-collab.tone';
+function preference(key){
+  const name='ai-collab.'+key;
+  // Some clients run the app with an opaque origin.
+  return {
+    get(){try{return localStorage.getItem(name)}catch{}},
+    set(value){try{localStorage.setItem(name,value)}catch{}},
+  };
+}
+const tonePreference=preference('tone'), swatches=$('#swatches'), reading=$('#reading');
 function choose(value,save=false){
   const [tone,label]=colors.find(([id])=>id===value)||colors[0];
   document.documentElement.dataset.tone=tone;
-  for(const button of tones.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.getAttribute('value')===tone));
-  palette.title=ui('显示设置 · ','Display settings · ')+label+(tone==='host'&&hostTone.disabled?ui('（当前使用灰阶）',' (using grayscale)'):'');
+  for(const button of swatches.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.getAttribute('value')===tone));
+  fallback.hidden=tone!=='host'||document.documentElement.hasAttribute('data-host-colors');
+  palette.title=ui('显示设置 · ','Display settings · ')+label+(fallback.hidden?'':ui('（当前使用灰阶）',' (using grayscale)'));
   palette.setAttribute('aria-label',palette.title);
-  if(save)try{localStorage.setItem(preference,tone)}catch{} // Sandboxed clients may have opaque origins.
+  if(save)tonePreference.set(tone);
 }
-function reveal(show){
-  tones.hidden=!show;
-  palette.setAttribute('aria-expanded',String(show));
-  if(show){
-    const selected=tones.querySelector('[aria-pressed=true]');
-    (selected.disabled?tones.firstElementChild:selected).focus({preventScroll:true});
-  }
+// One open popover per view. Dismissing it must not scroll the transcript or list.
+let popup;
+function closePopup(panel,restore=false){
+  if(!popup||popup.panel!==panel)return;
+  const {button}=popup;
+  popup=undefined;
+  panel.hidden=true;
+  button.setAttribute('aria-expanded','false');
+  if(restore)button.focus({preventScroll:true});
 }
+function togglePopup(panel,button,place){
+  const same=popup?.button===button;
+  if(popup)closePopup(popup.panel);
+  if(same)return;
+  popup={panel,button};
+  panel.hidden=false;
+  button.setAttribute('aria-expanded','true');
+  place?.();
+  (panel.querySelector('[aria-pressed=true]')||panel.firstElementChild).focus({preventScroll:true});
+}
+function dismissPopup(e){
+  if(popup&&!popup.panel.contains(e.target)&&!popup.button.contains(e.target))closePopup(popup.panel);
+}
+document.addEventListener('pointerdown',dismissPopup);
+document.addEventListener('focusin',dismissPopup);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&popup)closePopup(popup.panel,true);
+});
+palette.onclick=()=>togglePopup(tones,palette);
 for(const [id,label,color] of colors){
-  const button=node(tones,'button',label);
+  const button=node(swatches,'button',label);
   button.setAttribute('value',id);button.style.setProperty('--swatch',color);
-  button.onclick=()=>{choose(id,true);reveal(false);palette.focus({preventScroll:true})};
+  button.onclick=()=>{choose(id,true);closePopup(tones,true)};
 }
-const promptPreference='ai-collab.expand-prompts';
-const expandPrompts=node(node(tones,'label',ui('默认展开提问','Expand prompts by default')),'input');
+const fallback=node(swatches,'small',ui('客户端配色暂不可用，当前使用明暗灰阶。','Client colors unavailable. Using grayscale for now.'));
+choose(tonePreference.get());
+const promptPreference=preference('expand-prompts');
+const expandPrompts=node(node(reading,'label',ui('默认展开提问','Expand prompts by default')),'input');
 expandPrompts.type='checkbox';
-try{expandPrompts.checked=localStorage.getItem(promptPreference)==='1'}catch{}
-expandPrompts.onchange=()=>{
-  const open=expandPrompts.checked;
-  try{localStorage.setItem(promptPreference,open?'1':'0')}catch{}
+expandPrompts.checked=promptPreference.get()==='1';
+function keepReadingPosition(change){
   const top=stream.scrollTop;
   const anchor=Array.from(turns.children).find(el=>el.offsetTop+el.offsetHeight>top);
   const before=anchor?.offsetTop;
-  for(const details of turns.querySelectorAll('details.question'))details.toggleAttribute('open',open);
+  change();
   if(anchor)moveTo(top+anchor.offsetTop-before,false,false);
+}
+expandPrompts.onchange=()=>{
+  const open=expandPrompts.checked;
+  promptPreference.set(open?'1':'0');
+  keepReadingPosition(()=>{
+    for(const details of turns.querySelectorAll('details.question'))details.toggleAttribute('open',open);
+  });
 };
-const hostTone=tones.querySelector('[value=host]');
-function setHostAvailable(ready){
-  hostTone.disabled=!ready;
-  hostTone.title=ready?ui('使用客户端的背景色和文字色','Use the client background and text colors'):ui('客户端未提供可用配色，使用明暗灰阶','Client colors unavailable. Using grayscale.');
+function readingChoice(key,label,options,apply){
+  const pref=preference(key),saved=pref.get();
+  const select=node(node(reading,'label',label),'select');
+  select.id=key;
+  for(const [value,text] of options){
+    const option=node(select,'option',text);
+    option.value=value;
+    if(value===saved){option.selected=true;apply(value)}
+  }
+  select.onchange=()=>{
+    pref.set(select.value);
+    apply(select.value,true);
+  };
 }
-setHostAvailable(false);
-palette.onclick=()=>reveal(tones.hidden);
-function dismissPalette(e){
-  if(!tones.hidden&&!tones.contains(e.target)&&!palette.contains(e.target))reveal(false);
-}
-document.addEventListener('pointerdown',dismissPalette);
-document.addEventListener('focusin',dismissPalette);
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!tones.hidden){reveal(false);palette.focus({preventScroll:true})}
+readingChoice('text-size',ui('正文字号','Text size'),[
+  ['client',ui('跟随客户端','Follow client')],...['12','14','16','18'].map(n=>[n+'px',n+' px'])
+],(size,changed)=>{
+  const style=document.documentElement.style;
+  const apply=()=>size==='client'?style.removeProperty('--reading-size'):style.setProperty('--reading-size',size);
+  if(changed)keepReadingPosition(apply);else apply();
 });
-let preferenceValue;
-try{preferenceValue=localStorage.getItem(preference)}catch{}
-choose(preferenceValue);
+readingChoice('reduce-motion',ui('减少动态效果','Reduce motion'),[
+  ['system',ui('跟随系统','Follow system')],['always',ui('始终减少','Always')]
+],(mode,changed)=>{
+  document.documentElement.toggleAttribute('data-reduce-motion',mode==='always');
+  if(changed&&mode==='always')stopMotion();
+});
 input.oninput=()=>{
   input.style.height='34px';
   input.style.height=Math.min(118,input.scrollHeight)+'px';
@@ -564,9 +631,9 @@ function node(parent,tag,text,cls) {
   parent.append(child);return child;
 }
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const motionOK=()=>!document.hidden&&!reducedMotion.matches;
-function appear(el){
-  if(motionOK())el.animate?.([{opacity:.35,transform:'translateY(3px)'},{opacity:1,transform:'none'}],
+const motionOK=()=>!document.hidden&&!reducedMotion.matches&&!document.documentElement.hasAttribute('data-reduce-motion');
+function appear(el,from='translateY(3px)'){
+  if(motionOK())el.animate?.([{opacity:.65,transform:from},{opacity:1,transform:'none'}],
     {duration:160,easing:'ease-out'});
 }
 function openExternalLink(url){
@@ -1412,26 +1479,55 @@ function luminance(rgb){
   const [r,g,b]=rgb.map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
   return .2126*r+.7152*g+.0722*b;
 }
+function readablePair(background,foreground){
+  // Computed styles serialize ordinary colors as rgb()/rgba(). Only modern
+  // color spaces need a one-pixel browser conversion on a palette change.
+  let ctx;
+  function channels(value){
+    const m=/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value);
+    if(m)return [+m[1],+m[2],+m[3],Number(m[4]??1)];
+    if(!/^(?:color|oklch|oklab|lab|lch)\(/.test(value))return;
+    if(!ctx){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=1;
+      ctx=canvas.getContext?.('2d');
+      if(!ctx)return;
+    }
+    ctx.clearRect(0,0,1,1);
+    ctx.fillStyle='transparent';
+    ctx.fillStyle=value;
+    ctx.fillRect(0,0,1,1);
+    try{
+      const [r,g,b,a]=ctx.getImageData(0,0,1,1).data;
+      return [r,g,b,a/255];
+    }catch{return} // Some hosts restrict canvas readback.
+  }
+  const bg=channels(background),fg=channels(foreground);
+  if(bg?.[3]!==1||!fg)return;
+  const paper=bg.slice(0,3);
+  const ink=paper.map((n,i)=>Math.round(n+(fg[i]-n)*fg[3]));
+  return {paper,ink};
+}
 function clientColors(theme){
-  // Resolve light-dark() in the client's scheme, independent of a manual palette.
-  // Accept only opaque sRGB pairs whose foreground and secondary copy are legible.
+  // Resolve light-dark() independently of any manual palette selection.
   if(!hostColors.backgroundColor||!hostColors.color)return;
   const probe=document.createElement('span');
   probe.hidden=true;
   probe.style.colorScheme=theme||(systemDark.matches?'dark':'light');
   for(const key of ['backgroundColor','color']){
     const value=hostColors[key];
-    if(typeof value!=='string'||value.length>160||!/^\s*(?:#|(?:rgba?|hsla?|light-dark)\()/i.test(value)||
+    if(typeof value!=='string'||value.length>256||!/^\s*(?:#|(?:rgba?|hsla?|light-dark|color|color-mix|oklch|oklab|lab|lch|hwb)\()/i.test(value)||
         /[;{}\\]|\b(?:var|env|attr|url)\(|currentcolor/i.test(value))return;
     probe.style[key]=value;
     if(!probe.style[key])return;
   }
   document.body.append(probe);
   const style=getComputedStyle(probe);
-  const parse=value=>value.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/)?.slice(1).map(Number);
-  const paper=parse(style.backgroundColor),ink=parse(style.color);
+  const background=style.backgroundColor,foreground=style.color;
   probe.remove();
-  if(!paper||!ink)return;
+  const pair=readablePair(background,foreground);
+  if(!pair)return;
+  const {paper,ink}=pair;
   const base=luminance(paper)+.05;
   const scheme=(luminance(ink)+.05)>base?'dark':'light';
   if(theme&&scheme!==theme)return;
@@ -1449,7 +1545,6 @@ function updateClientColors(){
     if(pair)root.style.setProperty('--host-'+name,pair[name]);
     else root.style.removeProperty('--host-'+name);
   }
-  setHostAvailable(!!pair);
   choose(root.dataset.tone);
 }
 systemDark.addEventListener('change',updateClientColors);

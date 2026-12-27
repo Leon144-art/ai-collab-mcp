@@ -39,7 +39,9 @@ This version has not been published. The plugin, MCP server, collaboration and r
 - Separate client setup, four recipient platforms, seven conversation tools and app-only controls in both guides. Complete the model, permission and usage tables and align the examples and interface labels.
 
 - Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
-- Default cards to light/dark grayscale, with palette options for **Follow client** theme colors and **Expand prompts by default**. Standard prompts start collapsed; private turn bodies and details stay hidden in cards and replay.
+- Cards and history now follow client colors by default, falling back to grayscale when necessary. Support dark themes with translucent text or modern CSS colors. Keep manual palette choices.
+- Open the gear in the card header or history sidebar to set colors, prompt expansion, text size and reduced motion. Text size follows the client and motion follows the system by default. Private content stays hidden.
+
 - Show a **Resume** control when an inline card pauses after idle timeout, and allow reattaching an existing `task_id` without resending tasks.
 - Share [Collaboration history](docs/reference.md#collaboration-history) across Codex Desktop and Antigravity App to read public collaborations from the same history scope regardless of initiator, with session selection, full ID lookup, manual refresh, and zero idle polling. Entry placement and pinning depend on the client.
 - Show compact [file references](docs/reference.md#file-references) in cards, replay and the standalone viewer. Click to inspect or copy a location. Local VS Code navigation is optional and off by default.

@@ -246,6 +246,10 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   await flush();
   assert.equal(sent.shift().method, 'ui/notifications/initialized');
   await answer('list');
+  const settings = document.querySelector('#library-title #palette');
+  settings.click();
+  assert.equal(document.querySelector('#library #tones').hidden, false);
+  settings.click();
   deliver({ method: 'ui/notifications/tool-result', params: { _meta: { card: { key: randomUUID(), task: root } } } });
   const button = document.querySelector('#recent button');
   assert.equal(button.querySelector('span').textContent, '<b>标题</b>');
