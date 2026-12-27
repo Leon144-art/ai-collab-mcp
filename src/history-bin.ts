@@ -27,7 +27,7 @@ export async function trashedRoots(store: Store) {
   return (await readdir(path)).filter(id => idPattern.test(id)).sort();
 }
 
-async function binStore(store: Store, root: string, create = false) {
+export async function binStore(store: Store, root: string, create = false) {
   checkId(root);
   const raw = join(store.dir, bin), readable = join(store.records.dir, bin);
   if (raw === readable) throw blocked();
@@ -41,16 +41,12 @@ async function binStore(store: Store, root: string, create = false) {
   return dest;
 }
 
-async function publicRoot(store: Store, root: string) {
+export async function publicRoot(store: Store, root: string) {
   checkId(root);
   if (!await directory(store.path(root)) || !(await existing(join(store.path(root), 'task.json')))?.isFile()) throw blocked();
   const task = await store.read(root, root, false);
   if (task.privateTurn || task.round !== 1 || task.parentId) throw blocked();
   return task;
-}
-
-export async function trashEntry(store: Store, root: string) {
-  return publicRoot(await binStore(store, root), root);
 }
 
 function setArchived(store: Store, root: string, archived: boolean) {

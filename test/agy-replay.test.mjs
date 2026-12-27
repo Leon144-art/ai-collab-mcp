@@ -246,6 +246,23 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   await flush();
   assert.equal(sent.shift().method, 'ui/notifications/initialized');
   await answer('list');
+  const projects = document.querySelector('#folders [data-section=projects]');
+  projects.click();
+  await flush();
+  assert.equal(document.querySelectorAll('#recent .project').length,1);
+  const filter=document.querySelector('#lookup-id');
+  filter.value='FiXtUrE';filter.oninput();
+  assert.equal(document.querySelectorAll('.history-row').length,1);
+  filter.value='missing';filter.oninput();
+  assert.equal(document.querySelectorAll('.history-row').length,0);
+  filter.value='';filter.oninput();
+  document.querySelector('#collapse-projects').click();
+  assert.equal(document.querySelectorAll('.history-row').length,0);
+  document.querySelector('#collapse-projects').click();
+  assert.equal(document.querySelectorAll('.history-row').length,1);
+  document.querySelector('#folders [data-section=recent]').click();
+  await flush();
+  assert.deepEqual(sent,[]);
   const settings = document.querySelector('#library-title #palette');
   settings.click();
   assert.equal(document.querySelector('#library #tones').hidden, false);
@@ -402,4 +419,81 @@ test('Antigravity history pages older titles and archives without scanning raw t
   assert.ok(!(await manage({action:'confirm',token:purge.token})).isError);
   assert.deepEqual((await event({action:'list',section:'trash'})).items,[]);
   assert.ok((await manage({action:'restore',task:root})).isError);
+});
+
+test('project and favorite edits survive trash without changing task data or exposing private paths', async t=>{
+  const {dir,call,event}=await connect(t,globalUI);
+  const root=randomUUID(),other=randomUUID(),secret=randomUUID();
+  const home=join(dir,'a','src'), records=join(dir,'conversations');
+  for(const [id,cwd] of [[root,home],[other,join(dir,'b','src')],[secret,join(dir,'private')]])
+    await record(dir,id,{cwd,privateTurn:id===secret});
+  const raw=()=>readFile(join(dir,root,'task.json'),'utf8');
+  const before=await raw();
+  await mkdir(join(records,root),{recursive:true});
+  await writeFile(join(records,'README.md'),link(other)+link(root));
+  await writeFile(join(records,root,'README.md'),'copy');
+  const list=async(section='recent')=>event({action:'list',section});
+  const {key,items}=await list();
+  assert.deepEqual(await readdir(join(dir,root)),['task.json']);
+  assert.equal(items[0].workspace.name,'src');
+  assert.notEqual(items[0].workspace.id,items[1].workspace.id);
+  assert.ok(!JSON.stringify(items).includes(dir));
+  const place=await event({action:'location',task:root,key});
+  assert.deepEqual(place,{workspace:home,taskId:root,relative:join(root,'README.md'),absolute:join(records,root,'README.md')});
+  for(const args of [{task:secret,key},{task:root,key:randomUUID()}])assert.ok((await call('replay_event',{action:'location',...args})).isError);
+  const manage=async args=>{
+    const response=await call('replay_manage',{key,...args});
+    assert.ok(!response.isError,response.content[0].text);
+    return response._meta.replay;
+  };
+  const edit=edit=>manage({action:'organize',edit});
+  const {project}=await edit({action:'create_project',name:'Review'});
+  assert.ok((await edit({action:'create_project',name:'review'})).issue);
+  for(const bad of [{action:'move',task:secret,project},{action:'move',task:root,project:randomUUID()},
+    {action:'move',task:root,target:other,project:items[0].workspace.id},{action:'rename',task:root,name:'bad\nlabel'}])
+    assert.ok((await call('replay_manage',{key,action:'organize',edit:bad})).isError);
+  const moved=await edit({action:'move',task:root,project:items[1].workspace.id,target:other});
+  assert.equal(moved.item.project.id,items[1].workspace.id);
+  await edit({action:'move',task:root,project});
+  await edit({action:'rename_project',project,name:'复核'});
+  await edit({action:'rename',task:root,name:'第一轮'});
+  await edit({action:'favorite',task:root,favorite:true});
+  await manage({action:'archive',task:root});
+  assert.equal((await list('archived')).items[0].project.name,'复核');
+  const {token}=await manage({action:'trash',task:root});
+  await manage({action:'confirm',token});
+  assert.equal((await list('trash')).items[0].title,'第一轮');
+  assert.ok((await call('replay_event',{action:'location',task:root,key})).isError);
+  await manage({action:'restore',task:root});
+  const restored=(await list()).items[0];
+  assert.equal(restored.favorite,true);
+  assert.equal(restored.project.id,project);
+  await edit({action:'remove_project',project});
+  assert.equal((await list()).items[0].project,undefined);
+  await edit({action:'rename',task:root,name:''});
+  assert.equal((await list()).items[0].title,'读图记录');
+  assert.equal(await raw(),before);
+  await writeFile(join(dir,root,'.replay-v1.json'),'{');
+  const incomplete=await list();
+  assert.equal(incomplete.items.length,2);
+  assert.ok(incomplete.notice);
+});
+
+test('project navigation bounds each page even with a large historical index',async t=>{
+  const {dir,event}=await connect(t,undefined,false,codex);
+  const ids=Array.from({length:21},()=>randomUUID());
+  for(const id of ids)await record(dir,id,{cwd:join(dir,'same-workspace')});
+  const records=join(dir,'conversations');
+  await mkdir(records);
+  const older=Array.from({length:1500},()=>link(randomUUID())).join('');
+  await writeFile(join(records,'README.md'),older+ids.map(link).join(''));
+  const first=await event({action:'list'});
+  assert.deepEqual(first.items.map(row=>row.id),ids.slice(1).reverse());
+  assert.equal(first.notice,undefined);
+  assert.ok(first.next>0);
+  const next=await event({action:'list',offset:first.next});
+  assert.deepEqual(next.items.map(row=>row.id),[ids[0]]);
+  assert.equal(next.items[0].workspace.id,first.items[0].workspace.id);
+  assert.ok(next.next>0&&next.next<first.next);
+  assert.ok(!(await readdir(dir)).includes('.replay-projects-v1.json'));
 });

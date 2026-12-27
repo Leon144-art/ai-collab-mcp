@@ -88,7 +88,7 @@ Cards format Markdown and complete LaTeX expressions as text arrives. In cards a
 
 Tasks and replies are stored locally. Materials sent to a recipient still pass through the selected CLI and its backing service.
 
-In [Collaboration history](docs/reference.md#collaboration-history), open **···** next to a conversation to archive it or move it to the MCP trash. You can undo either action. Only permanent deletion frees space. Native CLI sessions are unaffected. [Watch a conversation move to Trash and back](docs/reference.md#organize-local-history).
+In [Collaboration history](docs/reference.md#collaboration-history), open **Projects** to group conversations by workspace or drag them into your own projects. Use **···** to rename, favorite, copy an ID or path, archive, or move a conversation to the MCP trash. Both archiving and moving to trash are reversible. Only permanent deletion frees space. Native CLI sessions are unaffected. [Watch a conversation move to Trash and back](docs/reference.md#organize-local-history).
 
 ## User Intervention
 

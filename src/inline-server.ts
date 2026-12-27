@@ -98,7 +98,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     if (!codex && !agyGlobal) return;
     if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
-    const resourceUri = 'ui://ai-collab/replay-v9' + suffix + '.html';
+    const resourceUri = 'ui://ai-collab/replay-v10' + suffix + '.html';
     const title = ui('协作回看', 'Collaboration history');
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
@@ -138,7 +138,12 @@ export function registerInline(server: McpServer, manager: Manager) {
     server.registerTool('replay_manage', {
       description: 'Sidebar history controls only. Never call from a model.',
       inputSchema: z.strictObject({
-        action: z.enum(['archive', 'unarchive', 'trash', 'restore', 'purge', 'empty', 'confirm']),
+        action: z.enum(['archive', 'unarchive', 'trash', 'restore', 'purge', 'empty', 'confirm', 'organize']),
+        edit: z.strictObject({
+          action: z.enum(['create_project','rename_project','remove_project','rename','favorite','move']),
+          task: uuid.optional(), target: uuid.optional(), project: z.string().max(36).optional(),
+          name: z.string().max(100).optional(), favorite: z.boolean().optional(),
+        }).optional(),
         key: uuid, task: uuid.optional(), token: uuid.optional(),
       }), annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, _meta: appOnly,
     }, (input, extra) => withLocale(extra._meta, async () => {
@@ -148,6 +153,7 @@ export function registerInline(server: McpServer, manager: Manager) {
         const replay = await (await reader).manage(input, extra.signal);
         return { content: [{ type: 'text', text: ui('已处理回看请求。', 'Processed history request.') }], _meta: { replay } };
       } catch {
+        if (input.action === 'organize') return reply(ui('无法保存更改，请刷新列表并检查名称或项目。', 'Could not save. Refresh the list and check the name or project.'), true);
         return reply(ui('操作未完成。请刷新列表，确认会话已结束、无待发消息且记录完整。', 'Action incomplete. Refresh the list and check for active turns, pending messages or changed files.'), true);
       }
     }));
@@ -155,7 +161,7 @@ export function registerInline(server: McpServer, manager: Manager) {
       description: 'Internal read-only history navigation. Never call from a model.',
       inputSchema: z.strictObject({
         section: z.enum(['recent', 'archived', 'trash']).optional(),
-        action: z.enum(['list', 'open', ...eventSchema.shape.action.exclude(['sync']).options]),
+        action: z.enum(['list', 'open', 'location', ...eventSchema.shape.action.exclude(['sync']).options]),
         task: uuid.optional(), key: uuid.optional(), index: eventSchema.shape.index, offset: eventSchema.shape.offset, pages: eventSchema.shape.pages,
       }), annotations, _meta: appOnly,
     }, (input, extra) => withLocale(extra._meta, async () => {

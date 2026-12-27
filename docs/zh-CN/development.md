@@ -23,7 +23,7 @@
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
 | Codex App Server、原生侧栏、运行中插话 | `providers/codex-app.ts`、`providers/codex-sidebar.ts`、`steer.ts`、`worker.ts` | `codex-app`、`session-controls` |
 | 消息发送前的撤销与立即发送 | `send-grace.js`、`composer.html`、`session-panel.html`、`inline.html` | `send-grace`、`inline` |
-| Codex 和 Antigravity 侧栏回看 | `replay.ts`、`replay.html`、`replay-client.js`、`inline-server.ts`、`history-bin.ts`、`history.ts` | `agy-replay`、`history`、`inline` |
+| Codex 和 Antigravity 侧栏回看 | `replay.ts`、`replay.html`、`replay-client.js`、`replay-organizer.js`、`replay-projects.ts`、`inline-server.ts`、`history-bin.ts`、`history.ts` | `agy-replay`、`history`、`inline` |
 | 子进程环境、CLI 探测与错误脱敏 | `cli-environment.ts`、`diagnostics.ts`、`worker.ts`、`providers/index.ts` | `boundaries`、`native-view`、`effort`、`antigravity` |
 | 内嵌协作卡片、实时更新、卡片插话 | `inline-server.ts`、`inline.ts`、`inline.html`、`inline-format.ts`、`Manager.continueFromCard` | `inline`、`mcp`、`bundle` |
 | 任务创建、续接、并发、取消与恢复 | `manager.ts` 的 `start / followup / cancel`、`store.ts`、`worker.ts` | `manager`、`sessions` |
@@ -78,6 +78,7 @@
 - **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。导航只接受读取操作。通过独立的页面专用工具 `replay_manage` 整理本地记录。两个接口都不能发送消息、订阅实时进度或使用实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
 - **历史管理**　归档标记保存在索引行。迁移历史空间时保留状态和可读副本目录下各自的 `.trash-v1`。用临时记录验证恢复、任务忙碌、文件变化、回滚、错误密钥及过期或重复确认。只在用户操作时预览所选会话或整个回收站，统计文件大小时不读取工具结果正文。预览凭证只通过应用元数据返回。移动时在共享锁内核验目标，移出后只删除清单中的文件。
 - **读取成本**　发现入口不读取历史。「最近」和「已归档」每页最多读 32 KiB 的 Markdown 索引，核对最多 20 个候选项。打开回收站时按需列出其目录名，每页最多读取 20 个首轮任务。打开或归档会话时定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每页 8,192 个 UTF-16 码元，展开后每次最多合并读取 8 页。空闲时无轮询、文件监听或额外端口。
+- **项目整理**　每次翻页按历史空间读取可选的 `.replay-projects-v1.json`，每批核对 4 个候选项，各检查一份可选的 `.replay-v1.json`。仅在明确编辑时加锁写入，浏览不回填历史。验证跨页归组、同名目录、拖入折叠项目和回收站恢复。仅在打开位置窗口时请求绝对路径。
 - **公式**　卡片和回看页共用自包含资源。Temml 随页面传输，首次遇到公式才初始化，不从外部加载脚本。翻页重排时复用同一正文中位置、原文和显示模式不变的公式节点。独立网页仍按需加载公式模块。改动后在两种 MCP 页面核对代码片段、跨页公式和失败回退。
 
 ## Git 工作流

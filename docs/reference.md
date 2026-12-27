@@ -662,12 +662,16 @@ Choose a recent public session or enter a full conversation or task ID. The read
 | Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
 
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
-- **Navigation** keeps the ID field and its draft visible across Recent, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
+- **Navigation** keeps the search field and its draft visible across Recent, Projects, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
 - **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
 - **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
 - **Missing entries**: Each page checks up to 20 root turns. Use **Load more** for older records or enter a full ID if the index is missing. Reload MCP and reopen the page after upgrades.
 
 #### Organize local history
+
+- **Projects** groups recent conversations by their original working directory. Two directories with the same name stay separate. Choose **New project**, then drag a conversation to the group, including a collapsed one. Alternatively use **··· → Move to project**. Select **Group by workspace** to reset a move. Removing a custom group returns its conversations to their workspaces. No files, permissions or native threads move.
+- **Find a conversation.** Type a title, project, model or conversation ID. The star filters favorites. Search, counts, groups and favorites cover loaded pages. Load more to include older conversations, or press Enter with a complete conversation or task ID to open it directly. A narrow panel shows one view at a time. Use **History** to return to the list.
+- **Conversation actions.** The **···** menu lets you mark a favorite, reset the history title by clearing it, or copy the conversation ID. **Location and paths** shows the latest public task ID when available, the working directory, and relative and absolute paths to the readable `README.md` if present. The relative path starts at the conversations directory. If clipboard access is blocked, copy the selected text manually. Labels and favorites follow the local history through archive, trash and restore.
 
 Open **···** on a conversation in the sidebar. Changes apply to both clients in the same history scope. Refresh an already open page to see changes from the other client. This view cannot send messages or edit turns.
 
@@ -706,7 +710,7 @@ These tools serve MCP Apps and the host. A model requests an inline card through
 | Surface | Tools | Availability |
 | --- | --- | --- |
 | Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
-| Sidebar history | `replay_collaboration` opens the page. `replay_event` lists and reads records. `replay_manage` handles archive and trash actions. | Codex or Antigravity clients with global entry points. |
+| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records and locations. `replay_manage` handles projects, labels, archive and trash. | Global view in Codex and Antigravity. |
 | File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
 
 ## User Interaction Entry

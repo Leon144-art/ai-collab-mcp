@@ -33,6 +33,8 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Viewing & Replay
 
+- [Projects](docs/reference.md#collaboration-history) groups loaded conversations by workspace. Drag or use the menu to move them. Search, favorites, local titles and copyable IDs and paths are available in history. Switching tabs slides the underline unless motion is reduced.
+
 - **0.3.1** adds **Recent**, **Archived** and **Trash** to the sidebar. Archive and unarchive without moving the conversation. Moving to the MCP trash, permanently deleting one conversation or emptying Trash shows a confirmation with turn counts, private turns and estimated space. Restore to Recent at any time before permanent deletion. There is no automatic purge. Native sessions are unchanged.
 
 - The [interface language](docs/reference.md#interface-language) now follows the client by default, falling back to the system locale. Set `AI_COLLAB_LOCALE` to `en` or `zh-CN` to override it, or use `auto` to resume automatic selection. No extra requests or model calls are needed.
