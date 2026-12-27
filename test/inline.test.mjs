@@ -63,6 +63,36 @@ test('stream beyond page one, skip folded bytes, catch up and replace the draft 
   await assert.rejects(readFile(tail), {code:'ENOENT'});
 });
 
+test('idle side panel filters stale file events within the same wait without previewing permissions again', async t=>{
+  const {Store}=await import('../.test-dist/store.js');
+  const {InlineCards}=await import('../.test-dist/inline.js');
+  const {TaskChanges}=await import('../.test-dist/task-wait.js');
+  const dir=await mkdtemp(join(tmpdir(),'card-wait-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const store=new Store(dir),id=randomUUID(),key=randomUUID();
+  const turn={id,rootId:id,round:1,provider:'antigravity',cwd:dir,sessionId:'fixture',status:'completed',
+    createdAt:new Date().toISOString(),prompt:'question',result:'before',access:'read-only'};
+  await store.write(turn);
+  let previews=0;
+  const cards=new InlineCards({store,previewCardTurn:async()=>{previews++;return {access:'read-only',capabilities:[]}}});
+  const sync=options=>cards.handle({key,task:id,action:'sync',...options},new AbortController().signal);
+  await cards.attach(key,id,true);
+  const {revision}=await sync({});
+  const waits=[];
+  t.mock.getter(TaskChanges.prototype,'watching',()=>true);
+  t.mock.method(TaskChanges.prototype,'wait',async ms=>{
+    waits.push(ms);
+    assert.ok(waits.length<=2);
+    if(waits.length===2)await store.write({...turn,result:'after'});
+  });
+  const next=await sync({revision,idle:true});
+  assert.equal(next.text,'after');
+  assert.equal(waits[0],20000);
+  assert.ok(waits[1]>0&&waits[1]<=waits[0]);
+  assert.equal(next.permissions,undefined);
+  assert.equal(previews,1);
+});
+
 test('one inline card follows a real worker, queues once and reuses the session', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'inline-test-'));
   const client = new Client({ name: 'inline-test', version: '1' });
@@ -479,6 +509,48 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(state.textContent, '已完成 · 已暂停同步');
   assert.equal(refresh.getAttribute('aria-label'), '刷新会话并恢复同步');
   assert.equal(idle.timers.size, 0);
+  const stay=idle.document.getElementById('keep-sync');
+  const placement=params=>idle.deliver({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params});
+  assert.equal(stay.parentElement.hidden,false);
+  assert.ok(!stay.checked);
+  placement({containerDimensions:{width:390}});
+  assert.ok(!stay.checked); // A narrow inline card is not necessarily pinned.
+  placement({placement:'panel'});
+  assert.ok(stay.checked);
+  assert.equal(state.textContent,'同步中');
+  await respond(done);
+  now+=120000;
+  tick();
+  assert.equal(idle.sent.at(-1).params.arguments.idle,true);
+  await respond({unchanged:true});
+  assert.equal(state.textContent,'已完成');
+  assert.equal(idle.timers.size,1);
+  placement({displayMode:'inline'});
+  assert.equal(stay.checked,false);
+  placement({displayMode:'pip'});
+  assert.ok(stay.checked);
+  stay.checked=false;stay.onchange();
+  placement({placement:'panel'});
+  assert.equal(stay.checked,false); // Manual override is local to this card.
+  now+=35000;
+  tick();
+  await respond({unchanged:true});
+  assert.equal(state.className,'paused');
+  stay.checked=true;stay.onchange();
+  await respond(done);
+  tick();
+  idle.document.hidden=true;
+  idle.document.dispatchEvent(new idle.document.defaultView.Event('visibilitychange'));
+  await respond({unchanged:true});
+  assert.equal(idle.timers.size,0);
+  idle.document.hidden=false;
+  idle.document.dispatchEvent(new idle.document.defaultView.Event('visibilitychange'));
+  await respond(done);
+  stay.checked=false;stay.onchange();
+  now+=35000;
+  tick();
+  await respond({unchanged:true});
+  assert.equal(state.className,'paused');
   const beforeWake = idle.sent.length;
   refresh.onclick();
   assert.equal(idle.sent.length, beforeWake + 1);

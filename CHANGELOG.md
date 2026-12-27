@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-**Target version 0.4.0 · Beta**
+**Target version 0.4.1 · Beta**
 
 This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle all report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
@@ -35,6 +35,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 ### Viewing & Replay
 
 - Permission and routing menus follow the card theme and close on a second click, outside click or Escape. Row highlights leave space around icons and arrows.
+- **Keep syncing** is local to each live card and defaults on in recognized side panels. Ordinary cards still pause after 35 idle seconds. Hidden cards stop requesting updates until visible.
 - A drag preview follows the pointer and the destination stays highlighted until the move is saved. Drag near a list edge to scroll or press Escape to cancel. Tab changes, project folders and tool details now transition more smoothly. The side pane keeps the read-only view visible until the first live update arrives.
 - **0.4.0** adds [Projects](docs/reference.md#collaboration-history), which groups loaded conversations by workspace. Drag or use the menu to move them. Search, favorites, local titles and copyable IDs and paths are available in history. Switching tabs slides the underline unless motion is reduced. A divider separates delivery hints from the live message field.
 - Hosts advertising Antigravity’s `aux_pane` can offer a separate [Collaboration panel](docs/antigravity-replay.md). Choose a conversation, then connect live on demand. The global reader stays read-only for messages. Reload the server and reopen the view. No history migration or new permissions are required.
@@ -66,7 +67,7 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Upgrade Notes
 
-Update all MCP processes sharing a history directory and reopen live cards. Next-turn settings use `.next-permissions.json` in the turn directory. No migration is needed. Older builds ignore the settings and may refuse to move conversations containing the file.
+**Upgrading from 0.4.0 to 0.4.1.** Update all MCP processes sharing a history directory and reopen live cards. Next-turn settings use `.next-permissions.json` in the turn directory. No migration is needed. Older builds ignore the settings and may refuse to move conversations containing the file.
 
 **Upgrading from 0.3.x to 0.4.0.** Keep your existing configuration, permissions and history directories. Projects use the working directories already recorded in history. The first manual edit saves separate local metadata. If you roll back, older builds can still read conversations but may refuse to move or delete records containing `.replay-v1.json`. Use 0.4.0 or later to manage those records.
 

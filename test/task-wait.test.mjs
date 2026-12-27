@@ -25,9 +25,11 @@ test('watch failure falls back to heartbeat and abort removes pending listeners'
   const emitter = new EventEmitter(); let closes = 0;
   emitter.close = () => closes++;
   const changes = new TaskChanges('/unused', () => emitter);
+  assert.equal(changes.watching,true);
   const pending = changes.wait(5000);
   emitter.emit('error', new Error('watch unavailable'));
   await pending;
+  assert.equal(changes.watching,false);
   assert.equal(closes, 1);
   const controller = new AbortController();
   const cancelled = changes.wait(5000, controller.signal);

@@ -65,6 +65,7 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 .pref-heading{display:flex;align-items:center;gap:7px;color:var(--muted);font-weight:550;font-size:12px;padding:0 5px 5px}
 #reading-title{border-top:1px solid var(--hair);margin-top:8px;padding-top:12px}
 #reading label{white-space:normal;justify-content:space-between;gap:7px;padding:6px 5px;cursor:pointer}
+#reading .sync-setting{border-top:1px solid var(--hair);margin-top:6px;padding-top:11px}
 #reading select{flex:none;color:var(--muted);text-align:right;font-size:12px;max-width:52%;min-width:0}
 #reading select:hover{color:var(--accent)}
 #reading select:focus-visible{outline:none}
@@ -636,6 +637,21 @@ function participants(model) {
 let card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer, resize;
 let replay,pane;
 /* replay-client */
+// Scope this to the mounted card only. A host may change placement without remounting.
+const syncRow=node(reading,'label',ui('保持同步','Keep syncing'),'sync-setting');
+const keepSync=node(syncRow,'input');
+keepSync.id='keep-sync';keepSync.type='checkbox';keepSync.setAttribute('role','switch');
+syncRow.hidden=true;
+let pinned=false, syncOverride;
+function syncSetting(reset=false){
+  if(reset)syncOverride=undefined;
+  syncRow.hidden=!card||!!replay;
+  const keep=syncOverride??(!!pane||pinned);
+  keepSync.checked=keep;
+  if(keep&&state.className==='paused'&&!syncRow.hidden)wake();
+  if(!keep&&idleAt)idleAt=Date.now();
+}
+keepSync.onchange=()=>{syncOverride=keepSync.checked;syncSetting()};
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
   const name=['send','withdraw','clear','allow','deny','stop','configure'].includes(action)?'inline_message':'inline_event';
@@ -1354,7 +1370,8 @@ async function sync(){
     const cursor=row?.live&&row.raw.length?{offset:row.raw.length,
       pages:Math.max(1,Math.min(8,Math.ceil(visibleLimit(row)/replyPage)-Math.floor(row.raw.length/replyPage))),
       folded:row.raw.length>=visibleLimit(row)&&row.raw.length%replyPage===0}:undefined;
-    const t=await eventCall('sync',{revision,...cursor});
+    const idle=!!revision&&keepSync.checked&&!!idleAt&&!approval;
+    const t=await eventCall('sync',{revision,...cursor,...(idle?{idle:true}:null)});
     if(closed||binding!==card)return;
     if(t.waiting){
       state.textContent=t.error?ui('未启动','Not started'):ui('等待确认','Awaiting approval');
@@ -1378,7 +1395,7 @@ async function sync(){
       current=t;render(t);
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
-    if(!approval&&idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
+    if(!keepSync.checked&&!approval&&idleAt&&Date.now()-idleAt>=presentation.inlineIdleMs&&!urgent){
       again=false;
       state.textContent+=ui(' · 已暂停同步',' · Sync paused');
       state.className='paused';
@@ -1386,7 +1403,7 @@ async function sync(){
       refresh.setAttribute('aria-label',refresh.title);
     }
   }catch(e){again=false;if(closed||binding!==card)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
-  finally{if(binding===card){syncing=false;if(!closed&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}}
+  finally{if(binding===card){syncing=false;if(!closed&&!document.hidden&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}}
 }
 const choices=$('#choices');
 let permissionChange;
@@ -1723,7 +1740,7 @@ const grace=replay&&!pane?undefined:createSendGrace({
 submit.onclick=e=>{if(e.isTrusted)grace?.start()};
 withdraw.onclick=e=>{if(e.isTrusted){grace?.cancel();void post(current?.pending?'withdraw':'clear')}};
 refresh.onclick=()=>{grace?.cancel();wake()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else wake()});
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
 const hostColors={};
 function luminance(rgb){
@@ -1801,6 +1818,10 @@ function updateClientColors(){
 systemDark.addEventListener('change',updateClientColors);
 function applyHostContext(ctx) {
   if(!ctx||typeof ctx!=='object')return;
+  if(typeof ctx.displayMode==='string'||typeof ctx.placement==='string'){
+    const detached=ctx.displayMode==='pip'||['panel','sidebar','aux_pane'].includes(ctx.placement??ctx.displayMode);
+    if(pinned!==detached){pinned=detached;syncSetting()}
+  }
   const style=document.documentElement.style, vars=ctx.styles?.variables;
   let recolor=false;
   if((ctx.theme==='dark'||ctx.theme==='light')&&ctx.theme!==style.getPropertyValue('--scheme')){
@@ -1847,7 +1868,7 @@ onNotice=(method,params)=>{
       state.textContent=ui('未能绑定会话','Could not attach to conversation');
       note.textContent=params?.content?.[0]?.text||ui('客户端未传递卡片信息。','The client did not provide card data.');return
     }
-    card={...binding};refresh.disabled=false;wake();
+    card={...binding};syncSetting(true);refresh.disabled=false;wake();
   }
 };
 initialized.then(result=>{

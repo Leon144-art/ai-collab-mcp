@@ -321,10 +321,21 @@ export class InlineCards {
     try {
       let rev = await this.revision(e.task, c);
       if (watcher && rev === e.revision) {
-        await watcher.wait(12000, AbortSignal.any([signal, controller.signal])).catch(error => {
-          if (!controller.signal.aborted || signal.aborted) throw error;
-        });
-        rev = await this.revision(e.task, c);
+        // Keep headroom under the card's 25 s RPC timeout. A healthy native
+        // watcher still wakes immediately on a new turn, even in idle mode.
+        const waiting = AbortSignal.any([signal, controller.signal]);
+        const started = performance.now();
+        const budget = () => e.idle && watcher.watching ? 20_000 : 12_000;
+        let remaining = budget();
+        do {
+          await watcher.wait(remaining, waiting).catch(error => {
+            if (!controller.signal.aborted || signal.aborted) throw error;
+          });
+          rev = await this.revision(e.task, c);
+          // A delayed directory event may describe the revision already sent.
+          // Keep the original deadline instead of opening another host RPC.
+          remaining = Math.floor(started + budget() - performance.now());
+        } while (rev === e.revision && !waiting.aborted && remaining > 0);
         if (rev === e.revision) return { unchanged: true };
       }
       return await this.snapshot(c, e.task, rev, 0, !e.revision, e.revision, e);

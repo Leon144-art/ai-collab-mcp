@@ -16,7 +16,7 @@ const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['sync', 'more', 'earlier', 'later', 'request', 'tools', 'tool', 'files', 'usage', 'runtime']),
   index: z.int().min(0).max(127).optional(), revision: z.string().max(128).optional(), offset: z.int().nonnegative().optional(),
-  folded: z.boolean().optional(), pages: z.int().min(1).max(8).optional(),
+  idle: z.boolean().optional(), folded: z.boolean().optional(), pages: z.int().min(1).max(8).optional(),
 });
 const sendSchema = z.strictObject({
   key: uuid, task: uuid, action: z.enum(['send', 'withdraw', 'clear', 'allow', 'deny', 'stop', 'configure']), token: uuid.optional(),

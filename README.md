@@ -6,7 +6,7 @@ AI Collab MCP connects [Codex](docs/reference.md#codex), [Claude Code](docs/refe
 
 Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model, roles and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
 
-**Beta · 0.4.0 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
+**Beta · 0.4.1 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
 
 <p align="center">
   <img src="docs/assets/inline-review.en.gif" width="690" alt="In a sample code review, Gemini spots a coupon threshold bug. Expanding Tools shows the comparison in coupons.ts.">
@@ -94,6 +94,8 @@ In [Collaboration history](docs/reference.md#collaboration-history), open **Proj
 ## User Intervention
 
 **Stop a turn.** Click **Stop turn** at the top right of a live, interactive card. Completed actions remain in effect. If you send to **Both** and ask the recipient to reply, the initiator gets context for a later exchange. It won’t wake up to supervise or stop the turn.
+
+**Keep syncing.** Recognized side panels follow new turns while visible. On an inline card, choose **Display settings → Keep syncing** to stay connected past the 35-second idle pause. [Card behavior](docs/reference.md#inline-collaboration-cards)
 
 **Card interjections.** Live cards accept input by default on eligible turns. Sidebar history has no message composer. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 

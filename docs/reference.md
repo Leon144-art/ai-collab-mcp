@@ -629,7 +629,11 @@ Enabling the tool authorizes clients connected to that server to request file op
 
 #### Pause and Resume
 
-Cards bind to a session via a per-process random key, holding at most one 12-second long-poll wait that returns immediately on file change. Hidden pages stop waiting and resume when visible. Idle completed cards with no active queue/delivery pause auto-sync after 35 seconds, showing **Sync paused** with a **Resume** button (pausing or closing never cancels tasks or withdraws queues).
+Each live card is bound to one conversation by a per-process key. With no activity, approval or queued delivery, an ordinary card pauses on the first sync response after 35 seconds. **Resume** refreshes it. Pausing or closing a card leaves tasks and queues intact.
+
+**Display settings → Keep syncing** applies only to the open card. It defaults on for a connected Antigravity side pane and when the client explicitly identifies a panel or picture-in-picture view. If the client omits placement, switch it on manually. Turning it on also wakes a paused card. A new card starts with its own default.
+
+Each visible card keeps at most one outstanding wait. File changes wake it immediately. The normal timeout is 12 seconds, extended to 20 seconds for an idle card with **Keep syncing** and a local file watcher. When the document is hidden, the current wait can finish but no new wait starts. Returning refreshes the card. Sync never calls a model.
 
 If an earlier card paused, scrolled out of view, or was evicted, call `show_collaboration` once with the new `task_id` returned by `continue_task` to attach the session at the current message (`view_hint` notes when the prior turn ended ≥ 35 s ago). Reattaching never resends tasks or closes older cards. Each server retains up to 32 cards (evicting idle entries); restarting MCP requires reattaching with an existing `task_id`.
 
