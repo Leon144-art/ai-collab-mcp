@@ -6,7 +6,7 @@ AI Collab MCP connects [Codex](docs/reference.md#codex), [Claude Code](docs/refe
 
 Use any compatible MCP client to delegate a task, get a second opinion, or continue a native CLI session. You choose the recipient, model, roles and permissions. The bridge sends the task and selected context. A resumed session can also use its own history.
 
-**Beta · 0.3.2 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
+**Beta · 0.4.0 in development** · [Changelog](CHANGELOG.md) · [Upgrade notes](CHANGELOG.md#upgrade-notes)
 
 <p align="center">
   <img src="docs/assets/inline-review.en.gif" width="690" alt="In a sample code review, Gemini spots a coupon threshold bug. Expanding Tools shows the comparison in coupons.ts.">
@@ -80,6 +80,7 @@ Omitting `view` uses your [display defaults](docs/reference.md#choosing-a-displa
 | --- | --- |
 | Watch live progress, tool traces, and history inline in chat | Select `view: "inline"` in an MCP Apps client, then call [`show_collaboration`](docs/reference.md#inline-collaboration-cards) with `task_id`. Use the gear in the card header or history sidebar to adjust colors, prompt expansion, text size, reply folding and motion. |
 | Browse collaborations across platforms in Codex or Antigravity | Open [Collaboration history](docs/reference.md#collaboration-history) under **More** in Codex Desktop or **Plugins** in Antigravity App. Pick a recent session or enter a full ID, with manual refresh. |
+| Follow one collaboration beside your chat in Antigravity | In clients with a side pane entry, open [Collaboration panel](docs/antigravity-replay.md), select a public conversation and click **Connect live**. |
 | Keep a native thread in the Codex Desktop sidebar | When native context is permitted, start a resumable Codex task with `context_mode: "native"`. [Codex App Server](docs/reference.md#codex-native-collaboration) titles the thread and attempts to place it in the native collaboration group; works alongside inline cards. |
 | Open a local read-only web page | Use `view: true` to reuse the shared dashboard, or pass [`view: "conversation"`](docs/reference.md#single-page-viewer) to `get_task` for a single-thread read-only link. |
 | Watch Antigravity in Terminal.app | Antigravity tasks on macOS support `view: "native"` (controls display only). |
@@ -88,7 +89,7 @@ Cards format Markdown and complete LaTeX expressions as text arrives. In cards a
 
 Tasks and replies are stored locally. Materials sent to a recipient still pass through the selected CLI and its backing service.
 
-In [Collaboration history](docs/reference.md#collaboration-history), open **···** next to a conversation to archive it or move it to the MCP trash. You can undo either action. Only permanent deletion frees space. Native CLI sessions are unaffected. [Watch a conversation move to Trash and back](docs/reference.md#organize-local-history).
+In [Collaboration history](docs/reference.md#collaboration-history), open **Projects** to group conversations by workspace or drag them into your own projects. Use **···** to rename, favorite, copy an ID or path, archive, or move a conversation to the MCP trash. Both archiving and moving to trash are reversible. Only permanent deletion frees space. Native CLI sessions are unaffected. [Watch a conversation move to Trash and back](docs/reference.md#organize-local-history).
 
 ## User Intervention
 

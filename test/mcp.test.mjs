@@ -100,10 +100,14 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
       assert.match(bad.content[0].text, /Cannot read view defaults/);
     }
     // Explicit false bypasses a broken file as well as a configured true.
-    const override = await client.callTool({ name: 'start_task', arguments: {
+    const override = await client.callTool({ name: 'start_task', _meta: {model:'ignored-model'}, arguments: {
+      initiator_model: 'Manual label',
       provider: 'claude', cwd: root, model: 'fixture-model', prompt: 'override', view: false, wait_until_done: true,
     } });
     assert.equal(JSON.parse(override.content[0].text).result, 'fixture:override');
+    const attach = (id, label, _meta) => client.callTool({ name:'show_collaboration',
+      arguments:{task_id:id,initiator_model:label}, _meta }).then(r=>r._meta.card.initiator);
+    assert.equal(await attach(JSON.parse(override.content[0].text).task_id), 'Manual label');
     await writeFile(viewDefaults, '{}');
     assert.equal((await client.callTool({ name: 'get_collaboration_guidance', arguments: { topic: 'models', capability: 'shell' } })).isError, true);
     for (const arguments_ of [{ sections: ['s1'] }, { include_result: true }, { wait_seconds: 1 }, { wait_until_done: true }]) {
@@ -112,9 +116,12 @@ test('real MCP stdio discovery, validation, execution and reconnect', async () =
     const conflict = await client.callTool({ name: 'start_task', arguments: { provider: 'claude', cwd: root, prompt: 'never start conflicting waits', model: 'fixture-model', inherit_model_config: false, wait_seconds: 1, wait_until_done: true } });
     assert.equal(conflict.isError, true);
     const launchId = randomUUID();
-    const waitedRaw = await client.callTool({ name: 'start_task', arguments: { request_id: launchId, provider: 'claude', cwd: root, prompt: 'waited answer', model: 'fixture-model', effort: 'new-level', inherit_model_config: false, wait_until_done: true } });
+    const waitedRaw = await client.callTool({ name: 'start_task', _meta: {'ai-collab/initiator_model':'alpha-7'}, arguments: { request_id: launchId, provider: 'claude', cwd: root, prompt: 'waited answer', model: 'fixture-model', effort: 'new-level', inherit_model_config: false, wait_until_done: true } });
     const waited = JSON.parse(waitedRaw.content[0].text);
     assert.equal(waited.task_id, launchId);
+    assert.equal(await attach(launchId,undefined,{model:'other-chat'}),'alpha-7');
+    assert.equal(await attach(launchId,'Override'),'Override');
+    assert.equal(await attach(launchId),'alpha-7');
     assert.equal(waited.route, undefined);
     const wrong = { task_id: launchId, conversation_id: randomUUID() };
     for (const [name, args] of [

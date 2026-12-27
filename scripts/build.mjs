@@ -129,27 +129,30 @@ try {
     if (!card.includes(marker)) throw new Error('Missing card slot ' + marker);
   }
   await writeFile(join(staging, 'card-renderer.json'), JSON.stringify(slots));
-  const [navigation, client, viewer, composer, panel] = await Promise.all(
-    ['replay.html', 'replay-client.js', 'viewer.html', 'composer.html', 'session-panel.html']
+  const [navigation, client, organizer, pane, viewer, composer, panel] = await Promise.all(
+    ['replay.html', 'replay-client.js', 'replay-organizer.js', 'replay-pane.js', 'viewer.html', 'composer.html', 'session-panel.html']
       .map(file => readFile(join(root, 'src', file), 'utf8')));
   const bootstrap = await readFile(join(root, 'src/card-locale.js'), 'utf8');
   const live = injectGrace(card);
   // History shares the renderer but never loads the live permission editor.
   // Strip the marked CSS and JS before localization and minification.
-  const history = live.replace(/\/\* live-permissions \*\/[\s\S]*?\/\* end-permissions \*\//g, '')
-    .replace('<!-- replay-navigation -->', () => navigation)
-    .replace('/* replay-client */', () => safeInlineScript(client));
-  await Promise.all([['card', live], ['replay', history]].map(([name, html]) =>
+  const reader = client.replace('/* replay-organizer */',()=>organizer);
+  const withNavigation = (template,script) => template.replace('<!-- replay-navigation -->', () => navigation)
+    .replace('/* replay-client */', () => safeInlineScript(script));
+  const history = withNavigation(live.replace(/\/\* live-permissions \*\/[\s\S]*?\/\* end-permissions \*\//g, ''),reader);
+  const sidebar = withNavigation(live, reader.replace('/* replay-pane */',()=>pane));
+  const cards = [['card',live],['replay',history],['pane',sidebar]];
+  await Promise.all(cards.map(([name, html]) =>
     writeFile(join(staging, name + '.auto.html'), automaticCard(html, bootstrap))));
   for (const locale of ['zh-CN', 'en']) {
     const suffix = locale === 'en' ? '.en' : '';
     const html = (name, text) => {
       const page = localize(text, locale);
-      return writeFile(join(staging, name + suffix + '.html'), name === 'card' || name === 'replay' ? compactCard(page) : page);
+      return writeFile(join(staging, name + suffix + '.html'), cards.some(([id])=>id===name) ? compactCard(page) : page);
     };
     await Promise.all([
-      html('card', live), html('viewer', viewer), html('composer', injectGrace(composer)),
-      html('session-panel', panel), html('replay', history),
+      ...cards.map(([name,page])=>html(name,page)), html('viewer', viewer), html('composer', injectGrace(composer)),
+      html('session-panel', panel),
     ]);
   }
   await copyFile(join(root, 'src/providers/dsh-readonly.yml'), join(staging, 'dsh-readonly.yml'));

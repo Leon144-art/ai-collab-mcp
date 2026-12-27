@@ -508,6 +508,8 @@ Check `can_continue` and `cannot_continue_reason` in `get_task` with `details: t
 
 Any platform accepts optional `initiator_model` (known model display name, never a client name) for framing, cards, and auto-titling without changing permissions. Recipients see clear origin metadata distinguishing initiating AI, direct user entry, and unverified card input.
 
+An explicit label wins. When omitted, the server accepts a model name on that `start_task` request in `_meta` (for example `ai-collab/initiator_model`). It also accepts string hints under `openai/model`, `com.google.antigravity/model`, `model`, `modelId` or `model_id`. These optional hints depend on the host. The server never guesses from a client name, a configured default or another chat. The label is unverified and carries no authority.
+
 Pass `details: true` (optionally with `include_result: false`) to `get_task` to inspect `route`:
 
 - `conversation_id` is the root task ID; `message_id` is the current turn's task ID; `round` is the local turn count. Completed replies link via `reply.in_reply_to`. Native session IDs, models, and editable titles are never used to address local conversations.
@@ -629,7 +631,7 @@ If an earlier card paused, scrolled out of view, or was evicted, call `show_coll
 
 #### Card Interjections and Undo
 
-Pass `initiator_model` on `show_collaboration` to override only the card's display label (omitting reuses the launch value or falls back to "Initiator"); the recipient shows CLI-reported model first, falling back to invoked model, disambiguating identical names with roles.
+Pass `initiator_model` on `show_collaboration` to override only the card's display label for that attachment. Otherwise the card uses the recorded name, then an available model hint on the current request, then “Initiator”. The recipient shows the CLI-reported model or the invoked model. Identical names include role labels.
 
 Pick **To** (initiator, recipient, or both) and **Reply** (either side or sync-only) independently. Initiator messages submit via `ui/message`; silent initiator context uses `ui/update-model-context` (keeping the last 4 notes). Unsupported combinations are disabled. Delivery statuses display per side without auto-retrying on partial failure. Silent recipient notices store one note attached to the next public request. Because local records under the same OS account are shared, use the dedicated user entry for confidential messages.
 
@@ -659,15 +661,19 @@ Choose a recent public session or enter a full conversation or task ID. The read
 | --- | --- |
 | Codex Desktop | **More → Collaboration history** (if not pinned in the left sidebar). Shows local collaborations across all platforms. The native [sidebar thread group](#codex-native-collaboration) shows qualifying Codex threads only. |
 | Antigravity App | [Plugins → Collaboration history](antigravity-replay.md) opens the same view. |
-| Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
+| Hosts without global entrypoints | Antigravity can offer a [side pane](antigravity-replay.md) independently. Other options include inline cards and the [Single-Page Viewer](#single-page-viewer). CLIs have no sidebar. |
 
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
-- **Navigation** keeps the ID field and its draft visible across Recent, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
+- **Navigation** keeps the search field and its draft visible across Recent, Projects, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
 - **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
 - **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
 - **Missing entries**: Each page checks up to 20 root turns. Use **Load more** for older records or enter a full ID if the index is missing. Reload MCP and reopen the page after upgrades.
 
 #### Organize local history
+
+- **Projects** groups recent conversations by their original working directory. Two directories with the same name stay separate. Choose **New project**, then drag a conversation to the group, including a collapsed one. Alternatively use **··· → Move to project**. Select **Group by workspace** to reset a move. Removing a custom group returns its conversations to their workspaces. No files, permissions or native threads move.
+- **Find a conversation.** Type a title, project, model or conversation ID. The star filters favorites. Search, counts, groups and favorites cover loaded pages. Load more to include older conversations, or press Enter with a complete conversation or task ID to open it directly. A narrow panel shows one view at a time. Use **History** to return to the list.
+- **Conversation actions.** The **···** menu lets you mark a favorite, reset the history title by clearing it, or copy the conversation ID. **Location and paths** shows the latest public task ID when available, the working directory, and relative and absolute paths to the readable `README.md` if present. The relative path starts at the conversations directory. If clipboard access is blocked, copy the selected text manually. Labels and favorites follow the local history through archive, trash and restore.
 
 Open **···** on a conversation in the sidebar. Changes apply to both clients in the same history scope. Refresh an already open page to see changes from the other client. This view cannot send messages or edit turns.
 
@@ -706,7 +712,8 @@ These tools serve MCP Apps and the host. A model requests an inline card through
 | Surface | Tools | Availability |
 | --- | --- | --- |
 | Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
-| Sidebar history | `replay_collaboration` opens the page. `replay_event` lists and reads records. `replay_manage` handles archive and trash actions. | Codex or Antigravity clients with global entry points. |
+| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records and locations. `replay_manage` handles projects, labels, archive and trash. | Global view in Codex and Antigravity. The pane also uses the two history controls. |
+| Side pane | `pane_collaboration` opens the picker. `pane_connection` connects or disconnects one live card. | Antigravity with `aux_pane`. |
 | File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
 
 ## User Interaction Entry

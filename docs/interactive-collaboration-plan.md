@@ -12,6 +12,7 @@
 - **Live approvals.** New supported sessions default to [manual review](reference.md#native-approval-modes). Existing sessions keep their transport and approval mode. Test both a pending request and a turn that needs no confirmation.
 - **Native sessions**: [Codex App Server](reference.md#codex-native-collaboration) creates resumable native threads and attempts to title and group them in the desktop sidebar. Active public turns supporting [in-turn corrections](reference.md#card-interjections-and-undo) steer by thread and turn ID. Other paths stay scoped to their own verified capabilities—live results on one client never imply support on another.
 - **Standalone replay**: [Collaboration history](reference.md#collaboration-history) shares archive, trash, recovery and math rendering across Codex Desktop and Antigravity App using client-specific entrypoints without auto-tracking live generation.
+- **Project and pane checks.** A simulated host and local test records cover project grouping, drag and drop, narrow navigation and explicit live connection. Verify the Antigravity menu, tab reuse and approvals in the desktop app after updating the runtime.
 
 **Verification summary**
 

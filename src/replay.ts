@@ -4,13 +4,14 @@ import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Manager } from './manager.js';
 import type { InlineEvent } from './inline-server.js';
-import { HistoryBin, trashEntry, trashedRoots, type Change } from './history-bin.js';
+import { HistoryBin, trashedRoots, type Change } from './history-bin.js';
+import { listItem, location, organize, readProjects } from './replay-projects.js';
 import { archiveMarker } from './history.js';
 import { InlineCards } from './inline.js';
 
 type Navigation = Exclude<Extract<InlineEvent, { revision?: string }>['action'], 'sync'>;
 type Section = 'recent' | 'archived' | 'trash';
-type ReplayEvent = { section?: Section; action: 'list' | 'open' | Navigation; key?: string; task?: string; index?: number; offset?: number; pages?: number };
+type ReplayEvent = { section?: Section; action: 'list' | 'open' | 'location' | Navigation; key?: string; task?: string; index?: number; offset?: number; pages?: number };
 
 // The Markdown directory is just a source of candidate IDs. Never render its
 // labels or links, use it as a path, or enumerate the raw history on failure.
@@ -61,14 +62,21 @@ export class Replay {
   }
 
   private bin?: HistoryBin;
-  manage(input: Change, signal: AbortSignal) {
+  manage(input: Omit<Change,'action'> & { action: Change['action'] | 'organize'; edit?: unknown }, signal: AbortSignal) {
     if (input.key !== this.listKey) throw Error('Invalid history key');
-    return (this.bin ??= new HistoryBin(this.manager.store)).change(input, signal);
+    if (input.action === 'organize') {
+      if (input.task || input.token || !input.edit) throw Error('Invalid edit');
+      return organize(this.manager.store, input.edit, signal);
+    }
+    if (input.edit) throw Error('Unexpected edit');
+    return (this.bin ??= new HistoryBin(this.manager.store)).change({ ...input, action:input.action }, signal);
   }
 
   private async list(signal: AbortSignal, section: Section = 'recent', offset?: number) {
     const { store } = this.manager;
     const items = [];
+    let incomplete = false;
+    const projects = await readProjects(store).catch(() => { incomplete = true; return []; });
     let roots, next;
     try {
       if (section === 'trash') {
@@ -79,23 +87,29 @@ export class Replay {
       } else ({ roots, next } = await recentRoots(join(store.records.dir, 'README.md'), section === 'archived', offset));
     }
     catch (error) {
-      return { key: this.listKey, items: [], notice: (error as NodeJS.ErrnoException).code === 'ENOENT'
+      return { key: this.listKey, projects, items: [], notice: (error as NodeJS.ErrnoException).code === 'ENOENT'
         ? ui('暂无会话索引，也可输入完整 ID 打开。', 'No index yet. Enter a full ID to open a conversation.') : ui('无法读取会话索引，请刷新或输入完整 ID。', 'Cannot read the index. Refresh or enter a full ID.') };
     }
     let unavailable = false;
-    for (const id of roots) {
+    const candidates = [...roots];
+    // Bound concurrent reads even if the catalog contains thousands of entries.
+    for (let i=0; i<candidates.length; i+=4) {
       signal.throwIfAborted();
-      try {
-        const root = section === 'trash' ? await trashEntry(store, id) : await store.read(id, id, false);
-        if (root.privateTurn || root.round !== 1 || root.parentId) continue;
-        items.push({ id, title: (root.sessionName ?? root.sidebar?.title)?.slice(0, 80), model: (root.reportedModel || root.model || root.provider).slice(0, 128),
-          created: root.createdAt.slice(0, 32) });
-      } catch { unavailable = true; }
+      const batch = await Promise.allSettled(candidates.slice(i,i+4).map(id=>listItem(store,id,projects,section==='trash')));
+      for (const entry of batch) {
+        if (entry.status==='fulfilled') {
+          const { unavailable: missing, ...item } = entry.value;
+          if (missing) incomplete = true;
+          items.push(item);
+        }
+        else unavailable = true;
+      }
     }
-    const notice = unavailable ? ui('部分索引记录不可用。', 'Some entries are unavailable.') :
+    const notice = incomplete ? ui('部分整理信息不可用，已显示原始记录。','Some labels are unavailable. Showing original entries.') :
+      unavailable ? ui('部分索引记录不可用。', 'Some entries are unavailable.') :
       items.length || offset || next ? undefined : section === 'trash' ? ui('回收站为空。', 'Trash is empty.') :
       section === 'archived' ? ui('还没有已归档的会话。', 'No archived conversations.') : ui('暂时没有可回看的公开会话。', 'No public conversations yet.');
-    return { key: this.listKey, items, notice, next };
+    return { key: this.listKey, projects, items, notice, next };
   }
 
   async handle(input: ReplayEvent, signal: AbortSignal) {
@@ -103,6 +117,10 @@ export class Replay {
     const { action, task, key, index, offset } = input;
     if (action === 'list') return this.list(signal, input.section, offset);
     if (!task || !key) throw new Error(ui('请重新选择会话。', 'Select the conversation again.'));
+    if (action === 'location') {
+      if (key !== this.listKey || input.section==='trash') throw Error('Invalid history key');
+      return location(this.manager.store,task);
+    }
     if (action === 'open') {
       if (key !== this.listKey) throw new Error(ui('请刷新列表后重试。', 'Refresh the list and try again.'));
       const binding = randomUUID();

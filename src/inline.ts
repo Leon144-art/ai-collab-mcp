@@ -17,6 +17,7 @@ import { page, readPreview } from './inline-preview.js';
 
 type Preview = Awaited<ReturnType<Manager['previewCardTurn']>> & { request?: PermissionRequest };
 interface Card {
+  pane?: boolean;
   preview?: { id: string; permissions: Preview };
   root: string;
   input: boolean;
@@ -48,6 +49,13 @@ export class InlineCards {
     };
   }
 
+  disconnect(key: string) {
+    const card = this.cards.get(key);
+    if (!card?.pane) return;
+    this.cards.delete(key);
+    card?.waiting?.abort();
+  }
+
   approval(key: string, id: string) {
     const c = this.cards.get(key);
     if (c?.input) return this.manager.approvals?.metadata(c.root, id, key);
@@ -62,28 +70,29 @@ export class InlineCards {
     await openReference(root, task.cwd, task.result, href, signal);
   }
 
-  async attach(key: string, id: string, input: boolean | 'replay') {
+  async attach(key: string, id: string, input: boolean | 'replay', pane = false) {
     const { store } = this.manager;
-    const pending = input !== 'replay' && this.manager.approvals?.start(id);
+    const pending = !pane && input !== 'replay' && this.manager.approvals?.start(id);
     if (pending && pending.anchor === id) {
       this.bind(key, id, input === true);
       return { id, rootId: id, round: 1, status: 'awaiting_approval', initiatorModel: undefined };
     }
     const anchor = await store.read(pending ? pending.anchor : id, undefined, false);
-    if (input === 'replay' && anchor.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
+    if ((input === 'replay' || pane) && anchor.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
     const t = await store.displayTail(anchor, input !== 'replay');
     if (t.privateTurn) throw new Error(ui('私聊请使用独立交互入口。', 'Use the private interaction window for private turns.'));
-    this.bind(key, t.rootId, input === true);
+    if (pane && anchor.id !== t.rootId) throw Error('Select the conversation root');
+    this.bind(key, t.rootId, input === true, pane);
     return t;
   }
 
-  private bind(key: string, root: string, input: boolean) {
+  private bind(key: string, root: string, input: boolean, pane = false) {
     if (this.cards.size >= limit) {
       const old = [...this.cards].find(([, c]) => !c.busy && !c.pending && !c.waiting);
       if (!old) throw new Error(ui('打开的卡片过多。', 'Too many open cards.'));
       this.cards.delete(old[0]);
     }
-    this.cards.set(key, { root, input, version: 0 });
+    this.cards.set(key, { root, input, pane, version: 0 });
   }
 
   private async revision(task: string, c: Card) {

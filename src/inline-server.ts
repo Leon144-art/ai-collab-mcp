@@ -1,4 +1,5 @@
 import { automatic, ui, withLocale } from './locale.js';
+import { initiatorHint } from './model-label.js';
 import { diagnostic } from './diagnostics.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +10,7 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v17' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v18' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -57,7 +58,7 @@ export function registerInline(server: McpServer, manager: Manager) {
       const key = randomUUID();
       const task = await (await cards()).attach(key, input.task_id, input.allow_input);
       return { ...reply({ task_id: task.id, status: task.status }), _meta: { card: {
-        key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel, editor: editorRoot ? 'vscode' : undefined,
+        key, task: task.id, initiator: input.initiator_model ?? task.initiatorModel ?? initiatorHint(extra._meta), editor: editorRoot ? 'vscode' : undefined,
       } } };
     } catch (e) { return reply(diagnostic(e), true); }
   }));
@@ -93,32 +94,76 @@ export function registerInline(server: McpServer, manager: Manager) {
     const extensions = server.server.getClientCapabilities()?.extensions;
     const agy = extensions?.['com.google.antigravity/ui'];
     // Antigravity CLI ignores app-only visibility. Keep its capability gate.
-    const agyGlobal = extensions?.['io.modelcontextprotocol/ui'] && agy && 'entrypoints' in agy &&
-      Array.isArray(agy.entrypoints) && agy.entrypoints.includes('global');
-    if (!codex && !agyGlobal) return;
+    const entries = extensions?.['io.modelcontextprotocol/ui'] && agy && 'entrypoints' in agy &&
+      Array.isArray(agy.entrypoints) ? agy.entrypoints : [];
+    const global = codex || entries.includes('global');
+    const pane = !codex && entries.includes('aux_pane');
+    if (!global && !pane) return;
     if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
-    const resourceUri = 'ui://ai-collab/replay-v9' + suffix + '.html';
-    const title = ui('协作回看', 'Collaboration history');
     const annotations = { readOnlyHint: true, openWorldHint: false };
-    server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
-      manager.checkChild();
-      const text = await withLocale(extra._meta, () => cardResource(true));
-      return { contents: [{ uri: resourceUri, mimeType, text, _meta: resourceMeta }] };
-    });
-    server.registerTool('replay_collaboration', {
-      title, description: 'Open collaboration history from the sidebar.',
-      inputSchema: z.strictObject({}), annotations,
-      _meta: {
-        ui: { resourceUri, visibility: ['app'] },
-        ...(codex
-          ? { 'openai/ui': { entrypoints: [{ type: 'global' }] } }
-          : { 'com.google.antigravity/ui': { entrypoints: [{ type: 'global', title }] } }),
-      },
-    }, (_, extra) => withLocale(extra._meta, async () => {
-      manager.checkChild();
-      return { content: [{ type: 'text', text: ui('请在协作回看页面选择公开会话。', 'Select a public conversation in Collaboration history.') }] };
-    }));
+    if (global) {
+      const resourceUri = 'ui://ai-collab/replay-v10' + suffix + '.html';
+      const title = ui('协作回看', 'Collaboration history');
+      server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
+        manager.checkChild();
+        const text = await withLocale(extra._meta, () => cardResource(true));
+        return { contents: [{ uri: resourceUri, mimeType, text, _meta: resourceMeta }] };
+      });
+      server.registerTool('replay_collaboration', {
+        title, description: 'Open collaboration history from the sidebar.',
+        inputSchema: z.strictObject({}), annotations,
+        _meta: {
+          ui: { resourceUri, visibility: ['app'] },
+          ...(codex
+            ? { 'openai/ui': { entrypoints: [{ type: 'global' }] } }
+            : { 'com.google.antigravity/ui': { entrypoints: [{ type: 'global', title }] } }),
+        },
+      }, (_, extra) => withLocale(extra._meta, async () => {
+        manager.checkChild();
+        return { content: [{ type: 'text', text: ui('请在协作回看页面选择公开会话。', 'Select a public conversation in Collaboration history.') }] };
+      }));
+    }
+    if (pane) {
+      // Antigravity treats entrypoint tools as non-inline. Never add one to show_collaboration.
+      const resourceUri = 'ui://ai-collab/pane-v1' + suffix + '.html';
+      const title = ui('协作面板', 'Collaboration panel');
+      const session = randomUUID();
+      server.registerResource('collaboration-pane', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {
+        manager.checkChild();
+        const text = await withLocale(extra._meta, () => cardResource('pane'));
+        return { contents: [{ uri: resourceUri, mimeType, text, _meta: resourceMeta }] };
+      });
+      server.registerTool('pane_collaboration', {
+        title, description: 'Open the collaboration picker in the side pane.',
+        inputSchema: z.strictObject({}), annotations,
+        _meta: { ui: { resourceUri, visibility: ['app'] },
+          'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title }] } },
+      }, () => {
+        manager.checkChild();
+        return { content: [{ type: 'text', text: title }], _meta: { pane: session } };
+      });
+      server.registerTool('pane_connection', {
+        description: 'Connect or disconnect a selected public conversation in the side pane.',
+        inputSchema: z.strictObject({ pane: uuid, task: uuid.optional(), disconnect: uuid.optional() }),
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, _meta: appOnly,
+      }, (input, extra) => withLocale(extra._meta, async () => {
+        try {
+          manager.checkChild();
+          if (input.pane !== session || !!input.task === !!input.disconnect) throw Error('Invalid pane session');
+          const live = await cards();
+          if (input.disconnect) {
+            live.disconnect(input.disconnect);
+            return reply({ disconnected: true });
+          }
+          const key = randomUUID();
+          const task = await live.attach(key, input.task!, true, true);
+          return { ...reply({ connected: true }), _meta: { card: {
+            key, task: task.id, initiator: task.initiatorModel, editor: editorRoot ? 'vscode' : undefined,
+          } } };
+        } catch (e) { return reply(diagnostic(e), true); }
+      }));
+    }
     let reader: Promise<import('./replay.js').Replay> | undefined;
     // Local opt-in only. App-only visibility and random card keys do not
     // authenticate a human. Keep this action separate from read-only replay.
@@ -138,7 +183,12 @@ export function registerInline(server: McpServer, manager: Manager) {
     server.registerTool('replay_manage', {
       description: 'Sidebar history controls only. Never call from a model.',
       inputSchema: z.strictObject({
-        action: z.enum(['archive', 'unarchive', 'trash', 'restore', 'purge', 'empty', 'confirm']),
+        action: z.enum(['archive', 'unarchive', 'trash', 'restore', 'purge', 'empty', 'confirm', 'organize']),
+        edit: z.strictObject({
+          action: z.enum(['create_project','rename_project','remove_project','rename','favorite','move']),
+          task: uuid.optional(), target: uuid.optional(), project: z.string().max(36).optional(),
+          name: z.string().max(100).optional(), favorite: z.boolean().optional(),
+        }).optional(),
         key: uuid, task: uuid.optional(), token: uuid.optional(),
       }), annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, _meta: appOnly,
     }, (input, extra) => withLocale(extra._meta, async () => {
@@ -148,6 +198,7 @@ export function registerInline(server: McpServer, manager: Manager) {
         const replay = await (await reader).manage(input, extra.signal);
         return { content: [{ type: 'text', text: ui('已处理回看请求。', 'Processed history request.') }], _meta: { replay } };
       } catch {
+        if (input.action === 'organize') return reply(ui('无法保存更改，请刷新列表并检查名称或项目。', 'Could not save. Refresh the list and check the name or project.'), true);
         return reply(ui('操作未完成。请刷新列表，确认会话已结束、无待发消息且记录完整。', 'Action incomplete. Refresh the list and check for active turns, pending messages or changed files.'), true);
       }
     }));
@@ -155,7 +206,7 @@ export function registerInline(server: McpServer, manager: Manager) {
       description: 'Internal read-only history navigation. Never call from a model.',
       inputSchema: z.strictObject({
         section: z.enum(['recent', 'archived', 'trash']).optional(),
-        action: z.enum(['list', 'open', ...eventSchema.shape.action.exclude(['sync']).options]),
+        action: z.enum(['list', 'open', 'location', ...eventSchema.shape.action.exclude(['sync']).options]),
         task: uuid.optional(), key: uuid.optional(), index: eventSchema.shape.index, offset: eventSchema.shape.offset, pages: eventSchema.shape.pages,
       }), annotations, _meta: appOnly,
     }, (input, extra) => withLocale(extra._meta, async () => {

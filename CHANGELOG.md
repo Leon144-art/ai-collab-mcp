@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-**Target version 0.3.2 · Beta**
+**Target version 0.4.0 · Beta**
 
 This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle all report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
@@ -33,6 +33,10 @@ This version has not been published. The plugin, MCP server, collaboration and r
 
 ### Viewing & Replay
 
+- **0.4.0** adds [Projects](docs/reference.md#collaboration-history), which groups loaded conversations by workspace. Drag or use the menu to move them. Search, favorites, local titles and copyable IDs and paths are available in history. Switching tabs slides the underline unless motion is reduced. A divider separates delivery hints from the live message field.
+- Hosts advertising Antigravity’s `aux_pane` can offer a separate [Collaboration panel](docs/antigravity-replay.md). Choose a conversation, then connect live on demand. The global reader stays read-only for messages. Reload the server and reopen the view. No history migration or new permissions are required.
+- New collaborations can use a per-request initiator model hint when no explicit name was supplied. Existing sessions keep their recorded label. Unknown models still display as “Initiator”.
+
 - **0.3.1** adds **Recent**, **Archived** and **Trash** to the sidebar. Archive and unarchive without moving the conversation. Moving to the MCP trash, permanently deleting one conversation or emptying Trash shows a confirmation with turn counts, private turns and estimated space. Restore to Recent at any time before permanent deletion. There is no automatic purge. Native sessions are unchanged.
 
 - The [interface language](docs/reference.md#interface-language) now follows the client by default, falling back to the system locale. Set `AI_COLLAB_LOCALE` to `en` or `zh-CN` to override it, or use `auto` to resume automatic selection. No extra requests or model calls are needed.
@@ -58,6 +62,8 @@ This version has not been published. The plugin, MCP server, collaboration and r
 - The portable bundle includes both `README.md` and `README.zh-CN.md`. The language links work offline.
 
 ### Upgrade Notes
+
+**Upgrading from 0.3.x to 0.4.0.** Keep your existing configuration, permissions and history directories. Projects use the working directories already recorded in history. The first manual edit saves separate local metadata. If you roll back, older builds can still read conversations but may refuse to move or delete records containing `.replay-v1.json`. Use 0.4.0 or later to manage those records.
 
 If you used a 0.2.0 development build, start a new session to try the default manual review mode. Existing sessions keep their approval settings and can resume without migrating your history.
 

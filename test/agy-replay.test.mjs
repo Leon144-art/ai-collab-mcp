@@ -37,14 +37,15 @@ async function connect(t, extensions, child = false, name = 'replay-fixture', ed
 }
 const globalUI = { [apps]: {}, [agy]: { entrypoints: ['aux_pane', 'global', 'file'] } };
 
-test('other hosts must negotiate a global view and workers cannot access replay', async t => {
-  for (const capabilities of [{ [apps]: {} }, { [agy]: globalUI[agy] }, { [apps]: {}, [agy]: { entrypoints: ['aux_pane'] } }]) {
+test('other hosts must negotiate a supported entrypoint and workers cannot access replay', async t => {
+  for (const capabilities of [{ [apps]: {} }, { [agy]: globalUI[agy] }, { [apps]: {}, [agy]: { entrypoints: ['file'] } }]) {
     const { client } = await connect(t, capabilities);
-    assert.ok(!(await client.listTools()).tools.some(tool => tool.name.includes('replay')));
+    assert.ok(!(await client.listTools()).tools.some(tool => /replay|pane_/.test(tool.name)));
     assert.ok(!(await client.listResources()).resources.some(r => r.uri.includes('replay')));
   }
   for (const [extensions, name] of [[globalUI, 'replay-fixture'], [undefined, codex]]) {
     const { call } = await connect(t, extensions, true, name);
+    if (extensions) assert.ok((await call('pane_collaboration', {})).isError);
     for (const [tool, args] of [['replay_collaboration', {}], ['replay_event', { action: 'list' }]]) {
       assert.equal((await call(tool, args)).isError, true);
     }
@@ -65,7 +66,7 @@ test('Codex discovers app-only history without extensions and opens public turns
   const { client, dir, call, event } = await connect(t, undefined, false, codex);
   const { tools } = await client.listTools();
   const entry = tools.find(tool => tool.name === 'replay_collaboration');
-  assert.ok(!tools.some(tool => tool.name === 'open_file_reference'));
+  assert.ok(!tools.some(tool => tool.name === 'open_file_reference' || tool.name.startsWith('pane_')));
   assert.equal(entry.title, '协作回看');
   assert.deepEqual(entry._meta['openai/ui'], { entrypoints: [{ type: 'global' }] });
   assert.equal(entry._meta[agy], undefined);
@@ -246,6 +247,23 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   await flush();
   assert.equal(sent.shift().method, 'ui/notifications/initialized');
   await answer('list');
+  const projects = document.querySelector('#folders [data-section=projects]');
+  projects.click();
+  await flush();
+  assert.equal(document.querySelectorAll('#recent .project').length,1);
+  const filter=document.querySelector('#lookup-id');
+  filter.value='FiXtUrE';filter.oninput();
+  assert.equal(document.querySelectorAll('.history-row').length,1);
+  filter.value='missing';filter.oninput();
+  assert.equal(document.querySelectorAll('.history-row').length,0);
+  filter.value='';filter.oninput();
+  document.querySelector('#collapse-projects').click();
+  assert.equal(document.querySelectorAll('.history-row').length,0);
+  document.querySelector('#collapse-projects').click();
+  assert.equal(document.querySelectorAll('.history-row').length,1);
+  document.querySelector('#folders [data-section=recent]').click();
+  await flush();
+  assert.deepEqual(sent,[]);
   const settings = document.querySelector('#library-title #palette');
   settings.click();
   assert.equal(document.querySelector('#library #tones').hidden, false);
@@ -402,4 +420,134 @@ test('Antigravity history pages older titles and archives without scanning raw t
   assert.ok(!(await manage({action:'confirm',token:purge.token})).isError);
   assert.deepEqual((await event({action:'list',section:'trash'})).items,[]);
   assert.ok((await manage({action:'restore',task:root})).isError);
+});
+
+test('auxiliary pane negotiates independently, attaches explicitly and releases a waiting live binding', async t => {
+  const { client,dir,call,event } = await connect(t,{ [apps]:{}, [agy]:{entrypoints:['aux_pane']} });
+  const tools=(await client.listTools()).tools;
+  const entry=tools.find(x=>x.name==='pane_collaboration');
+  assert.deepEqual(entry._meta[agy].entrypoints,[{type:'aux_pane',title:'协作面板'}]);
+  assert.ok(!tools.find(x=>x.name==='replay_collaboration'));
+  assert.equal(tools.find(x=>x.name==='show_collaboration')._meta[agy],undefined);
+  for(const name of ['pane_collaboration','pane_connection','replay_event','replay_manage'])
+    assert.deepEqual(tools.find(x=>x.name===name)._meta.ui.visibility,['app']);
+  const page=(await client.readResource({uri:entry._meta.ui.resourceUri})).contents[0].text;
+  assert.match(page,/connect-live/);
+  assert.match(page,/permission_scope/);
+  const root=randomUUID(),privateId=randomUUID();
+  await record(dir,root,{initiatorModel:'sender',sessionPolicy:'resumable'});
+  await record(dir,privateId,{privateTurn:true});
+  const picker=await call(entry.name,{});
+  const pane=picker._meta.pane;
+  assert.ok(pane && !picker._meta.card && !JSON.stringify(picker.content).includes(pane));
+  const key=(await event({action:'list'})).key;
+  const read=await event({action:'open',task:root,key});
+  assert.equal(read.turn.canSend,false);
+  for(const args of [{task:root,pane:key},{task:root,pane:read.card.key},{task:privateId,pane},{task:root,pane,disconnect:randomUUID()}])
+    assert.ok((await call('pane_connection',args)).isError);
+  const live=await call('pane_connection',{task:root,pane});
+  const binding=live._meta.card;
+  assert.equal(binding.initiator,'sender');
+  assert.notEqual(binding.key,read.card.key);
+  const args={action:'sync',task:root,key:binding.key};
+  const snapshot=JSON.parse((await call('inline_event',args)).content[0].text);
+  assert.ok(snapshot.canSend);
+  assert.ok((await call('replay_event',{action:'earlier',task:root,key:binding.key})).isError);
+  const wait=call('inline_event',{...args,revision:snapshot.revision});
+  await new Promise(resolve=>setTimeout(resolve,30));
+  const before=Date.now();
+  assert.ok(!(await call('pane_connection',{pane,disconnect:binding.key})).isError);
+  await wait;
+  assert.ok(Date.now()-before<5000);
+  assert.ok((await call('inline_event',args)).isError);
+  assert.ok(!(await call('replay_event',{action:'runtime',key:read.card.key,task:root})).isError);
+});
+
+test('project and favorite edits survive trash without changing task data or exposing private paths', async t=>{
+  const {dir,call,event}=await connect(t,globalUI);
+  const root=randomUUID(),other=randomUUID(),secret=randomUUID();
+  const home=join(dir,'a','src'), records=join(dir,'conversations');
+  for(const [id,cwd] of [[root,home],[other,join(dir,'b','src')],[secret,join(dir,'private')]])
+    await record(dir,id,{cwd,privateTurn:id===secret});
+  const raw=()=>readFile(join(dir,root,'task.json'),'utf8');
+  const before=await raw();
+  await mkdir(join(records,root),{recursive:true});
+  await writeFile(join(records,'README.md'),link(other)+link(root));
+  await writeFile(join(records,root,'README.md'),'copy');
+  const list=async(section='recent')=>event({action:'list',section});
+  const {key,items}=await list();
+  assert.deepEqual(await readdir(join(dir,root)),['task.json']);
+  assert.equal(items[0].workspace.name,'src');
+  assert.notEqual(items[0].workspace.id,items[1].workspace.id);
+  assert.ok(!JSON.stringify(items).includes(dir));
+  const place=await event({action:'location',task:root,key});
+  assert.deepEqual(place,{workspace:home,taskId:root,relative:join(root,'README.md'),absolute:join(records,root,'README.md')});
+  for(const args of [{task:secret,key},{task:root,key:randomUUID()}])assert.ok((await call('replay_event',{action:'location',...args})).isError);
+  const manage=async args=>{
+    const response=await call('replay_manage',{key,...args});
+    assert.ok(!response.isError,response.content[0].text);
+    return response._meta.replay;
+  };
+  const edit=edit=>manage({action:'organize',edit});
+  const {project}=await edit({action:'create_project',name:'Review'});
+  assert.ok((await edit({action:'create_project',name:'review'})).issue);
+  for(const bad of [{action:'move',task:secret,project},{action:'move',task:root,project:randomUUID()},
+    {action:'move',task:root,target:other,project:items[0].workspace.id},{action:'rename',task:root,name:'bad\nlabel'}])
+    assert.ok((await call('replay_manage',{key,action:'organize',edit:bad})).isError);
+  const moved=await edit({action:'move',task:root,project:items[1].workspace.id,target:other});
+  assert.equal(moved.item.project.id,items[1].workspace.id);
+  await edit({action:'move',task:root,project});
+  await edit({action:'rename_project',project,name:'复核'});
+  await edit({action:'rename',task:root,name:'第一轮'});
+  await edit({action:'favorite',task:root,favorite:true});
+  await manage({action:'archive',task:root});
+  assert.equal((await list('archived')).items[0].project.name,'复核');
+  const {token}=await manage({action:'trash',task:root});
+  await manage({action:'confirm',token});
+  assert.equal((await list('trash')).items[0].title,'第一轮');
+  assert.ok((await call('replay_event',{action:'location',task:root,key})).isError);
+  await manage({action:'restore',task:root});
+  const restored=(await list()).items[0];
+  assert.equal(restored.favorite,true);
+  assert.equal(restored.project.id,project);
+  await edit({action:'remove_project',project});
+  assert.equal((await list()).items[0].project,undefined);
+  await edit({action:'rename',task:root,name:''});
+  assert.equal((await list()).items[0].title,'读图记录');
+  assert.equal(await raw(),before);
+  await writeFile(join(dir,root,'.replay-v1.json'),'{');
+  const incomplete=await list();
+  assert.equal(incomplete.items.length,2);
+  assert.ok(incomplete.notice);
+});
+
+test('initiator display fallback is request-scoped and never replaces a known label', async t=>{
+  const {dir,client}=await connect(t,globalUI);
+  const task_id=randomUUID();
+  await record(dir,task_id);
+  const show=async (_meta,initiator_model)=>(await client.callTool({name:'show_collaboration',arguments:{task_id,initiator_model},_meta}))._meta.card.initiator;
+  assert.equal(await show({model:'sender-4'}),'sender-4');
+  assert.equal(await show({modelId:'model-2'},'Custom'),'Custom');
+  assert.equal(await show({'openai/model':'gpt-6.2-sol'}),'gpt-6.2-sol');
+  for(const hint of [{},{model:'Codex'},{model:'Antigravity'},{model:'a\nb'},{model: {id:'bad'}},{model:'unknown'}])
+    assert.equal(await show(hint),undefined);
+});
+
+test('project navigation bounds each page even with a large historical index',async t=>{
+  const {dir,event}=await connect(t,undefined,false,codex);
+  const ids=Array.from({length:21},()=>randomUUID());
+  for(const id of ids)await record(dir,id,{cwd:join(dir,'same-workspace')});
+  const records=join(dir,'conversations');
+  await mkdir(records);
+  const older=Array.from({length:1500},()=>link(randomUUID())).join('');
+  await writeFile(join(records,'README.md'),older+ids.map(link).join(''));
+  const first=await event({action:'list'});
+  assert.deepEqual(first.items.map(row=>row.id),ids.slice(1).reverse());
+  assert.equal(first.notice,undefined);
+  assert.ok(first.next>0);
+  const next=await event({action:'list',offset:first.next});
+  assert.deepEqual(next.items.map(row=>row.id),[ids[0]]);
+  assert.equal(next.items[0].workspace.id,first.items[0].workspace.id);
+  assert.ok(next.next>0&&next.next<first.next);
+  assert.ok(!(await readdir(dir)).includes('.replay-projects-v1.json'));
 });

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { initiatorHint } from './model-label.js';
 import { projectVersion } from './version.js';
 import { initializeLocale, ui, withLocale } from './locale.js';
 import type { ApprovalTicket } from './card-approvals.js';
@@ -116,6 +117,7 @@ const startTool = server.registerTool('start_task', {
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, ({ wait_seconds, wait_until_done, view, ...input }, extra) => call(extra._meta, async () => {
   extra.signal.throwIfAborted();
+  input.initiator_model ??= initiatorHint(extra._meta);
   const report = await manager.start(input, view, extra.signal);
   return startedResponse(report, wait_seconds, wait_until_done, extra.signal, report.view === true);
 }));

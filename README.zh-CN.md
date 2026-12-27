@@ -6,7 +6,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 你可以从任意兼容的 MCP 客户端委派任务、征求第二意见或续接原生 CLI 会话。接收平台、模型、分工和权限由你选择。服务转发任务和选定的材料，续接的会话还可以利用自己的历史记录。
 
-**Beta · 0.3.2 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
+**Beta · 0.4.0 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
 
 <p align="center">
   <img src="docs/assets/inline-review.zh-CN.gif" width="690" alt="模拟代码审查中，Gemini 找到了优惠券门槛判断的问题。展开「工具」即可看到 coupons.ts 中的比较条件。">
@@ -80,6 +80,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 | --- | --- |
 | 在当前聊天里看进度、工具结果和历史 | 在支持 MCP Apps 的客户端选择 `view:"inline"`，再用任务 ID 调用 [`show_collaboration`](docs/zh-CN/reference.md#内嵌协作卡片)。点卡片右上角或回看侧栏的齿轮，可调配色、提问展开方式、正文字号、长回复折叠和动效。 |
 | 在 Codex 或 Antigravity 查看不同平台发起的协作 | 在 Codex 侧栏的 **More** 或 Antigravity 的 **Plugins** 中打开[协作回看](docs/zh-CN/reference.md#侧栏协作回看)。选择最近会话或输入完整 ID，手动刷新。 |
+| 在 Antigravity 聊天旁跟进一段协作 | 客户端支持右侧入口时，打开[协作面板](docs/zh-CN/antigravity-replay.md)，选中公开会话后点「接入实时」。 |
 | 在 Codex 桌面侧栏保留原生线程 | 用户允许使用原生上下文时，新建可续聊的 Codex 任务并设置 `context_mode:"native"`。[App Server](docs/zh-CN/reference.md#codex-原生协作) 会给新线程命名并尝试归入「协作」分组，可同时使用内嵌卡片。 |
 | 在本机打开只读页 | `view:true` 复用总览。只看一条会话时，给 `get_task` 传 [`view:"conversation"`](docs/zh-CN/reference.md#单页查看)。 |
 | 在终端旁看 Antigravity | macOS 上的 Antigravity 任务支持 `view:"native"`。这个选项只控制显示方式。 |
@@ -88,7 +89,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 本机保存任务和回答。发给接收方的材料仍会经过所选 CLI 和对应服务。
 
-在[协作回看](docs/zh-CN/reference.md#侧栏协作回看)中，点会话旁的 **···** 可归档或移到 MCP 回收站。两种操作都能恢复。永久删除才会释放空间，原生会话不受影响。[查看移入回收站和恢复会话的演示](docs/zh-CN/reference.md#整理本地历史)。
+在[协作回看](docs/zh-CN/reference.md#侧栏协作回看)中，「项目」按工作目录归组，也可以把会话拖入自建项目。点会话旁的 **···** 可改名、收藏、复制 ID 或路径，也能归档或移到 MCP 回收站。归档和移入回收站都能恢复。永久删除才会释放空间，原生会话不受影响。[查看移入回收站和恢复会话的演示](docs/zh-CN/reference.md#整理本地历史)。
 
 ## 用户介入
 
