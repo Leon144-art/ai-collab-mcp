@@ -6,7 +6,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 你可以从任意兼容的 MCP 客户端委派任务、征求第二意见或续接原生 CLI 会话。接收平台、模型、分工和权限由你选择。服务转发任务和选定的材料，续接的会话还可以利用自己的历史记录。
 
-**Beta · 0.3.1 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
+**Beta · 0.3.2 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
 
 <p align="center">
   <img src="docs/assets/inline-review.zh-CN.gif" width="690" alt="模拟代码审查中，Gemini 找到了优惠券门槛判断的问题。展开「工具」即可看到 coupons.ts 中的比较条件。">
@@ -78,7 +78,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 | 需要 | 入口 |
 | --- | --- |
-| 在当前聊天里看进度、工具结果和历史 | 在支持 MCP Apps 的客户端选择 `view:"inline"`，再用任务 ID 调用 [`show_collaboration`](docs/zh-CN/reference.md#内嵌协作卡片)。右上角调色盘可开启「默认展开提问」或切换配色。 |
+| 在当前聊天里看进度、工具结果和历史 | 在支持 MCP Apps 的客户端选择 `view:"inline"`，再用任务 ID 调用 [`show_collaboration`](docs/zh-CN/reference.md#内嵌协作卡片)。点卡片右上角或回看侧栏的齿轮，可调配色、提问展开方式、正文字号和动效。 |
 | 在 Codex 或 Antigravity 查看不同平台发起的协作 | 在 Codex 侧栏的 **More** 或 Antigravity 的 **Plugins** 中打开[协作回看](docs/zh-CN/reference.md#侧栏协作回看)。选择最近会话或输入完整 ID，手动刷新。 |
 | 在 Codex 桌面侧栏保留原生线程 | 用户允许使用原生上下文时，新建可续聊的 Codex 任务并设置 `context_mode:"native"`。[App Server](docs/zh-CN/reference.md#codex-原生协作) 会给新线程命名并尝试归入「协作」分组，可同时使用内嵌卡片。 |
 | 在本机打开只读页 | `view:true` 复用总览。只看一条会话时，给 `get_task` 传 [`view:"conversation"`](docs/zh-CN/reference.md#单页查看)。 |

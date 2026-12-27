@@ -135,7 +135,11 @@ test('auto cards and history use the existing handshake before binding data, wit
       const english = lang === 'en';
       assert.equal(document.querySelector('textarea').getAttribute('aria-label'), english ? 'Interjection' : '插话内容');
       assert.equal(document.querySelector('#send-now').textContent, english ? 'Send now' : '立即发送');
-      assert.equal(document.querySelector('#tones button').textContent, english ? 'Grayscale' : '明暗灰阶');
+      assert.equal(document.querySelector('#swatches [aria-pressed=true]').textContent, english ? 'Follow client' : '跟随客户端');
+      assert.equal(document.querySelector('#swatches [value=auto]').textContent, english ? 'Grayscale' : '明暗灰阶');
+      assert.equal(document.querySelector('#appearance-title').textContent, english ? 'Appearance' : '外观');
+      assert.equal(document.querySelector('#reading-title').textContent, english ? 'Reading' : '阅读');
+      assert.equal(document.querySelector('#reduce-motion option').textContent, english ? 'Follow system' : '跟随系统');
       assert.equal(sent[1]?.method, 'ui/notifications/initialized', document.querySelector('#note').textContent);
       if (replay) {
         assert.equal(document.querySelector('#library h1').textContent, english ? 'Collaboration history' : '协作回看');

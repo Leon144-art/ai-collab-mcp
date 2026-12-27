@@ -589,7 +589,14 @@ Query `get_collaboration_guidance({"topic":"permissions","recipient":"…"})` fo
 
 For live updates, start without waiting for completion. Follow the returned display mode, attach with [show_collaboration](#show_collaboration), then wait with `get_task`. If the start call already waited for completion, the card opens on the recorded result.
 
-Cards default to light/dark grayscale following the host theme (or system scheme). The top-right palette offers **Follow client** (reading MCP Apps `--color-background-primary` and `--color-text-primary`, validated as opaque sRGB matching the scheme with ≥ 4.5:1 secondary text contrast, graying out and falling back cleanly when unavailable), fixed tones (white, mist, slate, black), adaptive accent themes (moss, blue, amber, iris), and **Expand prompts by default** (off initially; toggling updates loaded public prompts immediately while respecting manual per-turn collapse and keeping private turns hidden). Body and code inherit host sans/mono fonts when valid. Cards and replay use the client's `--font-text-md-size` in pixels (14 px by default). Open **Request details** for the full text of a long prompt. Preferences persist when `localStorage` is available.
+Open the **Display settings** gear at the top right of a live card or in the **Collaboration history** sidebar, even before selecting a conversation. Press Esc or click outside to close. Settings apply locally and persist when the client allows `localStorage`. They make no requests to the model.
+
+- **Appearance** defaults to **Follow client**. If client colors are missing or hard to read, the view uses light or dark grayscale until a usable pair arrives. Manual choices, including **Grayscale**, take precedence. White, Mist, Slate and Black stay fixed. Moss, Blue, Amber and Iris adapt to light and dark mode.
+- **Reading → Expand prompts by default** starts off. Changing it updates loaded public prompts and future turns. A prompt you collapse manually stays collapsed during live updates. Open **Request details** for the full text of a long prompt. Private content stays hidden.
+- **Reading → Text size** uses the client's `--font-text-md-size` (14 px fallback). Choose 12, 14, 16 or 18 px to override it without resizing the controls. Body and code use the client's sans-serif and monospace fonts when available.
+- **Reading → Reduce motion** follows the system. Choose **Always** to skip animations and smooth scrolling in this view.
+
+The card reads `--color-background-primary` and `--color-text-primary` from MCP Apps. It combines translucent text with an opaque background, checks the client's light or dark mode when supplied and keeps secondary text contrast at or above 4.5∶1. Grayscale follows the client mode or, if unavailable, the system.
 
 The transcript scrolls within a fixed 320 px pane, loading the latest turn plus up to 4 prior turns (paging 4 turns at a time, retaining up to 16 turns mounted, with **Jump to latest**). Long answers expand on demand with loaded-ratio indicators. Auto-follow smoothly tracks the bottom only when near the end and yields to wheel, touch, or keyboard input (instant when reduced motion is enabled).
 
@@ -652,6 +659,7 @@ Choose a recent public session or enter a full conversation or task ID. The read
 | Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
 
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
+- **Navigation** keeps the ID field and its draft visible across Recent, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
 - **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
 - **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
 - **Missing entries**: Each page checks up to 20 root turns. Use **Load more** for older records or enter a full ID if the index is missing. Reload MCP and reopen the page after upgrades.

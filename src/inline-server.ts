@@ -9,7 +9,7 @@ import { permissionSchema } from './permissions.js';
 import type { Manager } from './manager.js';
 
 const suffix = automatic ? '.auto' : ui('', '.en');
-const uri = 'ui://ai-collab/conversation-v15' + suffix + '.html';
+const uri = 'ui://ai-collab/conversation-v16' + suffix + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const uuid = z.string().pipe(z.uuid());
 const eventSchema = z.strictObject({
@@ -97,7 +97,7 @@ export function registerInline(server: McpServer, manager: Manager) {
     if (!codex && !agyGlobal) return;
     if (manager.approvals) manager.approvals = new CardApprovals(true);
     editorRoot = process.env.AI_COLLAB_VSCODE_ROOT;
-    const resourceUri = 'ui://ai-collab/replay-v7' + suffix + '.html';
+    const resourceUri = 'ui://ai-collab/replay-v8' + suffix + '.html';
     const title = ui('协作回看', 'Collaboration history');
     const annotations = { readOnlyHint: true, openWorldHint: false };
     server.registerResource('collaboration-replay', resourceUri, { title, mimeType, _meta: resourceMeta }, async (_, extra) => {

@@ -1,16 +1,18 @@
 <style>
 body{
   --gap:clamp(16px,2.8vw,36px);--danger:light-dark(#a13428,#ffb1a4);
-  display:grid;grid-template-columns:clamp(258px,27vw,340px) minmax(0,1fr);
+  display:grid;grid-template-columns:clamp(274px,29vw,340px) minmax(0,1fr);
   height:100dvh;padding:0;color:var(--ink);background:var(--paper);
 }
 #library{padding:var(--gap) 12px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--hair);background:color-mix(in srgb,var(--ink) 3%,var(--paper))}
 #library-title,#folders,#bin-bar{display:flex;align-items:center;gap:12px;margin:0 10px}
-#library h1{font-size:17px;line-height:1.3;letter-spacing:-.35px;font-weight:620;margin:0 auto 0 0}
+#library-title{position:relative;gap:4px;margin-right:3px}
+#library #tones{inset:calc(100% + 6px) auto auto -6px;width:min(276px,calc(100vw - 32px));z-index:2}
+#library h1{font-size:16px;line-height:1.3;letter-spacing:-.35px;font-weight:620;margin:0 auto 0 0}
 #library>p{font-size:12px;color:var(--muted);margin:0 10px}
 #library button{line-height:1.45}
-#reload,.row-actions{display:grid;place-items:center;border-radius:7px;width:28px;height:28px;color:var(--muted);flex:none}
-#reload:hover,.row-actions:hover,.row-actions[aria-expanded=true]{background:var(--hair);color:var(--ink)}
+#palette,#reload,.row-actions{display:grid;place-items:center;border-radius:7px;width:28px;height:28px;color:var(--muted);flex:none}
+#palette:hover,#palette[aria-expanded=true],#reload:hover,.row-actions:hover,.row-actions[aria-expanded=true]{background:var(--hair);color:var(--ink)}
 #lookup{display:flex;gap:8px;margin:17px 10px 11px;align-items:center}
 #lookup input{font:inherit;font-size:12px;color:inherit;border:1px solid var(--hair);border-radius:8px;min-width:0;flex:1;padding:7px 9px;background:var(--paper)}
 #lookup button,#load-older{color:var(--accent);font-size:12px}
@@ -18,15 +20,17 @@ body{
 #folders{gap:clamp(14px,1.7vw,22px);margin-bottom:9px;border-bottom:1px solid var(--hair)}
 #folders button{position:relative;color:var(--muted);padding:9px 0;white-space:nowrap;font-size:12.5px}
 #folders button[aria-pressed=true],#folders button:hover{color:var(--accent)}
-#folders button[aria-pressed=true]:after{content:"";height:2px;position:absolute;bottom:-1px;inset-inline:0;background:currentColor}
+#folders button:after{content:"";height:2px;position:absolute;bottom:-1px;inset-inline:0;background:currentColor;opacity:0;transform:scaleX(.45)}
+#folders button[aria-pressed=true]:after{opacity:1;transform:scaleX(1)}
 #library #reader-status:not(:empty){margin:6px 10px;overflow-wrap:anywhere}
-#recent{overflow:auto;scrollbar-width:thin;padding:4px;min-height:0}
+#recent{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;min-height:0}
 .history-row{display:flex;gap:4px;align-items:center;border-radius:9px;padding-right:5px}
 .history-row+.history-row{margin-top:2px}
 .history-row:hover,.history-row:focus-within{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .history-row:has([aria-current=true]){color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}
 .history-open{display:grid;gap:3px;text-align:left;flex:1;min-width:0;padding:10px 6px 10px 9px}
 .history-open span,.history-open small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.history-open>span{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .history-open small{display:flex;gap:7px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .row-actions{font-size:17px;letter-spacing:1px}
 #bin-bar{justify-content:space-between;font-size:12px;color:var(--muted);margin-block:4px}
@@ -54,15 +58,18 @@ body:not([data-reading]) #card,body[data-reading] #reader-empty,#editor{display:
 #stream{height:100%;margin:0}
 #note:not(:empty){color:var(--muted);overflow-wrap:anywhere;margin-top:12px}
 @media(prefers-reduced-motion:no-preference){
+  @keyframes refresh-list{to{transform:rotate(360deg)}}
+  #library[aria-busy=true] #reload svg{animation:refresh-list .9s linear .2s infinite}
+  #folders button:after{transition:opacity .14s,transform .16s ease-out}
   #history-dialog[open],#history-menu:not([hidden]){animation:enter .14s ease-out}
   .history-row,#library button{transition:background-color .13s,color .13s}
 }
 @media(max-width:690px){
   body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-  #library{border-right:0;border-bottom:1px solid var(--hair);padding:13px 9px 6px;max-height:56dvh}
+  #library{border-right:0;border-bottom:1px solid var(--hair);padding:13px 9px 6px;max-height:max(56dvh,256px)}
   #lookup{margin-block:8px 2px}
   #folders{margin-bottom:4px;gap:21px}
-  #recent{display:flex;gap:5px;overflow:auto;min-height:61px}
+  #recent{display:flex;gap:5px;overflow:auto;min-height:65px}
   #recent:empty{display:none}
   .history-row{flex:none;width:min(76vw,248px)}
   .history-row+.history-row{margin-top:0}
@@ -84,10 +91,10 @@ body:not([data-reading]) #card,body[data-reading] #reader-empty,#editor{display:
     <button data-section="archived" aria-pressed="false">{{已归档|Archived}}</button>
     <button data-section="trash" aria-pressed="false">{{回收站|Trash}}</button>
   </div>
-  <div id="bin-bar" hidden>{{手动清空|No auto-delete}}<button id="empty-bin">{{清空回收站|Empty trash}}</button></div>
-  <p id="reader-status" role="status">{{正在连接…|Connecting…}}</p>
   <nav id="recent" aria-label="{{会话|Conversations}}"></nav>
   <button id="load-older" hidden>{{加载更多|Load more}}</button>
+  <div id="bin-bar" hidden>{{手动清空|No auto-delete}}<button id="empty-bin">{{清空回收站|Empty trash}}</button></div>
+  <p id="reader-status" role="status">{{正在连接…|Connecting…}}</p>
 <div id="history-menu" role="group" aria-label="{{会话操作|Conversation actions}}" hidden></div>
 <dialog id="history-dialog" aria-labelledby="history-heading" aria-describedby="history-summary history-detail">
   <h2 id="history-heading"></h2>
