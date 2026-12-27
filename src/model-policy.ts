@@ -57,6 +57,11 @@ export function limitsFor(policy: Policy, provider: Provider, model?: string): L
   return result;
 }
 
+export function allowedModels(policy: Policy, provider: Provider) {
+  const models = policy.enabled && policy.models[provider];
+  return models ? Object.keys(models).filter(id => models[id]) : [];
+}
+
 function parse(value: unknown): Policy {
   if (!object(value) || value.version !== 1 || typeof value.enabled !== 'boolean' || !object(value.models)
     || Object.keys(value).some(key => !['version', 'enabled', 'models', 'limits', 'approval_defaults'].includes(key))) throw new Error('Invalid policy');

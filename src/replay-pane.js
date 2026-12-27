@@ -18,6 +18,7 @@ pane=(()=>{
         if(response.isError||!binding?.key||!binding.task)
           throw Error(response.content?.[0]?.text||ui('未能连接实时卡片。','Unable to connect to the live card.'));
         // Keep the read-only view inert until the first live snapshot arrives.
+        closePopup(tones);modelSettings(undefined);
         reset(true);selected=root;replay=undefined;
         card=binding;
         document.body.dataset.reading=document.body.dataset.live='true';
@@ -45,7 +46,7 @@ pane=(()=>{
     clearTimeout(timer);grace.reset();showApproval(undefined);
     closePopup(tones);$('#library-title').append(palette,tones);
     modelSettings(undefined);
-    reset();replay=reader;syncing=urgent=false;syncSetting(true);
+    reset();replay=reader;historySettings();syncing=urgent=false;syncSetting(true);
     void connection({disconnect:key}).catch(()=>{});
     delete document.body.dataset.live;
     returnToList();

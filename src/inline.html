@@ -228,6 +228,7 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices textarea{display:block;margin-block:6px 8px;width:100%;font:12px/1.6 var(--mono);padding:6px 8px;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;height:4.2em;resize:vertical}
 #choices p{margin-left:26px}
 #choices>p:only-child{margin-left:0}
+/* end-permissions */
 #model-settings .provider{color:var(--muted);font-size:12px;margin-bottom:3px;text-transform:capitalize}
 #model-settings strong{display:block;font-size:15px;font-weight:580;overflow-wrap:anywhere}
 #model-settings p{font-size:12px;color:var(--muted);line-height:1.55;margin:5px 0 12px}
@@ -237,9 +238,10 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 .scope-options button{flex:1;padding:6px;border-radius:7px;font-size:12px;color:var(--muted)}
 .scope-options button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px #0001;color:var(--ink);font-weight:550}
 #model-settings .save-row{display:flex;align-items:center;gap:12px;margin-top:19px}
+#model-settings .revert{color:var(--muted);padding:7px 4px}
+#model-settings .revert:hover{color:var(--ink)}
 #model-settings .save-row span{flex:1;overflow-wrap:anywhere;font-size:12px;color:var(--muted)}
-#model-settings .save-row button{background:var(--accent);color:var(--paper);border-radius:99px;padding:7px 16px;font-weight:520}
-/* end-permissions */
+#model-settings .save-row button:not(.revert){background:var(--accent);color:var(--paper);border-radius:99px;padding:7px 16px;font-weight:520}
 :is(#choices,#reading,#model-settings) input{appearance:none;cursor:inherit;position:relative;flex:none;width:29px;height:17px;margin:0 2px 0 0;border-radius:10px;background:color-mix(in srgb,var(--ink) 32%,var(--paper))}
 :is(#choices,#reading,#model-settings) input:before{content:'';position:absolute;inset:2px auto auto 2px;width:13px;height:13px;border-radius:50%;background:var(--paper)}
 :is(#choices,#reading,#model-settings) input:checked{background:var(--accent)}
@@ -514,20 +516,22 @@ function choose(value,save=false){
 // One open popover per view. Dismissing it must not scroll the transcript or list.
 let popup;
 function closePopup(panel,restore=false){
+  if(popup?.parent?.panel===panel)closePopup(popup.panel);
   if(!popup||popup.panel!==panel)return;
   const {button,cleanup}=popup;
-  popup=undefined;
+  popup=popup.parent;
   cleanup?.();
-  if(panel===tones)tones.close?.();
+  if(panel===tones){tones.close?.();replay?.closeDefaults()}
   panel.hidden=true;
   button.setAttribute('aria-expanded','false');
   if(restore)button.focus({preventScroll:true});
 }
 function togglePopup(panel,button,place){
   const same=popup?.button===button;
-  if(popup)closePopup(popup.panel);
+  const parent=popup?.panel===tones&&tones.contains(button)?popup:undefined;
+  if(popup&&!parent)closePopup(popup.panel);
   if(same)return;
-  popup={panel,button};
+  popup={panel,button,parent};
   panel.hidden=false;
   button.setAttribute('aria-expanded','true');
   place?.();
@@ -539,27 +543,26 @@ function dismissPopup(e){
 document.addEventListener('pointerdown',dismissPopup);
 document.addEventListener('focusin',dismissPopup);
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&popup)closePopup(popup.panel,true);
+  if(e.key==='Escape'&&popup){e.preventDefault();closePopup(popup.panel,true)}
 });
 // Keep the native value and disable rules. Render the choices outside the scrolling editor.
 function closePicker(){
   if(popup?.panel.id==='pick-menu')closePopup(popup.panel);
 }
-function bindPicker(control,label,change){
-  const button=control.previousElementSibling;
+function bindPicker(control,label,change,button=control.previousElementSibling){
   button.classList.add('pick');
   button.setAttribute('aria-haspopup','menu');
   button.setAttribute('aria-expanded','false');
   button.onclick=()=>{
     if(popup?.button===button){closePopup(popup.panel,true);return}
     if(control.disabled||closed||button.closest('[inert]'))return;
-    const panel=node(document.body,'div');
+    const panel=node(button.closest('#tones')||document.body,'div');
     panel.id='pick-menu';panel.hidden=true;
     panel.setAttribute('role','menu');panel.setAttribute('aria-label',label);
     button.setAttribute('aria-controls',panel.id);
     for(const option of control.options){
       const item=node(panel,'button',option.textContent);
-      item.type='button';item.disabled=option.disabled;item.tabIndex=-1;
+      item.type='button';item.disabled=!!option.disabled;item.tabIndex=-1;
       item.setAttribute('role','menuitemradio');
       item.setAttribute('aria-checked',String(option.value===control.value));
       item.onclick=()=>{
@@ -586,6 +589,7 @@ function bindPicker(control,label,change){
       panel.style.top=(up?r.top-gap-panel.offsetHeight:r.bottom+gap)+'px';
       appear(panel,up?'translateY(4px)':'translateY(-4px)');
     });
+    if(panel.scrollHeight>panel.clientHeight)panel.querySelector('[aria-checked=true]')?.scrollIntoView?.({block:'nearest'});
     const dismiss=e=>{if(e.type!=='scroll'||e.target===document||e.target.contains?.(button))closePopup(panel)};
     popup.cleanup=()=>{
       panel.remove();button.removeAttribute('aria-controls');
@@ -1463,10 +1467,10 @@ async function sync(){
 }
 const choices=$('#choices');
 let permissionChange;
+/* card-defaults */
 /* live-permissions */
 const policyNames={deny:ui('拒绝待审批操作','Deny requests'),review:ui('手动审查','Manual review'),auto:ui('原生自动审查','Native auto-review')};
 const workspaces={'read-only':ui('只读','Read-only'),'workspace-write':ui('可读写','Read & write')};
-/* card-defaults */
 // A saved request is for the next public turn. It never sends a prompt or authorizes a launch.
 function draftEditor(p,summary){
   const session=preview,draft=p.draft;

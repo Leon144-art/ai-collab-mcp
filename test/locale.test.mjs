@@ -99,7 +99,8 @@ test('stdio locale applies before discovery, isolated calls do not change it and
   for (const host of [manual, english]) {
     for (const name of ['replay_collaboration','show_collaboration']) {
       const html = await host.page(name);
-      assert.equal(html.includes('permission_scope'),name==='show_collaboration');
+      assert.equal(html.includes('approval_mode'),name==='show_collaboration');
+      assert.equal(html.includes('save_defaults'),name==='replay_collaboration');
     }
   }
 });
@@ -108,7 +109,8 @@ test('auto cards and history use the existing handshake before binding data, wit
   const { page } = await connect(t, { LC_ALL: 'zh_CN', AI_COLLAB_LOCALE: 'auto' });
   for (const replay of [false, true]) {
     const html = await page(replay ? 'replay_collaboration' : 'show_collaboration');
-    assert.equal(html.includes('permission_scope'),!replay);
+    assert.equal(html.includes('approval_mode'),!replay);
+    assert.equal(html.includes('save_defaults'),replay);
     for (const [host, sdk, lang] of [['en-US', 'zh-CN', 'en'], ['zh-Hant', 'en', 'zh-CN'], [undefined, 'en', 'en'], ['fr', undefined, 'zh-CN']]) {
       const { document } = parseHTML(html);
       // linkedom's select.value has no native setter.

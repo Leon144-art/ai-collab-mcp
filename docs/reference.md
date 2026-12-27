@@ -432,7 +432,13 @@ The table shows workspace access with `approval_mode: "deny"`. Supported new ses
 | `read-only` (default) | Official read-only sandbox, auto-approval off | `Read`, `Glob`, `Grep` (`restricted` / `dontAsk`) | Denies `write_file(*)`; no file-read allowlist | Native read-only profile, approvals disabled |
 | `workspace-write` | Official workspace-write sandbox, Auto off by default | Adds `Edit`, `Write` (`restricted` / `acceptEdits`) | `accept-edits`, keeping task tool limits | Unsupported |
 
-The gear on an interactive live card opens **Model defaults** for the current platform and resolved model ID. Choose supported web tools, optional Shell and the initial scope for **Next turn permissions**. Click **Save**. An existing conversation keeps its tools and saved changes. Refresh a second open card to pick up a new scope. History and read-only cards only show display settings.
+Open **Collaboration history → ⚙ Settings → Model defaults** in Codex or Antigravity. You can also use the gear in the Antigravity side pane’s history list. No conversation is required.
+
+1. Pick a **Platform** and **Model**. The list comes from enabled IDs in the local model policy. Opening it does not probe CLIs, check logins or search past sessions. A listed model may still be unavailable on this machine.
+2. Choose supported web tools and optional Shell for new collaborations. Under **Default duration for card edits**, choose the initial scope for later edits on live cards.
+3. Click **Save** or **Revert** before switching models. If another view saved first, reopen settings to read the latest values.
+
+An interactive live card opens the same editor for its current model. Refresh other open cards to pick up the new duration. Existing sessions and pending changes retain their permissions and scope. Read-only inline cards offer display settings only. History cannot send messages or approve requests.
 
 Defaults apply to new collaborations sharing the local MCP state directory. Native session attachments and continuations keep their own settings. Saving a preference never approves an action or edits model policy. Shell requests and enabling a web tool disabled in preferences still require confirmation. Provider and model restrictions always apply. Native Shell appears as built in where the client supplies it. Web switches control the tools listed below. They do not guarantee network isolation.
 
@@ -612,7 +618,7 @@ Query `get_collaboration_guidance({"topic":"permissions","recipient":"…"})` fo
 
 For live updates, start without waiting for completion. Follow the returned display mode, attach with [show_collaboration](#show_collaboration), then wait with `get_task`. If the start call already waited for completion, the card opens on the recorded result.
 
-Open the gear on a live card or in the **Collaboration history** sidebar. **Display** is available even before you select a conversation. Esc or × closes settings. Display preferences stay local to the client when it allows `localStorage`. [Model defaults](#context-and-permissions) are stored separately by the MCP server. Opening settings makes no model request.
+Open the gear on a live card or in the **Collaboration history** sidebar. History offers **Display** and **Model defaults** before you select a conversation. Esc or × closes settings. Display preferences stay local to the client when it allows `localStorage`. [Model defaults](#context-and-permissions) are stored separately by the MCP server. Opening settings makes no model request.
 
 - **Appearance** defaults to **Follow client**. If client colors are missing or hard to read, the view uses light or dark grayscale until a usable pair arrives. Manual choices, including **Grayscale**, take precedence. White, Mist, Slate and Black stay fixed. Moss, Blue, Amber and Iris adapt to light and dark mode.
 - **Reading → Expand prompts by default** starts off. Changing it updates loaded public prompts and future turns. A prompt you collapse manually stays collapsed during live updates. Open **Request details** for the full text of a long prompt. Private content stays hidden.
@@ -735,7 +741,7 @@ These tools serve MCP Apps and the host. A model requests an inline card through
 | Surface | Tools | Availability |
 | --- | --- | --- |
 | Inline card | `inline_event` reads updates and details. `inline_message` sends or withdraws an interjection. | Registered with the card. Hosts may hide these tools. |
-| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records and locations. `replay_manage` handles projects, labels, archive and trash. | Global view in Codex and Antigravity. The pane also uses the two history controls. |
+| Sidebar history | `replay_collaboration` opens the global view. `replay_event` reads records, locations and model defaults. `replay_manage` saves model defaults and handles projects, labels, archive and trash. | Global view in Codex and Antigravity. The pane also uses the two history controls. |
 | Side pane | `pane_collaboration` opens the picker. `pane_connection` connects or disconnects one live card. | Antigravity with `aux_pane`. |
 | File references | `open_file_reference` opens a cited location in the editor on a user click. | Requires sidebar support and an explicit `AI_COLLAB_VSCODE_ROOT` setting. |
 

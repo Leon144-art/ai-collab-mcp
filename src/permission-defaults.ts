@@ -50,11 +50,12 @@ export async function cardDefaults(store: Store, provider: Provider, model: stri
     tools:defaultTools(provider,saved?.request ?? {},limits), scope:saved?.request.permission_scope ?? 'turn' };
 }
 
-// Called only for a bound, interactive public turn, under the same short lock as draft edits.
+// Both the live card and history settings check their binding and current
+// model policy, then write under the same lock with the displayed revision.
 export async function saveDefaults(store: Store, provider: Provider, model: string, limits: Limits,
   expected: string | undefined, changes: Defaults) {
   const saved = await readDefaults(store,provider,model);
-  if (saved?.id !== expected) throw Error(ui('模型偏好已变化，请刷新卡片。','Model defaults changed. Refresh the card.'));
+  if (saved?.id !== expected) throw Error(ui('模型偏好已变化，请重新加载设置。','Model defaults changed. Reload settings.'));
   const allowed = adjustable(provider,limits);
   if (Object.keys(changes).some(key=>key!=='permission_scope' && !allowed.includes(key as TaskCapability)))
     throw Error(ui('该模型不支持此设置或已被权限策略限制。','Unsupported setting or blocked by policy.'));

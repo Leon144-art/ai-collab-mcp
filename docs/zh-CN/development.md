@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | MCP 声明、参数、回传 | `server.ts` 注册、`manager.ts` 的 Schema、`types.ts`、`responses.ts` | `mcp`、`manager` |
 | 精简查询与候选上限 | `task-query.ts`、`recent.ts`、`Store.activeCandidates`、`Store.recordActive` | `task-query`、`mcp`、`agy-replay` |
-| 模型工具偏好与预选范围 | `permission-defaults.ts`、`card-defaults.js`、`Manager.startNew`、`Manager.previewCardTurn`、`inline.ts` | `card-approvals`、`permissions`、`inline` |
+| 模型工具偏好与预选范围 | `permission-defaults.ts`、`card-defaults.js`、`replay-defaults.js`、`replay.ts`、`Manager.startNew`、`Manager.previewCardTurn`、`inline.ts` | `card-approvals`、`permissions`、`inline`、`agy-replay` |
 | 卡片申请、一次性确认与运行中审批 | `permission-draft.ts`、`card-approvals.ts`、`providers/agy-acp.ts`、`providers/claude-review.ts`、`providers/codex-app.ts`、`inline-server.ts`、`inline.ts`、`card-sync.js`、`inline.html` | `card-approvals`、`permissions`、`inline` |
 | 用户权限上限、执行前和运行中检查 | `model-policy.ts`、`task-capabilities.ts`、`manager.ts`、`worker.ts`、原生驱动 | `model-policy`、`task-capabilities`、`native-view` |
 | 历史空间、归档与清理 | `settings.ts`、`history.ts`、`store.ts`、`scripts/history.mjs` | `history`、`records`、`portable`，只用临时状态 |
@@ -63,7 +63,7 @@
 
 `locale.ts` 在服务启动时确定回退语言。`server.ts` 在客户端获取工具列表前读取初始化元数据。单次调用的语言与服务不同时，才通过异步上下文隔离。独立网页按状态目录和语言复用套接字。
 
-`scripts/ui-templates.mjs` 编译固定语言模板和自动选择模板。`src/card-locale.js` 复用 `ui/initialize` 响应，在创建控件前选定语言，只处理静态标签和属性。页面通过已有的应用调用传回语言。每次读取资源只加载一个模板和共享离线渲染器。构建回看页时合入导航并去掉权限编辑器。语言判断不增加轮询、文件探测或模型调用。运行 `locale`、`agy-replay` 和受影响页面的测试，验证中英文固定模式及自动模式下实时卡片和回看页都能加载。页面体积用作性能排查参考。只有客户端文档明确要求或能复现加载上限时，才据此设置硬限制。
+`scripts/ui-templates.mjs` 编译固定语言模板和自动选择模板。`src/card-locale.js` 复用 `ui/initialize` 响应，在创建控件前选定语言，只处理静态标签和属性。页面通过已有的应用调用传回语言。每次读取资源只加载一个模板和共享离线渲染器。构建回看页时合入导航和共用的模型偏好表单，去掉实时卡片的下轮权限编辑器。语言判断不增加轮询、文件探测或模型调用。运行 `locale`、`agy-replay` 和受影响页面的测试，验证中英文固定模式及自动模式下实时卡片和回看页都能加载。页面体积用作性能排查参考。只有客户端文档明确要求或能复现加载上限时，才据此设置硬限制。
 
 ### 元数据查询开销
 
@@ -78,7 +78,7 @@
 - **菜单**　检查每行高亮底色左右留白，尤其注意展开动画的裁切。实测重复点击、点外部、Esc、Tab、方向键和选中。菜单不出视口，不遮挡触发按钮。
 - **行为**　展开面板不发请求。编辑时取消发送倒计时，只保存变更项。验证不发消息由 AI 续聊、重新挂载、单轮恢复、会话沿用、旧版本写入冲突和审批期间撤销。回看不能发送消息或批准申请。
 - **存储**　`permission-draft.ts` 在任务锁内原子替换当前轮次的 `.next-permissions.json`，只保存修订标识和申请的设置（可能包含路径）。撤销后只保留标识。可输入卡片在挂载、刷新或同一进程内另一张卡片修改时读取。续聊在审批前和申请启动的锁内各核对一次，启动后清除。不遍历历史、不调用模型、不新增订阅。文本框会合并 350 毫秒以内的连续输入。
-- **模型偏好**　新协作启动和可交互权限预览各按平台和解析后的模型 ID 读取 `.model-defaults-v1/` 下的单个文件。保存时复用原锁和版本校验。普通续聊及无变化等待不读。覆盖过期卡片、平台能力、策略变化、显式覆盖和扩权确认。
+- **模型偏好**　新协作启动和可交互权限预览各按平台和解析后的模型 ID 读取 `.model-defaults-v1/` 下的单个文件。普通续聊及无变化等待不读。回看页打开「模型权限」时，用列表密钥发一次 `replay_event`，读取有大小限制的策略（64 KiB）及至多一份模型偏好。只在首次加载返回已放行 ID，切换模型时重新核对策略并只读所选项。无需扫描历史、探测 CLI 或新增订阅。保存时由 `replay_manage` 在存储锁内复核策略，复用 `permission-defaults.ts` 和实时卡片的修订校验。覆盖空历史、过期编辑、跨平台同名模型、策略变化、显式覆盖和扩权确认。
 - **同步开关**　检查点击、双向拖动、方向键和设置页联动。空闲数字只用一次分步动画，最后一次等待按剩余时间缩短，不增加计时器、订阅或逐秒 RPC。
 - **空闲开销**　检查每张可见实时卡最多一个等待请求，覆盖侧栏识别、手动开关、35 秒空闲暂停、隐藏与卸载。文件监听正常时，空闲常驻卡等待上限从 12 秒延至 20 秒。无变化时不读取正文或权限。参见 [MCP Apps 显示模式](https://github.com/modelcontextprotocol/ext-apps/blob/main/src/generated/schema.ts)和[卡片默认行为](reference.md#内嵌协作卡片)。
 - **停止与同步**　在同一轮打开两张卡片，一张排队，另一张停止。确认只发一次停止请求，两张卡片最终状态一致，排队消息未启动，未新增轮询。旧轮次点击和只读入口不能停止当前轮次。核对中英文的回答方和静默同步提示。
@@ -88,7 +88,7 @@
 - **流式排版**　`inline.html` 复用已有预览更新，`markdown-core.mjs` 解析当前已加载正文。进度和错误保留纯文本。验证跨片段语法、重复快照、外链仅在全文加载后激活，以及卡片和回看页的体积。
 - **文件引用**　`file-reference.ts` 解析路径和行列，`file-link.mjs` 负责查看和复制。`open-reference.ts` 只在显式开启本机定位并收到打开请求时加载。用模拟编辑器验证卡片绑定、路径范围和私聊隔离。见[文件引用](reference.md#文件引用)。
 - **入口发现**　`inline-server.ts` 在客户端初始化后选择工具元数据。Codex 的本地 App Server 在实测中以 `codex-mcp-client` 连接，未声明 UI 扩展。按该名称返回 [OpenAI 全局入口](https://developers.openai.com/plugins/build/extensions#sidebar-apps)所需的 `openai/ui.entrypoints`。CLI 可能使用同一个名称，是否显示入口由宿主决定。[Antigravity](antigravity-replay.md) 保留原有的双能力检查。客户端名称和能力都不能验证用户身份。
-- **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。导航只接受读取操作。通过独立的页面专用工具 `replay_manage` 整理本地记录。两个接口都不能发送消息、订阅实时进度或使用实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
+- **访问边界**　`replay_collaboration` 和 `replay_event` 仅供页面调用。列表和详情通过 `_meta` 回传。导航只接受读取操作。通过独立的页面专用工具 `replay_manage` 整理本地记录并保存模型偏好。两个接口都不能发送消息、订阅实时进度或使用实时卡片的绑定。回看与卡片各自最多保留 32 个绑定，子会话仍受访问检查。只连接受信的本机宿主。
 - **历史管理**　归档标记保存在索引行。迁移历史空间时保留状态和可读副本目录下各自的 `.trash-v1`。用临时记录验证恢复、任务忙碌、文件变化、回滚、错误密钥及过期或重复确认。只在用户操作时预览所选会话或整个回收站，统计文件大小时不读取工具结果正文。预览凭证只通过应用元数据返回。移动时在共享锁内核验目标，移出后只删除清单中的文件。
 - **读取成本**　发现入口不读取历史。「最近」和「已归档」每页最多读 32 KiB 的 Markdown 索引，核对最多 20 个候选项。打开回收站时按需列出其目录名，每页最多读取 20 个首轮任务。打开或归档会话时定位末轮，旧记录缺少定位提示时可能沿该会话逐轮查找，回看不写入提示。历史每次最多加载 4 轮，页面最多保留 16 轮，正文每页 8,192 个 UTF-16 码元，展开后每次最多合并读取 8 页。空闲时无轮询、文件监听或额外端口。
 - **项目整理**　每次翻页按历史空间读取可选的 `.replay-projects-v1.json`，每批核对 4 个候选项，各检查一份可选的 `.replay-v1.json`。仅在明确编辑时加锁写入，浏览不回填历史。验证跨页归组、同名目录、拖入折叠项目和回收站恢复。仅在打开位置窗口时请求绝对路径。

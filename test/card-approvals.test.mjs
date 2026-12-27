@@ -266,9 +266,21 @@ test('model defaults bind to the live card, affect only new starts and never gra
   const other=await launch({model:'gemini-4-hydrogen-low'});
   assert.deepEqual((await read(other.task_id)).capabilities,['web_fetch']);
   const sibling=await show(second.task_id);
-  const change=(defaults)=>({...sibling,action:'defaults',defaults,draft_id:saved.id});
+  const {key}=(await call('replay_event',{action:'list'}))._meta.replay;
+  const selection={provider:'antigravity',model:initial.model};
+  const fromHistory=(await call('replay_event',{key,action:'model_defaults',selection}))._meta.replay;
+  assert.deepEqual(fromHistory.defaults,after.defaults);
+  const change=(defaults,draft_id=saved.id)=>({...sibling,action:'defaults',defaults,draft_id});
   await ok('inline_event',{...sibling,action:'sync'});
-  await ok('inline_message',change({shell:true}));
+  const update=await call('replay_manage',{action:'save_defaults',key,
+    preference:{...selection,draft_id:saved.id,defaults:{permission_scope:'turn'}}});
+  assert.ok(!update.isError,update.content[0].text);
+  assert.ok((await call('inline_message',change({shell:true}))).isError);
+  const refreshed=(await ok('inline_event',{...sibling,action:'sync'})).permissions;
+  assert.equal(refreshed.defaults.scope,'turn');
+  assert.equal(refreshed.defaults.id,update._meta.replay.defaults.id);
+  assert.deepEqual(refreshed.tools,[]);
+  await ok('inline_message',change({shell:true},refreshed.defaults.id));
   const pending=await launch({});
   assert.equal(pending.status,'awaiting_approval');
   assert.ok(!(await readdir(state)).includes(pending.task_id));
