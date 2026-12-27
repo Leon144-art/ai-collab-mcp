@@ -934,7 +934,7 @@ function inspector(row){
       (['tools','files'].includes(selected.value)&&old?.count!==t.trace.count)))void load(selected);
   };
 }
-let paging=false, lastTop=0, latest, requestedId;
+let paging, lastTop=0, latest, requestedId;
 const edge=first=>rows.get((first?turns.firstElementChild:turns.lastElementChild)?.dataset.id);
 const nearEnd=()=>stream.scrollHeight-stream.clientHeight-stream.scrollTop<35;
 function controls(){
@@ -1038,11 +1038,13 @@ async function pageHistory(backwards,initial=false){
   const anchor=edge(backwards);
   if(paging||!anchor||(backwards?earlier:later).hidden)return;
   const button=backwards?earlier:later;
-  paging=button.disabled=true;
+  paging=anchor;
+  button.disabled=true;
   try{
     const page=await eventCall(backwards?'earlier':'later',{task:anchor.id});
     if(edge(backwards)!==anchor)return;
-    const before=anchor.article.offsetTop, top=stream.scrollTop, pinned=initial&&nearEnd()&&later.hidden;
+    const before=anchor.article.offsetTop, top=stream.scrollTop;
+    const pinned=initial&&nearEnd()&&later.hidden&&(!replay||stream.scrollHeight<=stream.clientHeight);
     for(const t of page.turns)put(t.id===latest?.id?latest:t,backwards,true);
     controls();
     if(pinned)bottom();
@@ -1052,8 +1054,8 @@ async function pageHistory(backwards,initial=false){
       lastTop=stream.scrollTop;
       controls();
     }
-  }catch(e){note.textContent=e.message}
-  finally{paging=button.disabled=false}
+  }catch(e){if(paging===anchor)note.textContent=e.message}
+  finally{if(paging===anchor){paging=undefined;button.disabled=false}}
 }
 earlier.onclick=()=>pageHistory(true);
 later.onclick=()=>pageHistory(false);
@@ -1125,7 +1127,8 @@ function render(t) {
     put(latest,false,first);
     controls();
     if(dropping)stream.scrollTop=tail.article.offsetTop-before;
-    if(follow&&!t.next)bottom(!first);
+    if(first&&replay)moveTo(0);
+    else if(follow&&!t.next)bottom(!first);
     if(first&&t.previous)void pageHistory(true,true);
   }else controls();
   const running=['starting','running'].includes(t.status);

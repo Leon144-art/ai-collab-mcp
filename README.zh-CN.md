@@ -6,7 +6,7 @@ AI Collab MCP 通过本地模型上下文协议（MCP）服务连接 [Codex](doc
 
 你可以从任意兼容的 MCP 客户端委派任务、征求第二意见或续接原生 CLI 会话。接收平台、模型、分工和权限由你选择。服务转发任务和选定的材料，续接的会话还可以利用自己的历史记录。
 
-**Beta · 0.3.1 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
+**Beta · 0.3.2 开发中** · [更新记录](CHANGELOG.zh-CN.md) · [升级注意事项](CHANGELOG.zh-CN.md#升级注意事项)
 
 <p align="center">
   <img src="docs/assets/inline-review.zh-CN.gif" width="690" alt="模拟代码审查中，Gemini 找到了优惠券门槛判断的问题。展开「工具」即可看到 coupons.ts 中的比较条件。">

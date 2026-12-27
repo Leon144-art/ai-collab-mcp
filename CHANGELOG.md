@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-**Target version 0.3.1 · Beta**
+**Target version 0.3.2 · Beta**
 
 This version has not been published. The plugin, MCP server, collaboration and replay cards, Codex integration and portable bundle all report the version from `package.json`. See the [versioning rules](docs/development.md#versioning).
 
@@ -39,8 +39,9 @@ This version has not been published. The plugin, MCP server, collaboration and r
 - Separate client setup, four recipient platforms, seven conversation tools and app-only controls in both guides. Complete the model, permission and usage tables and align the examples and interface labels.
 
 - Add [inline MCP Apps collaboration cards](docs/reference.md#inline-collaboration-cards) with history paging, per-turn inspection (request details, tools, file activity, usage, runtime), Markdown and complete formulas rendered as text arrives, and plain-text progress and error messages. Expanding long answers re-renders accumulated text and disables clickable external links until full text loads.
-- Cards and history now follow client colors by default, falling back to grayscale when necessary. Support dark themes with translucent text or modern CSS colors. Keep manual palette choices.
+- **0.3.2** Cards and history now follow client colors by default, falling back to grayscale when necessary. Support dark themes with translucent text or modern CSS colors. Keep manual palette choices.
 - Open the gear in the card header or history sidebar to set colors, prompt expansion, text size and reduced motion. Text size follows the client and motion follows the system by default. Private content stays hidden.
+- Keep the history list stable when opening conversations. Preserve the ID field and drafts across Recent, Archived and Trash. Rapid switches show the last selection.
 
 - Show a **Resume** control when an inline card pauses after idle timeout, and allow reattaching an existing `task_id` without resending tasks.
 - Share [Collaboration history](docs/reference.md#collaboration-history) across Codex Desktop and Antigravity App to read public collaborations from the same history scope regardless of initiator, with session selection, full ID lookup, manual refresh, and zero idle polling. Entry placement and pinning depend on the client.

@@ -659,6 +659,7 @@ Choose a recent public session or enter a full conversation or task ID. The read
 | Hosts without global entrypoints | Use inline cards or [Single-Page Viewer](#single-page-viewer) with a known `task_id`. CLIs have no sidebar. |
 
 - **Cross-client replay**: Any two servers sharing the same state dir, conversations dir, and [history scope](#history-scopes-and-per-conversation-cleanup) see public collaborations initiated from either side (including background tasks). Regular non-MCP chats are never imported.
+- **Navigation** keeps the ID field and its draft visible across Recent, Archived and Trash. Opening a conversation keeps the list in place. The sidebar gear opens [display settings](#inline-collaboration-cards).
 - **Refresh**: Use **Refresh list** for the catalog and the top-right refresh button to jump to the latest turn; switching tabs never auto-polls. Use [Inline Collaboration Cards](#inline-collaboration-cards) for live tracking.
 - **Private turns**: Private turns appear only as placeholders with no body or details; if the tail turn is private, replay temporarily refuses to open the thread. View private turns in the [User Interaction Entry](#user-interaction-entry).
 - **Missing entries**: Each page checks up to 20 root turns. Use **Load more** for older records or enter a full ID if the index is missing. Reload MCP and reopen the page after upgrades.
