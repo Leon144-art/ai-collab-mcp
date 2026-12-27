@@ -97,7 +97,7 @@ In [Collaboration history](docs/reference.md#collaboration-history), open **Proj
 
 **Stop a turn.** Click **Stop turn** at the top right of a live, interactive card. Completed actions remain in effect. If you send to **Both** and ask the recipient to reply, the initiator gets context for a later exchange. It won’t wake up to supervise or stop the turn.
 
-**Keep syncing.** Recognized side panels follow new turns while visible. On an inline card, choose **Display settings → Keep syncing** to stay connected past the 35-second idle pause. [Card behavior](docs/reference.md#inline-collaboration-cards)
+**Keep syncing.** Drag the top-right switch toward the lock or click the countdown. Drag back to pause after 35 idle seconds. The arrow refreshes or resumes the card. Recognized side panels stay connected by default. [Card behavior](docs/reference.md#inline-collaboration-cards)
 
 **Card interjections.** Live cards accept input by default on eligible turns. Sidebar history has no message composer. Choose **To** and **Reply** separately. Messages wait 5 seconds before sending so you can undo (Esc) or click **Send now**. When a public Codex App Server turn shows mid-turn steering, you can correct the active turn in place. A queued follow-up starts only after the current turn succeeds and permissions are rechecked. See [Card Interjections and Undo](docs/reference.md#card-interjections-and-undo).
 

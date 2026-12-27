@@ -325,7 +325,7 @@ export class InlineCards {
         // watcher still wakes immediately on a new turn, even in idle mode.
         const waiting = AbortSignal.any([signal, controller.signal]);
         const started = performance.now();
-        const budget = () => e.idle && watcher.watching ? 20_000 : 12_000;
+        const budget = () => e.idle && watcher.watching ? 20_000 : Math.min(e.wait_ms ?? 12_000, 12_000);
         let remaining = budget();
         do {
           await watcher.wait(remaining, waiting).catch(error => {

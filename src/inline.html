@@ -48,9 +48,32 @@ header{gap:10px 16px;flex-wrap:wrap;justify-content:space-between}
 #stop-turn{display:flex;width:auto;border-radius:7px;gap:6px;padding:0 9px;font-size:12px;font-weight:500;color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 #stop-turn:before{content:'';width:9px;height:9px;border-radius:2px;background:light-dark(#a74332,#f3a08c)}
 #stop-turn:enabled:hover{color:light-dark(#993520,#ffb49f);background:color-mix(in srgb,currentColor 11%,transparent)}
-#refresh span{display:none}
-#state.paused~#refresh{display:flex;gap:4px;width:auto;border-radius:6px;color:var(--accent);padding:0 5px}
-#state.paused~#refresh span{display:inline;font-size:12px;white-space:nowrap}
+#sync-ui{display:flex;align-items:center;position:relative;flex:none;border-radius:99px;--travel:34px}
+#sync-ui.enabled{padding:2px;touch-action:pan-y;user-select:none;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+#sync-ui.enabled:before{content:"";position:absolute;inset:2px auto 2px 2px;width:25px;border-radius:50%;background:var(--paper);box-shadow:0 1px 3px #0002;transform:translateX(var(--shift,0px))}
+#sync-ui.locked{--shift:var(--travel);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+#sync-ui.locked:before{background:var(--accent)}
+#sync-ui.enabled button{width:25px;height:25px;color:var(--ink);position:relative;z-index:1}
+#sync-ui.enabled #refresh{margin-right:4px}
+#sync-ui.enabled #refresh svg{width:15px;height:15px}
+#sync-ui.locked #refresh{margin-inline:4px 0;color:var(--muted)}
+#sync-ui.locked #refresh svg{transform:rotate(180deg)}
+#sync-ui #sync-toggle{width:30px;border-radius:99px}
+#sync-ui.locked #sync-toggle{right:-2px}
+#sync-toggle svg{position:absolute;opacity:0;width:15px;height:15px;transform:translateX(calc(var(--shift,0px) - var(--travel))) rotate(-105deg) scale(.6);color:var(--paper)}
+#sync-ui.locked #sync-toggle svg{opacity:1;transform:translateX(calc(var(--shift) - var(--travel)))}
+#sync-ui button:hover{background:transparent}
+#sync-ui.enabled:hover{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+#sync-digits{margin-right:4px;overflow:hidden;height:16px;font-size:11.5px;font-weight:550;line-height:16px;font-variant-numeric:tabular-nums}
+#sync-digits span{display:block;white-space:pre;text-align:center}
+#sync-ui:is(.locked,.dragging) #sync-digits{opacity:0}
+#sync-ui.dragging{cursor:grabbing}
+#sync-ui.dragging:not(.locked) #refresh svg{transform:translateX(var(--shift)) rotate(125deg)}
+#sync-ui.dragging button{cursor:inherit}
+@media(prefers-reduced-motion:no-preference){
+  #sync-ui.enabled:not(.dragging):before,#sync-ui.enabled:not(.dragging) svg{transition:transform .28s cubic-bezier(.2,.8,.2,1),background .2s,opacity .16s}
+  #sync-digits{transition:opacity .12s}
+}
 .tools button:hover,.tools button[aria-expanded=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 #palette svg{width:17px;height:17px}
 #tones{
@@ -197,7 +220,7 @@ summary:hover,label:hover,article button:hover{color:var(--accent)}
 #choices .why summary:after{display:none}
 #choices .why small{display:flex;align-items:center;gap:6px}
 #choices .why[open] small,#choices .why summary:hover small{color:var(--ink)}
-#choices textarea{display:block;width:100%;font:12px/1.6 var(--mono);padding:6px 8px;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;height:4.2em;resize:vertical}
+#choices textarea{display:block;margin-block:6px 8px;width:100%;font:12px/1.6 var(--mono);padding:6px 8px;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;height:4.2em;resize:vertical}
 #choices p{margin-left:26px}
 #choices>p:only-child{margin-left:0}
 /* end-permissions */
@@ -324,7 +347,13 @@ form button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.
     <button id="stop-turn" type="button" hidden title="{{停止当前轮次，已完成的操作不会回滚|Stop this turn. Completed actions will not be undone.}}">{{停止本轮|Stop turn}}</button>
     <button id="jump" hidden title="{{回到最新|Jump to latest}}" aria-label="{{回到最新|Jump to latest}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v12m-5-5 5 5 5-5M4 18h12"/></svg></button>
     <button id="palette" aria-expanded="false" aria-controls="tones" title="{{显示设置|Display settings}}" aria-label="{{显示设置|Display settings}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10.1 22.3 10.6V13.4L20 13.9 19 16.4 20.3 18.2 18.2 20.3 16.4 19 13.9 20 13.4 22.3H10.6L10.1 20 7.6 19 5.8 20.3 3.7 18.2 5 16.4 4 13.9 1.7 13.4V10.6L4 10.1 5 7.6 3.7 5.8 5.8 3.7 7.6 5 10.1 4 10.6 1.7H13.4L13.9 4 16.4 5 18.2 3.7 20.3 5.8 19 7.6Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
-    <button id="refresh" disabled title="{{刷新会话|Refresh conversation}}" aria-label="{{刷新会话|Refresh conversation}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg><span>{{恢复|Resume}}</span></button>
+    <div id="sync-ui">
+      <button id="refresh" disabled title="{{刷新会话|Refresh conversation}}" aria-label="{{刷新会话|Refresh conversation}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 8a6.7 6.7 0 1 0-.8 6.3M17 3.7V9h-5.3"/></svg></button>
+      <button type="button" id="sync-toggle" role="switch" aria-checked="false" aria-label="{{保持同步|Keep syncing}}" hidden>
+        <span id="sync-digits" aria-hidden="true"><span></span></span>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 9V6a4 4 0 0 1 8 0v3M10 12v2"/><rect x="3.5" y="9" width="13" height="8.5" rx="2.5"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 <div id="history">
@@ -637,21 +666,7 @@ function participants(model) {
 let card, current, syncing=false, sending=false, urgent=false, idleAt=0, timer, resize;
 let replay,pane;
 /* replay-client */
-// Scope this to the mounted card only. A host may change placement without remounting.
-const syncRow=node(reading,'label',ui('保持同步','Keep syncing'),'sync-setting');
-const keepSync=node(syncRow,'input');
-keepSync.id='keep-sync';keepSync.type='checkbox';keepSync.setAttribute('role','switch');
-syncRow.hidden=true;
-let pinned=false, syncOverride;
-function syncSetting(reset=false){
-  if(reset)syncOverride=undefined;
-  syncRow.hidden=!card||!!replay;
-  const keep=syncOverride??(!!pane||pinned);
-  keepSync.checked=keep;
-  if(keep&&state.className==='paused'&&!syncRow.hidden)wake();
-  if(!keep&&idleAt)idleAt=Date.now();
-}
-keepSync.onchange=()=>{syncOverride=keepSync.checked;syncSetting()};
+/* card-sync */
 async function eventCall(action,args={}) {
   if(replay)return replay.read(action,args);
   const name=['send','withdraw','clear','allow','deny','stop','configure'].includes(action)?'inline_message':'inline_event';
@@ -692,7 +707,7 @@ function showApproval(next,task){
     return;
   }
   grace?.cancel();
-  idleAt=0;
+  setIdle(0);
   const detail=$('#approval-detail'),title=$('#approval-title'),warn=next.warning;
   dialog.classList.toggle('warn',!!warn);
   title.replaceChildren();allow.replaceChildren();
@@ -1334,7 +1349,7 @@ function render(t) {
   showStop(t);
   // The old turn briefly has canSend=false before the next snapshot.
   // Keep the editor mounted so the host does not shrink and regrow the iframe.
-  if(t.next){idleAt=0;submit.disabled=true;grace?.update();return}
+  if(t.next){setIdle(0);submit.disabled=true;grace?.update();return}
   const status=stoppingNow(t)?ui('正在停止','Stopping'):labels[t.status]||t.status;
   if(state.textContent!==status){state.textContent=status;if(!first)appear(state)}
   state.className=running?'live':t.status==='completed'?'done':t.status==='cancelled'?'':'failed';
@@ -1345,8 +1360,7 @@ function render(t) {
   form.hidden=route.hidden=!t.canSend&&!t.pending;
   form.inert=route.inert=!!t.pending;
   updateRoute();
-  if(running||t.pending||t.busy)idleAt=0;
-  else if(!idleAt)idleAt=Date.now();
+  setIdle(running||t.pending||t.busy||approval?0:idleAt||Date.now());
 }
 function wake(){
   if(replay||closed)return;
@@ -1356,7 +1370,7 @@ function wake(){
     refresh.title=ui('刷新会话','Refresh conversation');
     refresh.setAttribute('aria-label',refresh.title);
   }
-  idleAt=0;urgent=true;clearTimeout(timer);void sync();
+  setIdle(0);urgent=true;clearTimeout(timer);void sync();
 }
 async function sync(){
   if(replay||!card||syncing||closed||document.hidden)return;
@@ -1371,7 +1385,8 @@ async function sync(){
       pages:Math.max(1,Math.min(8,Math.ceil(visibleLimit(row)/replyPage)-Math.floor(row.raw.length/replyPage))),
       folded:row.raw.length>=visibleLimit(row)&&row.raw.length%replyPage===0}:undefined;
     const idle=!!revision&&keepSync.checked&&!!idleAt&&!approval;
-    const t=await eventCall('sync',{revision,...cursor,...(idle?{idle:true}:null)});
+    const remaining=revision&&idleAt&&!approval&&!idle?Math.max(1,presentation.inlineIdleMs-(Date.now()-idleAt)):undefined;
+    const t=await eventCall('sync',{revision,...cursor,...(idle?{idle:true}:remaining&&remaining<12000?{wait_ms:remaining}:null)});
     if(closed||binding!==card)return;
     if(t.waiting){
       state.textContent=t.error?ui('未启动','Not started'):ui('等待确认','Awaiting approval');
@@ -1402,7 +1417,7 @@ async function sync(){
       refresh.title=ui('刷新会话并恢复同步','Refresh conversation and resume sync');
       refresh.setAttribute('aria-label',refresh.title);
     }
-  }catch(e){again=false;if(closed||binding!==card)return;note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
+  }catch(e){again=false;if(closed||binding!==card)return;setIdle(0);note.textContent=e.message;state.textContent=ui('同步暂停','Sync paused');state.classList.remove('live')}
   finally{if(binding===card){syncing=false;if(!closed&&!document.hidden&&(again||urgent))timer=setTimeout(sync,urgent?0:100)}}
 }
 const choices=$('#choices');
@@ -1740,7 +1755,7 @@ const grace=replay&&!pane?undefined:createSendGrace({
 submit.onclick=e=>{if(e.isTrusted)grace?.start()};
 withdraw.onclick=e=>{if(e.isTrusted){grace?.cancel();void post(current?.pending?'withdraw':'clear')}};
 refresh.onclick=()=>{grace?.cancel();wake()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else wake()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);setIdle(0)}else wake()});
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
 const hostColors={};
 function luminance(rgb){
@@ -1845,6 +1860,7 @@ function applyHostContext(ctx) {
   }
 }
 onTeardown=()=>{
+  countdown?.cancel();
   clearTimeout(preview?.delay);
   closePicker();
   clearTimeout(expiry);

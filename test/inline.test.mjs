@@ -499,8 +499,13 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   assert.equal(state.textContent, '已完成');
   tick();
   await respond({ ...done, revision: 'r2' });
+  const track = idle.document.getElementById('sync-toggle');
+  assert.equal(track.hidden,false);
+  assert.equal(track.getAttribute('aria-checked'),'false');
+  assert.ok(track.querySelector('#sync-digits').textContent.startsWith('35s'));
   now += 34999;
   tick();
+  assert.equal(idle.sent.at(-1).params.arguments.wait_ms,1);
   await respond({ unchanged: true });
   assert.equal(state.textContent, '已完成');
   now++;
@@ -516,6 +521,7 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   placement({containerDimensions:{width:390}});
   assert.ok(!stay.checked); // A narrow inline card is not necessarily pinned.
   placement({placement:'panel'});
+  assert.equal(track.getAttribute('aria-checked'),'true');
   assert.ok(stay.checked);
   assert.equal(state.textContent,'同步中');
   await respond(done);
@@ -536,7 +542,12 @@ test('inline card handles bidirectional JSON-RPC, host styles, capabilities and 
   tick();
   await respond({unchanged:true});
   assert.equal(state.className,'paused');
-  stay.checked=true;stay.onchange();
+  assert.equal(track.getAttribute('aria-checked'),'false');
+  track.click();
+  assert.ok(stay.checked);
+  const pendingCalls=idle.sent.length;
+  for (const key of ['ArrowLeft','ArrowRight']) track.onkeydown({key,preventDefault(){}});
+  assert.equal(idle.sent.length,pendingCalls);
   await respond(done);
   tick();
   idle.document.hidden=true;

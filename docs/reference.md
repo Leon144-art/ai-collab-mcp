@@ -642,9 +642,9 @@ Enabling the tool authorizes clients connected to that server to request file op
 
 #### Pause and Resume
 
-Each live card is bound to one conversation by a per-process key. With no activity, approval or queued delivery, an ordinary card pauses on the first sync response after 35 seconds. **Resume** refreshes it. Pausing or closing a card leaves tasks and queues intact.
+Each live card is bound to one conversation by a per-process key. The top-right control counts down from 35 seconds once the turn ends and approvals, queues and deliveries are clear. At expiry, sync pauses when the outstanding wait returns. Click the circular arrow to refresh or resume. Pausing or closing a card leaves tasks and queues intact.
 
-**Display settings → Keep syncing** applies only to the open card. It defaults on for a connected Antigravity side pane and when the client explicitly identifies a panel or picture-in-picture view. If the client omits placement, switch it on manually. Turning it on also wakes a paused card. A new card starts with its own default.
+Click the countdown, drag the thumb right or use **Display → Keep syncing** to lock the card on. Click the lock or drag back to restore the idle timeout. The switch also accepts the left and right arrow keys. This setting applies to the current card. Recognized panels, picture-in-picture views and connected Antigravity side panes default to staying in sync. Other cards start with the idle timeout.
 
 Each visible card keeps at most one outstanding wait. File changes wake it immediately. The normal timeout is 12 seconds, extended to 20 seconds for an idle card with **Keep syncing** and a local file watcher. When the document is hidden, the current wait can finish but no new wait starts. Returning refreshes the card. Sync never calls a model.
 
