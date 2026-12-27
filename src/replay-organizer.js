@@ -68,10 +68,7 @@ function editValues(edit){
     }
     if(edit.action==='move')collapsed.delete(groupFor(data.item)?.id);
     status.textContent='';
-    draw();
-    const target=edit.action==='create_project'?list.querySelector('[data-project="'+data.project+'"]'):
-      edit.task?list.querySelector('.history-open[value="'+edit.task+'"]'):null;
-    if(target){target.scrollIntoView?.({block:'nearest'});appear(target)}
+    reflowList(edit,data.project);
   });
 }
 function rename(item,group){
@@ -103,7 +100,7 @@ function projectMenu(button,group){
 }
 function move(item,group){
   if(group&&groupFor(item)?.id===group.id)return;
-  void editValues({action:'move',task:item.id,project:group?.id,target:group?.target});
+  return editValues({action:'move',task:item.id,project:group?.id,target:group?.target});
 }
 function moveMenu(item){
   const choices=groupsForList();

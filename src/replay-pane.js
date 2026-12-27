@@ -17,7 +17,8 @@ pane=(()=>{
         if(closed)return;
         if(response.isError||!binding?.key||!binding.task)
           throw Error(response.content?.[0]?.text||ui('未能连接实时卡片。','Unable to connect to the live card.'));
-        reset();selected=root;replay=undefined;
+        // Keep the read-only view inert until the first live snapshot arrives.
+        reset(true);selected=root;replay=undefined;
         card=binding;
         document.body.dataset.reading=document.body.dataset.live='true';
         editor.inert=false;
@@ -33,7 +34,7 @@ pane=(()=>{
   }
   function leave(e){
     if(!trusted(e)||busy||sending)return;
-    if(replay){delete document.body.dataset.reading;return}
+    if(replay){returnToList();return}
     if(current?.pending){
       receipt.textContent=ui('这条插话还在排队，请先撤回或等待投递。','Withdraw the queued message or wait for delivery first.');
       return;
@@ -43,6 +44,7 @@ pane=(()=>{
     reset();replay=reader;syncing=urgent=false;
     void connection({disconnect:key}).catch(()=>{});
     delete document.body.dataset.live;
+    returnToList();
     editor.inert=true;
     $('#card').append(note);
     form.hidden=route.hidden=withdraw.hidden=stopTurn.hidden=true;
@@ -58,6 +60,11 @@ pane=(()=>{
     highlight();
   }
   return {
+    ready(){
+      if(!turns.inert)return;
+      turns.replaceChildren();turns.inert=false;
+      appear(turns);
+    },
     notice(method,params){
       if(method!=='ui/notifications/tool-result'||!params?._meta?.pane)return;
       session=params._meta.pane;
