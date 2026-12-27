@@ -1,8 +1,9 @@
 <style>
+html{overflow-x:clip}
 body{
   --gap:clamp(16px,2.8vw,36px);--danger:light-dark(#a13428,#ffb1a4);
   display:grid;grid-template-columns:clamp(292px,30vw,356px) minmax(0,1fr);
-  height:100dvh;padding:0;color:var(--ink);background:var(--paper);
+  height:100dvh;overflow-x:clip;padding:0;color:var(--ink);background:var(--paper);
 }
 #library{padding:var(--gap) 12px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--hair);background:color-mix(in srgb,var(--ink) 3%,var(--paper))}
 #library-title,#folders,#bin-bar{display:flex;align-items:center;gap:12px;margin:0 10px}
@@ -35,7 +36,8 @@ body{
 #folders button i{height:2px;position:absolute;bottom:-1px;inset-inline:0;background:currentColor;transform-origin:left center;pointer-events:none;border-radius:1px}
 #library #reader-status:not(:empty){margin:6px 10px;overflow-wrap:anywhere}
 .no-matches{padding:5px 7px;color:var(--muted);font-size:12px}
-#recent{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;min-height:0}
+#catalog{display:flex;flex-direction:column;min-height:0}
+#recent{overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;padding:4px;min-height:0}
 .project{margin:0 0 4px;border-radius:8px}
 .project-head{display:flex;align-items:center;gap:4px;padding-right:4px;border-radius:7px}
 .project-head:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
@@ -49,13 +51,16 @@ body{
 .project-head>.project-toggle:only-child{display:flex;flex:1;width:auto;height:auto;padding-right:35px;justify-content:flex-start;color:var(--ink)}
 .project-head>.project-toggle:only-child:hover{background:none}
 .project-body{padding-left:15px}
+.project-body[data-folding]{overflow:clip}
 .project-body:empty:after{content:attr(data-empty);display:block;padding:5px 10px 10px;color:var(--muted);font-size:12px}
-.project[data-drop] .project-head{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--paper));box-shadow:inset 0 0 0 1px var(--accent)}
-#library .dragging{opacity:.42}
-#library .favorite-mark{height:12px;width:12px;margin:0 6px 0 0;display:inline-block;vertical-align:-1px}
-#recent .no-match{padding:12px 7px;color:var(--muted);font-size:12px}
-.history-open[draggable=true]{cursor:grab}
-.history-open[draggable=true]:active{cursor:grabbing}
+.project[data-drop]{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.project[data-drop] .project-head{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.project .history-open{cursor:grab;user-select:none;-webkit-user-select:none}
+body[data-dragging],body[data-dragging] #library *{cursor:grabbing;user-select:none}
+#library .dragging{opacity:.32}
+.history-open .favorite-mark{height:12px;width:12px;margin:0 6px 0 0;display:inline-block;vertical-align:-1px}
+.history-open.drag-preview{position:fixed;top:0;left:0;z-index:5;pointer-events:none;line-height:1.45;
+  background:var(--paper);color:var(--ink);border-radius:9px;box-shadow:0 0 0 1px var(--hair),0 5px 18px #0002;opacity:.92}
 .history-row{display:flex;gap:4px;align-items:center;border-radius:9px;padding-right:5px}
 .history-row+.history-row{margin-top:2px}
 .history-row:hover,.history-row:focus-within{background:color-mix(in srgb,var(--ink) 5%,transparent)}
@@ -119,14 +124,15 @@ body[data-live] #history{min-height:5em}
   @keyframes refresh-list{to{transform:rotate(360deg)}}
   #library[aria-busy=true] #reload svg{animation:refresh-list .9s linear .2s infinite}
   #organizer[open],#history-dialog[open],#history-menu:not([hidden]){animation:enter .14s ease-out}
-  .project-toggle svg:first-child{transition:transform .14s}
-  .history-row,#library button{transition:background-color .13s,color .13s}
+  .project-toggle svg:first-child{transition:transform .19s cubic-bezier(.22,.75,.18,1)}
+  .project,.project-head,.history-row,#library button{transition:background-color .13s,color .13s,opacity .13s}
+  .drag-preview{transition:none}
 }
 @media(max-width:720px){
   body{display:block}
   #library{height:100dvh;border:0;padding:17px 11px 12px}
   #lookup{margin-block:11px 4px}
-  #recent{flex:1}
+  #catalog,#recent{flex:1}
   #reader-empty,body[data-reading] #library{display:none}
   #card{height:100dvh;--gap:16px;padding:var(--gap)}
   #back-list{display:flex;gap:5px;align-items:center;color:var(--muted);font-size:12px}
@@ -153,10 +159,12 @@ body[data-live] #history{min-height:5em}
     <button data-section="archived" aria-pressed="false">{{已归档|Archived}}</button>
     <button data-section="trash" aria-pressed="false">{{回收站|Trash}}</button>
   </div>
-  <div id="project-bar" hidden><span></span><button id="new-project">{{新建项目|New project}}</button><button id="collapse-projects"></button></div>
-  <nav id="recent" aria-label="{{会话|Conversations}}"></nav>
-  <button id="load-older" hidden>{{加载更多|Load more}}</button>
-  <div id="bin-bar" hidden>{{手动清空|No auto-delete}}<button id="empty-bin">{{清空回收站|Empty trash}}</button></div>
+  <div id="catalog">
+    <div id="project-bar" hidden><span></span><button id="new-project">{{新建项目|New project}}</button><button id="collapse-projects"></button></div>
+    <nav id="recent" aria-label="{{会话|Conversations}}"></nav>
+    <button id="load-older" hidden>{{加载更多|Load more}}</button>
+    <div id="bin-bar" hidden>{{手动清空|No auto-delete}}<button id="empty-bin">{{清空回收站|Empty trash}}</button></div>
+  </div>
   <p id="reader-status" role="status">{{正在连接…|Connecting…}}</p>
 <div id="history-menu" role="group" aria-label="{{会话操作|Conversation actions}}" hidden></div>
 <dialog id="organizer" aria-labelledby="organizer-title">

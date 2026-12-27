@@ -257,9 +257,17 @@ for (const lang of ['zh-CN', 'en']) test(`standalone iframe renders the selected
   filter.value='missing';filter.oninput();
   assert.equal(document.querySelectorAll('.history-row').length,0);
   filter.value='';filter.oninput();
+  const toggle=document.querySelector('.project-toggle');
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  assert.equal(document.querySelector('.project-body').hidden,true);
+  toggle.click();
+  assert.equal(document.querySelector('.project-body').inert,false);
   document.querySelector('#collapse-projects').click();
   assert.equal(document.querySelectorAll('.history-row').length,0);
   document.querySelector('#collapse-projects').click();
+  assert.equal(document.querySelector('.project-toggle'),toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
   assert.equal(document.querySelectorAll('.history-row').length,1);
   document.querySelector('#folders [data-section=recent]').click();
   await flush();

@@ -1293,6 +1293,7 @@ async function sync(){
         }catch{ /* the current turn is still usable */ }
       }
       if(binding!==card)return;
+      pane?.ready();
       current=t;render(t);
       if(t.next){card.task=t.next;current=null;urgent=true}
     }
